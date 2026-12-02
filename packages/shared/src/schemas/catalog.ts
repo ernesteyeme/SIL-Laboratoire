@@ -288,3 +288,61 @@ export interface ExamDetailDto extends ExamListItemDto {
   updatedAt: string;
   parameters: ExamParameterDto[];
 }
+
+// ---------------------------------------------------------------------------
+// Import en masse du catalogue (classeur Excel)
+// ---------------------------------------------------------------------------
+
+export const CATALOG_IMPORT_MODES = ['create', 'upsert'] as const;
+export type CatalogImportMode = (typeof CATALOG_IMPORT_MODES)[number];
+export const CATALOG_IMPORT_MODE_LABELS: Record<CatalogImportMode, string> = {
+  create: 'Ajouter seulement (les éléments existants ne sont pas modifiés)',
+  upsert: 'Ajouter et mettre à jour (les valeurs de référence du fichier remplacent celles des paramètres concernés)',
+};
+
+/** Fichier transmis en base64 (classeur .xlsx de 3 Mo au plus). */
+export const catalogImportSchema = z
+  .object({
+    filename: z.string().trim().min(1).max(200),
+    contentBase64: z
+      .string()
+      .min(10)
+      .max(4_200_000, 'Fichier trop volumineux (3 Mo au plus).'),
+    mode: z.enum(CATALOG_IMPORT_MODES).default('create'),
+    /** Motif consigné dans la piste d'audit (obligatoire pour importer) */
+    reason: reasonSchema.optional(),
+  })
+  .strict();
+export type CatalogImportInput = z.infer<typeof catalogImportSchema>;
+
+export interface CatalogImportIssue {
+  sheet: string;
+  /** N° de ligne Excel (1 = en-tête) ; 0 = le fichier entier */
+  row: number;
+  column?: string;
+  message: string;
+}
+
+export interface CatalogImportCounts {
+  created: number;
+  updated: number;
+  unchanged: number;
+}
+
+export interface CatalogImportReportDto {
+  filename: string;
+  mode: CatalogImportMode;
+  applied: boolean;
+  errors: CatalogImportIssue[];
+  warnings: CatalogImportIssue[];
+  counts: {
+    sections: CatalogImportCounts;
+    sampleTypes: CatalogImportCounts;
+    exams: CatalogImportCounts;
+    parameters: CatalogImportCounts;
+    /** Valeurs de référence créées et anciennes valeurs remplacées (supprimées) */
+    ranges: { created: number; replaced: number };
+  };
+  /** Examens qui resteront inactifs (sans paramètre actif ou marqués « Non ») */
+  inactiveExams: string[];
+}

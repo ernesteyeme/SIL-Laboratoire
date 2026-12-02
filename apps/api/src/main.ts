@@ -16,7 +16,7 @@ async function bootstrap(): Promise<void> {
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(cookieParser());
-  app.useBodyParser('json', { limit: '1mb' });
+  app.useBodyParser('json', { limit: '5mb' }); // import du catalogue (classeur Excel en base64)
   app.setGlobalPrefix('api');
   app.enableCors({
     origin: config.corsOrigins,

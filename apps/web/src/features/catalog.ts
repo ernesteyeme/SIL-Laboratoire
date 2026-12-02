@@ -1,5 +1,7 @@
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  CatalogImportInput,
+  CatalogImportReportDto,
   CreateExamInput,
   CreateLabSectionInput,
   CreateParameterInput,
@@ -17,7 +19,7 @@ import type {
   UpdateParameterInput,
   UpdateSampleTypeInput,
 } from '@lims/shared';
-import { api } from '@/lib/api';
+import { api, apiBlob } from '@/lib/api';
 
 export const sectionsQuery = queryOptions({
   queryKey: ['catalog', 'sections'],
@@ -103,3 +105,43 @@ export const useDeleteRange = () =>
   useCatalogMutation(({ id, reason }: { id: string; reason: string }) =>
     api<void>(`/catalog/reference-ranges/${id}`, { method: 'DELETE', body: { reason } }),
   );
+
+// ---------------------------------------------------------------------------
+// Import / export en masse (classeur Excel)
+// ---------------------------------------------------------------------------
+
+/** Télécharge le modèle d'import (vide) ou l'export du catalogue actuel (pré-rempli). */
+export async function downloadCatalogTemplate(prefill: boolean): Promise<void> {
+  const { blob } = await apiBlob(`/catalog/import/template${prefill ? '?prefill=true' : ''}`);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = prefill ? `catalogue_${new Date().toISOString().slice(0, 10)}.xlsx` : 'modele_import_catalogue.xlsx';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Contenu d'un fichier en base64 (sans l'en-tête data:). */
+export function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+    reader.onerror = () => reject(new Error('Lecture du fichier impossible.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export const useCatalogImportPreview = () =>
+  useMutation({ mutationFn: (body: CatalogImportInput) => api<CatalogImportReportDto>('/catalog/import/preview', { method: 'POST', body }) });
+
+export function useCatalogImportApply() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CatalogImportInput) => api<CatalogImportReportDto>('/catalog/import/apply', { method: 'POST', body }),
+    onSuccess: (r) => {
+      if (r.applied) for (const key of ['catalog', 'audit']) void qc.invalidateQueries({ queryKey: [key] });
+    },
+  });
+}
