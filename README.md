@@ -242,7 +242,7 @@ Si l'écriture de l'audit échoue, la modification est annulée. Les secrets (`p
 ## 5. Étape 2 — Référentiels
 
 ### Patients
-- **Code patient unique** attribué par la base (`PAT-000001`, séquence PostgreSQL).
+- **Code patient unique** attribué automatiquement selon un **format choisi par l'administrateur** (Paramètres → *Code patient automatique*) : texte libre (lettres, chiffres, `- / _ .`) + jetons `{AAAA}` `{AA}` `{MM}` `{JJ}` et un numéro d'ordre `{NNNNNN}` (3 à 10 chiffres). Exemples : `PAT-{NNNNNN}` → `PAT-000001` (défaut), `KIN/{AAAA}/{NNNNN}` → `KIN/2026/00001`. Remise à zéro du numéro : jamais, chaque année, chaque mois ou chaque jour (le format doit alors contenir la date correspondante). Numérotation sans trou ; les dossiers existants gardent leur code ; un code déjà utilisé n'est jamais réattribué ; changement tracé dans l'audit.
 - Identité au format congolais : **Nom, Postnom, Prénom**, affichée « NOM POSTNOM Prénom ».
 - **Âge seulement connu** : saisie de l'âge en années, la date de naissance est estimée et marquée comme telle.
 - **Détection des doublons**, en direct pendant la saisie puis revérifiée par le serveur à l'enregistrement :

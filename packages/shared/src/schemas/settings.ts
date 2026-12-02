@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { optionalText } from './common';
+import { PATIENT_CODE_RESETS, patientCodePatternError, type PatientCodeReset } from '../patient-code';
 
 export const labSettingsSchema = z
   .object({
@@ -31,8 +32,23 @@ export const labSettingsSchema = z
     requirePaymentBeforeCollection: z.boolean().default(false),
     /** Caisse bi-devise CDF/USD : la devise de base (tarifs, comptabilité) est `currency`, l'autre est acceptée au taux du jour. */
     secondaryCurrencyEnabled: z.boolean().default(false),
+    /** Format du code patient automatique (absent = inchangé) */
+    patientCodePattern: z.string().trim().toUpperCase().max(40).optional(),
+    /** Remise à zéro du numéro d'ordre (absent = inchangée) */
+    patientCodeReset: z.enum(PATIENT_CODE_RESETS).optional(),
+    /** Champ calculé renvoyé par l'API (prochain code) : accepté et ignoré lors d'un renvoi tel quel */
+    nextPatientCode: z.string().max(40).optional(),
   })
   .strict()
+  .superRefine((d, ctx) => {
+    if (d.patientCodePattern === undefined && d.patientCodeReset === undefined) return;
+    if (d.patientCodePattern === undefined || d.patientCodeReset === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['patientCodePattern'], message: 'Format et remise à zéro vont ensemble.' });
+      return;
+    }
+    const error = patientCodePatternError(d.patientCodePattern, d.patientCodeReset);
+    if (error) ctx.addIssue({ code: 'custom', path: ['patientCodePattern'], message: error });
+  })
   .refine((d) => !d.secondaryCurrencyEnabled || d.currency === 'CDF' || d.currency === 'USD', {
     message: 'La caisse bi-devise exige une devise de base CDF ou USD.',
     path: ['secondaryCurrencyEnabled'],
@@ -59,5 +75,9 @@ export interface LabSettingsDto {
   secondaryCurrencyEnabled: boolean;
   /** Devise secondaire effective (CDF ou USD), null si caisse mono-devise */
   secondaryCurrency: string | null;
+  patientCodePattern: string;
+  patientCodeReset: PatientCodeReset;
+  /** Code qui sera attribué au prochain patient enregistré */
+  nextPatientCode: string;
   updatedAt: string;
 }

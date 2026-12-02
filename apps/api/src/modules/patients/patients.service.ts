@@ -19,6 +19,8 @@ import { toPage } from '../../core/common/pagination';
 import { isoToDate } from '../../core/common/values';
 import type { RequestUser } from '../../core/context/request-context';
 import { BusinessRuleError, DomainException, NotFoundError } from '../../core/errors/domain.exception';
+import { LabContextService } from '../../core/common/lab-context.service';
+import { NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 import { DUPLICATE_THRESHOLD, scoreDuplicate } from './duplicate-scoring';
 import { toPatientAuditView, toPatientDto } from './patients.mapper';
@@ -30,6 +32,8 @@ export class PatientsService {
     private readonly prisma: PrismaService,
     private readonly patients: PatientsRepository,
     private readonly audit: AuditService,
+    private readonly numbering: NumberingService,
+    private readonly lab: LabContextService,
   ) {}
 
   async list(query: ListPatientsQuery): Promise<Paginated<PatientDto>> {
@@ -80,6 +84,8 @@ export class PatientsService {
     const created = await this.prisma.$transaction(async (tx) => {
       const patient = await this.patients.create(
         {
+          // Code selon le format choisi par l'administrateur (Paramètres → Code patient)
+          code: await this.numbering.patientCode(tx, await this.lab.settings(tx)),
           lastName: input.lastName,
           middleName: input.middleName ?? null,
           firstName: input.firstName ?? null,

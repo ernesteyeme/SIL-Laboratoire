@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { secondaryCurrencyFor, type LabSettingsDto, type LabSettingsInput } from '@lims/shared';
+import { secondaryCurrencyFor, type LabSettingsDto, type LabSettingsInput, type PatientCodeReset } from '@lims/shared';
 import type { LabSettings } from '../../generated/prisma/client';
 import { AuditService } from '../../core/audit/audit.service';
 import { changedFields } from '../../core/audit/audit-serializer';
 import type { RequestUser } from '../../core/context/request-context';
 import { BusinessRuleError, NotFoundError } from '../../core/errors/domain.exception';
+import { NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { LAB_SETTINGS_ID, SettingsRepository } from './settings.repository';
 
@@ -14,12 +15,13 @@ export class SettingsService {
     private readonly prisma: PrismaService,
     private readonly repository: SettingsRepository,
     private readonly audit: AuditService,
+    private readonly numbering: NumberingService,
   ) {}
 
   async get(): Promise<LabSettingsDto> {
     const settings = await this.repository.find();
     if (!settings) throw new NotFoundError('Paramètres du laboratoire');
-    return toDto(settings);
+    return this.toDto(settings);
   }
 
   async update(input: LabSettingsInput, actor: RequestUser): Promise<LabSettingsDto> {
@@ -47,6 +49,10 @@ export class SettingsService {
           timezone: input.timezone,
           requirePaymentBeforeCollection: input.requirePaymentBeforeCollection,
           secondaryCurrencyEnabled: input.secondaryCurrencyEnabled,
+          // Format du code patient : modifié seulement s'il est transmis
+          ...(input.patientCodePattern !== undefined && input.patientCodeReset !== undefined
+            ? { patientCodePattern: input.patientCodePattern, patientCodeReset: input.patientCodeReset }
+            : {}),
           updatedById: actor.id,
         },
         tx,
@@ -68,7 +74,11 @@ export class SettingsService {
       return next;
     });
 
-    return toDto(saved);
+    return this.toDto(saved);
+  }
+
+  private async toDto(s: LabSettings): Promise<LabSettingsDto> {
+    return { ...toDto(s), nextPatientCode: await this.numbering.peekPatientCode(this.prisma, s) };
   }
 }
 
@@ -86,7 +96,7 @@ function auditView(s: LabSettings) {
   return rest;
 }
 
-function toDto(s: LabSettings): LabSettingsDto {
+function toDto(s: LabSettings): Omit<LabSettingsDto, 'nextPatientCode'> {
   return {
     name: s.name,
     shortName: s.shortName,
@@ -104,6 +114,8 @@ function toDto(s: LabSettings): LabSettingsDto {
     requirePaymentBeforeCollection: s.requirePaymentBeforeCollection,
     secondaryCurrencyEnabled: s.secondaryCurrencyEnabled,
     secondaryCurrency: secondaryCurrencyFor(s.currency, s.secondaryCurrencyEnabled),
+    patientCodePattern: s.patientCodePattern,
+    patientCodeReset: s.patientCodeReset as PatientCodeReset,
     updatedAt: s.updatedAt.toISOString(),
   };
 }
