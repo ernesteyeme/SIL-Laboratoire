@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Db } from '../prisma/prisma.service';
 
-export type CounterKey = 'ORDER' | 'SAMPLE' | 'INVOICE' | 'RECEIPT' | 'CASH_SESSION' | 'REPORT' | 'QUALITY_ISSUE';
+export type CounterKey = 'ORDER' | 'SAMPLE' | 'INVOICE' | 'RECEIPT' | 'CASH_SESSION' | 'REPORT' | 'QUALITY_ISSUE' | 'PRESCRIBER_PAYOUT';
 
 /** Date « civile » dans le fuseau du laboratoire (les compteurs repartent à 1 chaque année / chaque jour local). */
 export function labPeriods(date: Date, timeZone: string): { year: string; yymmdd: string; isoDate: string } {
@@ -61,6 +61,12 @@ export class NumberingService {
   async qualityIssueNumber(db: Db, timeZone: string, now = new Date()): Promise<string> {
     const { year } = labPeriods(now, timeZone);
     return `NC-${year}-${String(await this.next(db, 'QUALITY_ISSUE', year)).padStart(4, '0')}`;
+  }
+
+  /** RET-2026-000001 (versement de rétrocession à un prescripteur) */
+  async prescriberPayoutNumber(db: Db, timeZone: string, now = new Date()): Promise<string> {
+    const { year } = labPeriods(now, timeZone);
+    return `RET-${year}-${String(await this.next(db, 'PRESCRIBER_PAYOUT', year)).padStart(6, '0')}`;
   }
 
   /** CS-2026-0001 */

@@ -88,6 +88,7 @@ export const AUDIT_ENTITIES = [
   'Dhis2Mapping',
   'VlsmMapping',
   'InteropRun',
+  'PrescriberPayout',
 ] as const;
 export type AuditEntity = (typeof AUDIT_ENTITIES)[number];
 
@@ -124,6 +125,7 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntity, string> = {
   Dhis2Mapping: 'Correspondance DHIS2',
   VlsmMapping: 'Correspondance VLSM',
   InteropRun: 'Échange d’interopérabilité',
+  PrescriberPayout: 'Versement de rétrocession',
 };
 
 // ---------------------------------------------------------------------------
@@ -216,6 +218,10 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 };
 /** Moyens de paiement exigeant une référence de transaction. */
 export const PAYMENT_METHODS_WITH_REFERENCE: PaymentMethod[] = ['MOBILE_MONEY', 'CARD', 'BANK_TRANSFER'];
+
+export const PRESCRIBER_PAYOUT_STATUSES = ['RECORDED', 'CANCELLED'] as const;
+export type PrescriberPayoutStatus = (typeof PRESCRIBER_PAYOUT_STATUSES)[number];
+export const PRESCRIBER_PAYOUT_STATUS_LABELS: Record<PrescriberPayoutStatus, string> = { RECORDED: 'Enregistré', CANCELLED: 'Annulé' };
 
 export const CASH_SESSION_STATUSES = ['OPEN', 'CLOSED'] as const;
 export type CashSessionStatus = (typeof CASH_SESSION_STATUSES)[number];

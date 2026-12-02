@@ -68,6 +68,7 @@ cd apps/api
 node --env-file=.env scripts/smoke-test.mjs         # étape 1 (46 contrôles) : base vierge
 node --env-file=.env scripts/smoke-test-step2.mjs   # étape 2 (51 contrôles) : après l'étape 1 + db:seed:catalog
 node --env-file=.env scripts/smoke-test-step3.mjs   # étape 3 (61 contrôles) : après l'étape 1 + db:seed:catalog
+node --env-file=.env scripts/smoke-test-commissions.mjs   # collaboration médecin (rétrocessions) : après db:seed:catalog
 #   (attendre 1 minute entre deux scripts : limite de 10 connexions/minute)
 ```
 
@@ -179,6 +180,9 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | Encaissement, remise ≤ 20 %, session de caisse | ✔ | — | ✔ | — | — | — | — |
 | Remise > 20 %, annulation d'un paiement | ✔ | — | — | — | — | — | — |
 | Taux de change du jour : saisie | ✔ | — | — | — | — | — | ✔ |
+| Collaboration médecin : rétrocessions, relevés, versements | ✔ | — | ✔ | — | — | — | ✔ |
+| Collaboration médecin : taux de rétrocession | ✔ | — | — | — | — | — | ✔ |
+| Collaboration médecin : annulation d’un versement | ✔ | — | — | — | — | — | — |
 | Paillasses, saisie des résultats, validation technique | — | — | — | ✔ | ✔ | — | — |
 | Communication d'une valeur critique | — | — | — | ✔ | ✔ | — | — |
 | Validation biologique, renvoi en saisie, correction, CR partiel | — | — | — | — | ✔ | — | — |
@@ -341,13 +345,37 @@ Activation : **Paramètres → Accueil et caisse → Caisse bi-devise** (possibl
 
 - **Taux du jour** « X CDF pour 1 USD » (4 décimales), un par date locale du laboratoire. Saisi ou corrigé par l’**administrateur** ou le **comptable** (avec note, tracé dans l’audit) ; tout le monde le voit. Sans taux du jour, un paiement en devise secondaire est refusé (`RATE_NOT_SET`).
 - **Paiement** : on saisit la somme **remise** dans la devise choisie. Le serveur convertit en devise de base (centimes entiers, arrondi au plus proche, `convertCents`), impute au plus le reste dû et calcule la **monnaie rendue en devise de base**, uniquement pour les espèces. Hors espèces, le trop-perçu reste interdit. Chaque paiement fige : devise, montant remis, taux, montant imputé, monnaie rendue.
-- **Session** : fond de caisse déclaré dans chaque devise ; clôture avec un **comptage par devise**. Espèces attendues en devise de base = fond + espèces reçues en devise de base − monnaie rendue ; en devise secondaire = fond + espèces reçues dans cette devise. Tout écart, dans l’une ou l’autre devise, doit être justifié.
+- **Session** : fond de caisse déclaré dans chaque devise ; clôture avec un **comptage par devise**. Espèces attendues en devise de base = fond + espèces reçues en devise de base − monnaie rendue − rétrocessions versées en espèces ; en devise secondaire = fond + espèces reçues dans cette devise − rétrocessions versées dans cette devise. Tout écart, dans l’une ou l’autre devise, doit être justifié.
 - Reçu et rapport de session indiquent le montant remis, le taux appliqué, le montant imputé et la monnaie rendue ; les totaux sont ventilés par moyen **et** par devise.
 
 | Méthode | Route | Accès |
 |---|---|---|
 | GET | `/api/exchange-rates/today` · `/api/exchange-rates` (60 derniers jours) | CAISSE, COMPTABLE, ADMIN |
 | PUT | `/api/exchange-rates/today` | ADMIN, COMPTABLE |
+
+---
+
+## 7 bis. Collaboration médecin (rétrocessions)
+
+Écran **Caisse → Collaboration médecins** (`/caisse/collaboration-medecins`).
+
+**Règle** : chaque prescripteur perçoit un pourcentage (**10 % par défaut**) du montant **réellement encaissé** sur ses prescriptions. N’entrent pas dans le calcul : les factures impayées ou leur partie non payée, la part tiers payant, les paiements annulés, les factures et demandes annulées.
+
+- **Taux** : défaut dans `lab_settings.prescriber_commission_percent`, taux propre facultatif dans `prescribers.commission_percent` (ADMIN, COMPTABLE). Le taux est **figé sur chaque paiement** (`payments.commission_percent`) : le modifier ne change que les paiements futurs. Les paiements antérieurs à la migration ont reçu le taux en vigueur au moment de la migration.
+- **Sans double comptage** : une facture = une demande = un prescripteur, donc chaque paiement (partiel, multi-examens) est attribué une seule fois. La vue `v_prescriber_commission_payments` donne une ligne par paiement valide avec sa rétrocession `ROUND(montant × taux / 100, 2)`.
+- **Récapitulatif** sur une période (jours locaux) : examens des factures encaissées, montant perçu, part des recettes du laboratoire, rétrocession due, déjà versé, reste à payer, solde global.
+- **Versement** (`prescriber_payouts`, n° `RET-AAAA-NNNNNN`) : période couverte, montant remis en CDF ou USD (converti au taux du jour), mode, référence, agent. Contrôles dans une transaction avec verrou du prescripteur : pas plus que le reste dû sur la période **ni** que le solde global (périodes qui se chevauchent) ; clé d’idempotence `requestKey` contre les doubles envois. En **espèces**, une session de caisse ouverte est obligatoire, l’argent doit être disponible dans le tiroir, et le montant est **déduit des espèces attendues** à la clôture.
+- **Traçabilité** : un versement n’est jamais modifié ni supprimé (trigger) ; seul l’ADMIN peut l’annuler, avec motif, et en espèces uniquement tant que la session est ouverte. Création et annulation sont dans la piste d’audit.
+- **Impressions** : relevé A4 par médecin (encaissements, versements, solde, signatures) et reçu de rétrocession A5.
+
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/prescriber-commissions/summary?from&to&prescriberId&status=all\|settled\|outstanding` | ADMIN, CAISSE, COMPTABLE |
+| GET | `/api/prescriber-commissions/prescribers/:id/statement?from&to` | ADMIN, CAISSE, COMPTABLE |
+| GET | `/api/prescriber-commissions/payouts` · `/payouts/:id/receipt` | ADMIN, CAISSE, COMPTABLE |
+| POST | `/api/prescriber-commissions/payouts` | ADMIN, CAISSE, COMPTABLE |
+| POST | `/api/prescriber-commissions/payouts/:id/cancel` | ADMIN |
+| PUT | `/api/prescriber-commissions/default-rate` · `/prescribers/:id/rate` | ADMIN, COMPTABLE |
 
 ---
 

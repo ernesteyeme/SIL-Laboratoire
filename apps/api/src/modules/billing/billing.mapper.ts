@@ -82,6 +82,8 @@ export interface SessionTotals {
   byMethod: MethodTotalDto[];
   cancelledCount: number;
   changeCents: number;
+  /** Rétrocessions versées en espèces depuis la session (non annulées), par devise remise. */
+  cashPayouts?: { currency: string; count: number; amount: string }[];
 }
 
 /**
@@ -92,9 +94,13 @@ export interface SessionTotals {
 export function expectedCash(s: CashSession, totals: SessionTotals): { baseCents: number; secondaryCents: number | null } {
   const cashIn = (currency: string) =>
     totals.byMethod.filter((t) => t.method === 'CASH' && t.currency === currency).reduce((sum, t) => sum + toCents(t.tendered), 0);
+  const cashOut = (currency: string) =>
+    (totals.cashPayouts ?? []).filter((p) => p.currency === currency).reduce((sum, p) => sum + toCents(p.amount), 0);
   return {
-    baseCents: toCents(money(s.openingFloat)) + cashIn(s.baseCurrency) - totals.changeCents,
-    secondaryCents: s.secondaryCurrency ? toCents(money(s.openingFloatSecondary)) + cashIn(s.secondaryCurrency) : null,
+    baseCents: toCents(money(s.openingFloat)) + cashIn(s.baseCurrency) - totals.changeCents - cashOut(s.baseCurrency),
+    secondaryCents: s.secondaryCurrency
+      ? toCents(money(s.openingFloatSecondary)) + cashIn(s.secondaryCurrency) - cashOut(s.secondaryCurrency)
+      : null,
   };
 }
 
@@ -128,5 +134,6 @@ export function toCashSessionDto(s: CashSession, cashierName: string, totals: Se
     totalCollected: fromCents(applied),
     paymentCount: totals.byMethod.reduce((n, t) => n + t.count, 0),
     cancelledCount: totals.cancelledCount,
+    prescriberPayouts: totals.cashPayouts ?? [],
   };
 }

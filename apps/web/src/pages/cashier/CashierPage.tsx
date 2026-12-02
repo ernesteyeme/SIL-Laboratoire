@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRightLeft, Ban, FileText, LockKeyhole, Pencil, Percent, Printer, Search, Unlock, Wallet } from 'lucide-react';
+import { ArrowRightLeft, Ban, FileText, LockKeyhole, Pencil, Percent, Printer, Search, Stethoscope, Unlock, Wallet } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   closeCashSessionSchema,
   convertCents,
@@ -100,6 +100,12 @@ export function CashierPage() {
             {label}
           </button>
         ))}
+        <Link
+          to="/caisse/collaboration-medecins"
+          className="-mb-px ml-auto inline-flex items-center gap-1.5 border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-500 hover:text-slate-700"
+        >
+          <Stethoscope className="size-4" aria-hidden /> Collaboration médecins
+        </Link>
       </div>
 
       {tab === 'sessions' ? (
@@ -376,6 +382,12 @@ function SessionPanel({ currency, secondary, onNotice }: { currency?: string; se
         />
         <Stat label="Par moyen" value={session.totals.length === 0 ? '—' : session.totals.map((t) => methodTotalLabel(t, session.baseCurrency)).join(' · ')} small />
       </div>
+      {session.prescriberPayouts.length > 0 && (
+        <p className="mt-3 text-xs text-slate-600">
+          Rétrocessions versées en espèces depuis cette session (déduites des espèces attendues) :{' '}
+          {session.prescriberPayouts.map((p) => `${formatMoney(p.amount, p.currency)} (${p.count})`).join(' · ')}
+        </p>
+      )}
       <CloseSessionModal open={closing} session={session} onClose={() => setClosing(false)} onNotice={onNotice} />
     </Card>
   );

@@ -99,3 +99,29 @@ export function convertCents(cents: number, from: string, to: string, cdfPerUsd:
   if (from === 'CDF' && to === 'USD') return Number(divRoundHalfUp(c * 10000n, rate));
   throw new Error(`Conversion ${from} → ${to} non prise en charge.`);
 }
+
+// ---------------------------------------------------------------------------
+// Rétrocessions aux prescripteurs
+// ---------------------------------------------------------------------------
+
+/** « 10 » / « 12,5 » / 12.5 → 1000 / 1250 (points de base). Lève une erreur hors de [0 ; 100]. */
+export function percentToBasisPoints(percent: string | number): number {
+  const s = String(percent).trim().replace(',', '.');
+  const m = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(s);
+  if (!m) throw new Error(`Pourcentage invalide : ${percent}`);
+  const bp = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+  if (bp > 10000) throw new Error(`Pourcentage hors limites : ${percent}`);
+  return bp;
+}
+
+/**
+ * Rétrocession due sur un encaissement, en centimes : montant × taux, arrondi au centime (demi vers le haut).
+ * Même règle que `ROUND(amount * percent / 100, 2)` dans la vue `v_prescriber_commission_payments`.
+ */
+export function commissionCents(amountCents: number, percent: string | number): number {
+  const bp = BigInt(percentToBasisPoints(percent));
+  const c = BigInt(Math.round(amountCents));
+  const sign = c < 0n ? -1n : 1n;
+  const abs = c * sign;
+  return Number(sign * ((abs * bp * 2n + 10000n) / 20000n));
+}

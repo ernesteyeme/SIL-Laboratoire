@@ -10,8 +10,11 @@ import { CatalogPage } from '@/pages/catalog/CatalogPage';
 import { ExamDetailPage } from '@/pages/catalog/ExamDetailPage';
 import { PatientsPage } from '@/pages/patients/PatientsPage';
 import { PrescribersPage } from '@/pages/prescribers/PrescribersPage';
-import { ANALYSIS_ROLES, BILLING_READ_ROLES, INDICATORS_ROLES, INSTRUMENT_READ_ROLES, INTEROP_READ_ROLES, QC_READ_ROLES, PATIENT_READ_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
+import { ANALYSIS_ROLES, BILLING_READ_ROLES, COMMISSION_READ_ROLES, INDICATORS_ROLES, INSTRUMENT_READ_ROLES, INTEROP_READ_ROLES, QC_READ_ROLES, PATIENT_READ_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
 import { CashierPage } from '@/pages/cashier/CashierPage';
+import { PrescriberCommissionsPage } from '@/pages/cashier/PrescriberCommissionsPage';
+import { CommissionStatementPrintPage } from '@/pages/print/CommissionStatementPrintPage';
+import { PrescriberPayoutPrintPage } from '@/pages/print/PrescriberPayoutPrintPage';
 import { NewOrderPage } from '@/pages/orders/NewOrderPage';
 import { OrderDetailPage } from '@/pages/orders/OrderDetailPage';
 import { OrdersPage } from '@/pages/orders/OrdersPage';
@@ -51,6 +54,22 @@ export function App() {
         element={
           <RequireAuth roles={BILLING_READ_ROLES}>
             <ReceiptPrintPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/impression/retrocessions/releve/:prescriberId"
+        element={
+          <RequireAuth roles={COMMISSION_READ_ROLES}>
+            <CommissionStatementPrintPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/impression/retrocessions/versement/:payoutId"
+        element={
+          <RequireAuth roles={COMMISSION_READ_ROLES}>
+            <PrescriberPayoutPrintPage />
           </RequireAuth>
         }
       />
@@ -189,6 +208,14 @@ export function App() {
           element={
             <RequireAuth roles={BILLING_READ_ROLES}>
               <CashierPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="caisse/collaboration-medecins"
+          element={
+            <RequireAuth roles={COMMISSION_READ_ROLES}>
+              <PrescriberCommissionsPage />
             </RequireAuth>
           }
         />

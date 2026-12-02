@@ -14,6 +14,7 @@ export * from './schemas/catalog';
 export * from './money';
 export * from './schemas/orders';
 export * from './schemas/billing';
+export * from './schemas/prescriber-commissions';
 export * from './results';
 export * from './schemas/results';
 export * from './qc';

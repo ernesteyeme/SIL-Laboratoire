@@ -9,6 +9,6 @@ import { PaymentsService } from './payments.service';
 @Module({
   controllers: [InvoicesController, PaymentsController, CashSessionsController, ExchangeRatesController],
   providers: [BillingRepository, InvoicesService, PaymentsService, CashSessionsService, ExchangeRatesService],
-  exports: [InvoicesService, ExchangeRatesService],
+  exports: [InvoicesService, ExchangeRatesService, BillingRepository],
 })
 export class BillingModule {}

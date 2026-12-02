@@ -143,7 +143,12 @@ export class CashSessionsService {
           countedCashSecondary: secondary ? fromCents(secondary.counted) : null,
           differenceSecondary: secondary ? fromCents(secondary.difference) : null,
           closingNote: input.note ?? null,
-          summary: { totals: totals.byMethod, cancelledCount: totals.cancelledCount, change: fromCents(totals.changeCents) },
+          summary: {
+            totals: totals.byMethod,
+            cancelledCount: totals.cancelledCount,
+            change: fromCents(totals.changeCents),
+            prescriberPayouts: totals.cashPayouts,
+          },
         },
         tx,
       );

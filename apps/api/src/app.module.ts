@@ -19,6 +19,7 @@ import { OrdersModule } from './modules/orders/orders.module';
 import { HealthController } from './modules/health/health.controller';
 import { PatientsModule } from './modules/patients/patients.module';
 import { PrescribersModule } from './modules/prescribers/prescribers.module';
+import { PrescriberCommissionsModule } from './modules/prescriber-commissions/prescriber-commissions.module';
 import { QualityModule } from './modules/quality/quality.module';
 import { InstrumentsModule } from './modules/instruments/instruments.module';
 import { InteropModule } from './modules/interop/interop.module';
@@ -66,6 +67,7 @@ class ConfigModule {}
     PrescribersModule,
     CatalogModule,
     BillingModule,
+    PrescriberCommissionsModule,
     OrdersModule,
     QualityModule,
     InstrumentsModule,
