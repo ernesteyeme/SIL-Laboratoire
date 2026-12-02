@@ -6,10 +6,11 @@ import {
   type ListAuditQuery,
   type Paginated,
 } from '@lims/shared';
-import { Roles } from '../security/decorators';
+import { Roles, RequireModule } from '../security/decorators';
 import { ZodValidationPipe } from '../validation/zod-validation.pipe';
 import { AuditService } from './audit.service';
 
+@RequireModule('audit')
 @Controller('audit')
 @Roles('ADMIN', 'QUALITE')
 export class AuditController {

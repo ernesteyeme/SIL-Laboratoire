@@ -25,7 +25,7 @@ import {
   type ReceiptDto,
 } from '@lims/shared';
 import type { RequestUser } from '../../core/context/request-context';
-import { AnyRole, CurrentUser, Roles } from '../../core/security/decorators';
+import { AnyRole, CurrentUser, Roles, RequireModule } from '../../core/security/decorators';
 import { ROLE_GROUPS, rolesOf } from '../../core/security/role-groups';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe';
 import { CashSessionsService } from './cash-sessions.service';
@@ -58,6 +58,7 @@ export class InvoicesController {
 
   @Post(':id/discount')
   @HttpCode(HttpStatus.OK)
+  @RequireModule('caisse')
   @Roles(...CASHIER)
   discount(
     @Param('id', uuidPipe) id: string,
@@ -68,6 +69,7 @@ export class InvoicesController {
   }
 
   @Post(':id/payments')
+  @RequireModule('caisse')
   @Roles(...CASHIER)
   pay(
     @Param('id', uuidPipe) id: string,
@@ -90,6 +92,7 @@ export class PaymentsController {
 
   @Post(':id/cancel')
   @HttpCode(HttpStatus.OK)
+  @RequireModule('caisse')
   @Roles('ADMIN')
   cancel(
     @Param('id', uuidPipe) id: string,
@@ -119,6 +122,7 @@ export class ExchangeRatesController {
 
   /** Saisie du taux du jour : administration et comptabilité (séparation des tâches avec la caisse). */
   @Put('today')
+  @RequireModule('caisse')
   @Roles(...rolesOf(ROLE_GROUPS.EXCHANGE_RATE_WRITE))
   setToday(@Body(new ZodValidationPipe(exchangeRateSchema)) body: ExchangeRateInput, @CurrentUser() actor: RequestUser): Promise<ExchangeRateDto> {
     return this.rates.setToday(body, actor);
@@ -130,6 +134,7 @@ export class CashSessionsController {
   constructor(private readonly sessions: CashSessionsService) {}
 
   @Get()
+  @RequireModule('caisse')
   @Roles(...READ)
   list(
     @Query(new ZodValidationPipe(listCashSessionsQuerySchema)) query: ListCashSessionsQuery,
@@ -145,6 +150,7 @@ export class CashSessionsController {
   }
 
   @Post('open')
+  @RequireModule('caisse')
   @Roles(...CASHIER)
   open(
     @Body(new ZodValidationPipe(openCashSessionSchema)) body: OpenCashSessionInput,
@@ -155,6 +161,7 @@ export class CashSessionsController {
 
   @Post('current/close')
   @HttpCode(HttpStatus.OK)
+  @RequireModule('caisse')
   @Roles(...CASHIER)
   close(
     @Body(new ZodValidationPipe(closeCashSessionSchema)) body: CloseCashSessionInput,
@@ -164,6 +171,7 @@ export class CashSessionsController {
   }
 
   @Get(':id')
+  @RequireModule('caisse')
   @Roles(...READ)
   report(@Param('id', uuidPipe) id: string, @CurrentUser() actor: RequestUser): Promise<CashSessionReportDto> {
     return this.sessions.report(id, actor);

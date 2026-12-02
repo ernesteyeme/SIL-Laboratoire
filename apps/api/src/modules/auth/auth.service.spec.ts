@@ -18,6 +18,8 @@ function makeUser(overrides: Partial<User> = {}): User {
     fullName: 'Jean Doe',
     passwordHash: 'hash',
     isServiceAccount: false,
+    restrictModules: false,
+    modules: [],
     roles: ['TECHNICIEN'],
     isActive: true,
     mustChangePassword: false,

@@ -18,7 +18,7 @@ export function AppLayout() {
   if (!user) return null;
   // Tant que le mot de passe temporaire n'est pas changé, seul l'écran de changement est affiché, sans navigation.
   if (user.mustChangePassword) return <Outlet />;
-  const items = NAV_ITEMS.filter((item) => canAccess(item, user.roles));
+  const items = NAV_ITEMS.filter((item) => canAccess(item, user.roles, user.modules ?? null));
 
   const handleLogout = async () => {
     setLoggingOut(true);

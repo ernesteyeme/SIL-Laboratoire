@@ -7,6 +7,8 @@ export interface RequestUser {
   username: string;
   fullName: string;
   roles: Role[];
+  /** Sélection de modules par l'administrateur ; null ou absent = tous les modules permis par les rôles. */
+  modules?: string[] | null;
   mustChangePassword: boolean;
 }
 

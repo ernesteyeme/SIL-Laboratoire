@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isSectionScoped, ROLES, type Role } from '../enums';
+import { APP_MODULES } from '../modules';
 
 import { optionalText, paginationQuerySchema, reasonSchema } from './common';
 import { passwordPolicySchema, usernameSchema } from './auth';
@@ -15,6 +16,13 @@ const sectionIdsSchema = z
   .array(z.string().uuid('Service invalide.'))
   .max(50)
   .refine((ids) => new Set(ids).size === ids.length, 'Un service ne peut pas être attribué deux fois.');
+
+/** Modules visibles du compte : null = tous ceux de ses rôles ; sinon la sélection de l'administrateur. */
+const modulesSchema = z
+  .array(z.enum(APP_MODULES))
+  .max(APP_MODULES.length)
+  .refine((m) => new Set(m).size === m.length, 'Un module ne peut pas être attribué deux fois.')
+  .nullable();
 
 const SECTION_REQUIRED_MESSAGE = 'Un technicien ou un biologiste doit être habilité sur au moins un service.';
 
@@ -34,6 +42,7 @@ export const createUserSchema = z
     email: emailSchema,
     roles: rolesSchema,
     sectionIds: sectionIdsSchema.default([]),
+    modules: modulesSchema.optional(),
     temporaryPassword: passwordPolicySchema,
   })
   .strict()
@@ -49,6 +58,7 @@ export const updateUserSchema = z
     email: emailSchema,
     roles: rolesSchema.optional(),
     sectionIds: sectionIdsSchema.optional(),
+    modules: modulesSchema.optional(),
   })
   .strict()
   .refine((d) => Object.values(d).some((v) => v !== undefined), 'Aucune modification fournie.');
@@ -91,6 +101,8 @@ export interface UserDto {
   roles: Role[];
   /** Services où la personne est habilitée (vide pour les rôles non limités à un service). */
   sections: UserSectionDto[];
+  /** Modules attribués ; null = tous les modules permis par ses rôles. */
+  modules: string[] | null;
   isActive: boolean;
   mustChangePassword: boolean;
   isLocked: boolean;

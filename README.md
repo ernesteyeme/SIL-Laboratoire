@@ -167,7 +167,7 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | Patients, prescripteurs : lecture | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | — |
 | Patients, prescripteurs : création / modification | ✔ | ✔ | — | — | — | — | — |
 | Patients : désactivation / réactivation | ✔ | — | — | — | — | — | — |
-| Catalogue : lecture | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Catalogue : écran (lecture API utile aux autres écrans : tous) | ✔ | ✔ | — | ✔ | ✔ | ✔ | — |
 | Sections, types d'échantillon : écriture | ✔ | — | — | — | — | — | — |
 | Examens, paramètres, valeurs de référence : écriture | ✔ | — | — | — | ✔ | — | — |
 | Tarif d'un examen : modification | ✔ | — | — | — | — | — | — |
@@ -195,7 +195,7 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | CIQ : lots et cibles | ✔ | — | — | — | ✔ | ✔ | — |
 | CIQ : saisie d'une série | — | — | — | ✔ | ✔ | — | — |
 | CIQ : action corrective / exclusion d'une série | — / — | — | — | ✔ / — | ✔ / ✔ | ✔ / ✔ | — |
-| Non-conformités : déclaration | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Non-conformités : déclaration | ✔ | ✔ | — | ✔ | ✔ | ✔ | — |
 | Non-conformités : voir toutes les fiches (sinon les siennes) | ✔ | — | — | ✔ | ✔ | ✔ | — |
 | Non-conformités : analyse et plan d'action | ✔ | — | — | — | ✔ | ✔ | — |
 | Non-conformités : clôture, annulation | — | — | — | — | — | ✔ | — |
@@ -685,6 +685,18 @@ L'administrateur configure et teste les connexions, mais ne transmet pas de donn
   - journal en ajout seul, désactivation et chaîne d'audit.
 
 ---
+
+## 11 ter. Version 1.11.0 — Modules visibles par utilisateur
+
+Chaque compte ne voit que les modules qui le concernent : **ceux de ses rôles**, éventuellement **restreints par l'administrateur** (écran Utilisateurs → *Modules visibles* : « Tous les modules de ses rôles » ou « Seulement les modules cochés »).
+
+- Source unique : `APP_MODULES` / `APP_MODULE_INFO` (`packages/shared/src/modules.ts`) — rôles de chaque module ; le menu et les routes du frontend en dérivent.
+- Colonnes `users.restrict_modules` et `users.modules` ; sans restriction, le compte voit tous les modules de ses rôles (comportement antérieur).
+- Appliqué partout : menu, tableau de bord, routes (`RequireAuth module=…`), liens entre écrans, et **API** (`@RequireModule(...)`, contrôlé par le `RolesGuard` à chaque requête, refus journalisé). Les lectures partagées entre écrans (catalogue, patients, prescripteurs, factures, résultats d'une demande) restent contrôlées par les rôles seuls.
+- Un administrateur garde toujours le module *Utilisateurs* (pas de perte d'accès). Un module incompatible avec les rôles est ignoré.
+- Catalogue et non-conformités ne sont plus proposés aux rôles Caisse et Comptable.
+
+Test : `node --env-file=.env scripts/smoke-test-modules.mjs`.
 
 ## 11 bis. Version 1.8.0 — Habilitations par service (ISO 15189 §6.2)
 

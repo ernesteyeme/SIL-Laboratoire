@@ -60,6 +60,9 @@ model User {
   deactivationReason String?   @map("deactivation_reason") @db.VarChar(500)
   /// Compte technique d'un automate : aucun rôle, connexion refusée, absent de la liste des utilisateurs.
   isServiceAccount   Boolean   @default(false) @map("is_service_account")
+  /// Restriction des modules visibles : si vrai, seuls `modules` (parmi ceux permis par les rôles) sont visibles.
+  restrictModules    Boolean   @default(false) @map("restrict_modules")
+  modules            String[]  @default([])
 
   refreshTokens RefreshToken[]
   instrument    Instrument?

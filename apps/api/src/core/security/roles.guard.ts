@@ -1,12 +1,12 @@
 import { CanActivate, ExecutionContext, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import { ERROR_CODES, type Role } from '@lims/shared';
+import { APP_MODULE_INFO, ERROR_CODES, hasModule, type AppModule, type Role } from '@lims/shared';
 import { AuditService } from '../audit/audit.service';
 import type { RequestUser } from '../context/request-context';
 import { DomainException } from '../errors/domain.exception';
 import { PrismaService } from '../prisma/prisma.service';
-import { ANY_ROLE_KEY, IS_PUBLIC_KEY, ROLES_KEY } from './decorators';
+import { ANY_ROLE_KEY, IS_PUBLIC_KEY, MODULE_KEY, ROLES_KEY } from './decorators';
 
 /**
  * Guard global n°2 : contrôle des rôles, refus par défaut.
@@ -26,9 +26,10 @@ export class RolesGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) return true;
+    const req = context.switchToHttp().getRequest<Request & { user?: RequestUser }>();
+    await this.checkModule(req, this.reflector.getAllAndOverride<AppModule | undefined>(MODULE_KEY, targets));
     if (this.reflector.getAllAndOverride<boolean>(ANY_ROLE_KEY, targets)) return true;
 
-    const req = context.switchToHttp().getRequest<Request & { user?: RequestUser }>();
     const required = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES_KEY, targets);
     const user = req.user;
 
@@ -48,6 +49,20 @@ export class RolesGuard implements CanActivate {
       ERROR_CODES.ACCESS_DENIED,
       'Vous ne disposez pas des droits nécessaires pour cette action.',
       { requiredRoles: required },
+    );
+  }
+
+  /** Module de la route : il doit faire partie des modules visibles du compte (rôles ∩ sélection de l'administrateur). */
+  private async checkModule(req: Request, module: AppModule | undefined): Promise<void> {
+    const user = (req as Request & { user?: RequestUser }).user;
+    if (!module || !user || user.roles.length === 0) return; // comptes techniques (connecteurs d'automates) : pas de modules
+    if (hasModule(user.roles, user.modules ?? null, module)) return;
+    await this.recordDenial(req, user, `Module non attribué : ${module}`);
+    throw new DomainException(
+      HttpStatus.FORBIDDEN,
+      ERROR_CODES.ACCESS_DENIED,
+      `Le module « ${APP_MODULE_INFO[module].label} » n’est pas attribué à votre compte.`,
+      { module },
     );
   }
 

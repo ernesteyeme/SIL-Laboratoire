@@ -14,12 +14,13 @@ import {
   type UserStatusChangeInput,
 } from '@lims/shared';
 import type { RequestUser } from '../../core/context/request-context';
-import { CurrentUser, Roles } from '../../core/security/decorators';
+import { CurrentUser, Roles, RequireModule } from '../../core/security/decorators';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe';
 import { UsersService } from './users.service';
 
 const uuidPipe = new ParseUUIDPipe({ version: '4' });
 
+@RequireModule('utilisateurs')
 @Controller('users')
 @Roles('ADMIN')
 export class UsersController {

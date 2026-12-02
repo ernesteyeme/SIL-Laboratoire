@@ -53,6 +53,8 @@ export class JwtAuthGuard implements CanActivate {
         username: true,
         fullName: true,
         roles: true,
+        restrictModules: true,
+        modules: true,
         isActive: true,
         mustChangePassword: true,
         tokenVersion: true,
@@ -72,6 +74,7 @@ export class JwtAuthGuard implements CanActivate {
       username: account.username,
       fullName: account.fullName,
       roles: account.roles,
+      modules: account.restrictModules ? account.modules : null,
       mustChangePassword: account.mustChangePassword,
     };
     req.user = user;

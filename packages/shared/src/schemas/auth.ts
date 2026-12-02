@@ -56,6 +56,8 @@ export interface AuthUser {
   roles: Role[];
   /** Services où la personne est habilitée (paillasses, saisie, validations). */
   sectionIds: string[];
+  /** Modules attribués par l'administrateur ; null = tous les modules permis par les rôles. */
+  modules: string[] | null;
   mustChangePassword: boolean;
 }
 

@@ -1,6 +1,7 @@
 import './zod-fr';
 
 export * from './enums';
+export * from './modules';
 export * from './zod-fr';
 export * from './schemas/common';
 export * from './schemas/auth';

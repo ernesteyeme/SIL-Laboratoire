@@ -18,7 +18,7 @@ import {
   type WorklistQuery,
 } from '@lims/shared';
 import type { RequestUser } from '../../core/context/request-context';
-import { CurrentUser, Roles } from '../../core/security/decorators';
+import { CurrentUser, Roles, RequireModule } from '../../core/security/decorators';
 import { ROLE_GROUPS, rolesOf } from '../../core/security/role-groups';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe';
 import { ReportsService } from './reports.service';
@@ -34,6 +34,7 @@ export class ResultsController {
 
   /** Liste de travail (paillasse) par section et par étape. */
   @Get('worklist')
+  @RequireModule('paillasses')
   @Roles(...ANALYSTS)
   worklist(@Query(new ZodValidationPipe(worklistQuerySchema)) query: WorklistQuery, @CurrentUser() actor: RequestUser): Promise<Paginated<WorklistItemDto>> {
     return this.results.worklist(query, actor);
@@ -46,6 +47,7 @@ export class ResultsController {
   }
 
   @Put('items/:id')
+  @RequireModule('paillasses')
   @Roles(...ANALYSTS)
   save(
     @Param('id', uuidPipe) id: string,
@@ -57,6 +59,7 @@ export class ResultsController {
 
   @Post('items/:id/technical-validation')
   @HttpCode(HttpStatus.OK)
+  @RequireModule('paillasses')
   @Roles(...ANALYSTS)
   technical(@Param('id', uuidPipe) id: string, @CurrentUser() actor: RequestUser): Promise<AnalysisItemDto> {
     return this.results.technicalValidate(id, actor);
@@ -64,6 +67,7 @@ export class ResultsController {
 
   @Post('items/:id/biological-validation')
   @HttpCode(HttpStatus.OK)
+  @RequireModule('paillasses')
   @Roles('BIOLOGISTE')
   biological(
     @Param('id', uuidPipe) id: string,
@@ -75,6 +79,7 @@ export class ResultsController {
 
   @Post('items/:id/return')
   @HttpCode(HttpStatus.OK)
+  @RequireModule('paillasses')
   @Roles('BIOLOGISTE')
   returnToEntry(
     @Param('id', uuidPipe) id: string,
@@ -86,6 +91,7 @@ export class ResultsController {
 
   @Post('items/:id/amend')
   @HttpCode(HttpStatus.OK)
+  @RequireModule('paillasses')
   @Roles('BIOLOGISTE')
   amend(
     @Param('id', uuidPipe) id: string,
@@ -97,6 +103,7 @@ export class ResultsController {
 
   @Post('alerts/:id/acknowledge')
   @HttpCode(HttpStatus.OK)
+  @RequireModule('paillasses')
   @Roles(...ANALYSTS)
   acknowledge(
     @Param('id', uuidPipe) id: string,

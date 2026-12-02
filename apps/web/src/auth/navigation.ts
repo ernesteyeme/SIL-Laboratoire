@@ -1,4 +1,4 @@
-import type { Role } from '@lims/shared';
+import { APP_MODULE_INFO, hasModule, type AppModule, type Role } from '@lims/shared';
 import {
   Activity,
   BarChart3,
@@ -24,7 +24,9 @@ export interface NavItem {
   to: string;
   label: string;
   icon: LucideIcon;
-  /** Rôles autorisés ; absent = tout utilisateur connecté. */
+  /** Module de l'application (menu filtré par rôles et par modules attribués au compte) ; absent = tout utilisateur connecté. */
+  module?: AppModule;
+  /** Rôles autorisés (déduits du module) ; absent = tout utilisateur connecté. */
   roles?: Role[];
   description: string;
   group: 'main' | 'activity' | 'quality' | 'referentials' | 'admin';
@@ -75,66 +77,67 @@ export const INTEROP_SEND_ROLES: Role[] = ['BIOLOGISTE', 'QUALITE'];
  * Source unique des écrans et des rôles qui y ont accès.
  * Les mêmes rôles sont vérifiés côté API : le frontend ne fait que masquer.
  */
-export const NAV_ITEMS: NavItem[] = [
+const NAV_DEFINITIONS: Omit<NavItem, 'roles'>[] = [
   { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, description: 'Vue d’ensemble', group: 'main' },
   {
     to: '/demandes',
+    module: 'demandes',
     label: 'Demandes',
     icon: ClipboardList,
-    roles: PATIENT_READ_ROLES,
     description: 'Enregistrement et suivi des demandes',
     group: 'activity',
   },
   {
     to: '/echantillons',
+    module: 'echantillons',
     label: 'Échantillons',
     icon: TestTubes,
-    roles: SAMPLE_COLLECT_ROLES,
     description: 'Prélèvement, réception, non-conformités',
     group: 'activity',
   },
   {
     to: '/paillasses',
+    module: 'paillasses',
     label: 'Paillasses',
     icon: Microscope,
-    roles: ANALYSIS_ROLES,
     description: 'Saisie et validation des résultats',
     group: 'activity',
   },
   {
     to: '/automates',
+    module: 'automates',
     label: 'Automates',
     icon: Cable,
-    roles: INSTRUMENT_READ_ROLES,
     description: 'Résultats reçus des analyseurs, connecteurs',
     group: 'activity',
   },
   {
     to: '/caisse',
+    module: 'caisse',
     label: 'Caisse',
     icon: Wallet,
-    roles: BILLING_READ_ROLES,
     description: 'Encaissements et sessions de caisse',
     group: 'activity',
   },
   {
     to: '/finance',
+    module: 'finance',
     label: 'Finance et comptabilité',
     icon: Landmark,
-    roles: FINANCE_CASH_ROLES,
     description: 'Dépenses, journal de caisse, rapport financier, états comptables',
     group: 'activity',
   },
   {
     to: '/qualite/ciq',
+    module: 'ciq',
     label: 'Contrôle qualité',
     icon: Activity,
-    roles: QC_READ_ROLES,
     description: 'CIQ, règles de Westgard, Levey-Jennings',
     group: 'quality',
   },
   {
     to: '/qualite/non-conformites',
+    module: 'non-conformites',
     label: 'Non-conformités',
     icon: ShieldAlert,
     description: 'Déclaration, actions correctives',
@@ -142,30 +145,31 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     to: '/qualite/indicateurs',
+    module: 'indicateurs',
     label: 'Indicateurs',
     icon: BarChart3,
-    roles: INDICATORS_ROLES,
     description: 'Délais de rendu, rejets, CIQ',
     group: 'quality',
   },
   {
     to: '/patients',
+    module: 'patients',
     label: 'Patients',
     icon: UserRound,
-    roles: PATIENT_READ_ROLES,
     description: 'Dossiers et identification',
     group: 'referentials',
   },
   {
     to: '/prescripteurs',
+    module: 'prescripteurs',
     label: 'Prescripteurs',
     icon: Stethoscope,
-    roles: PATIENT_READ_ROLES,
     description: 'Médecins et structures',
     group: 'referentials',
   },
   {
     to: '/catalogue',
+    module: 'catalogue',
     label: 'Catalogue',
     icon: BookOpenCheck,
     description: 'Examens, tarifs, valeurs de référence',
@@ -173,37 +177,40 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     to: '/interoperabilite',
+    module: 'interoperabilite',
     label: 'Interopérabilité',
     icon: Network,
-    roles: INTEROP_READ_ROLES,
     description: 'Rapports DHIS2, résultats CV/EID vers VLSM, OpenHIM',
     group: 'quality',
   },
   {
     to: '/utilisateurs',
+    module: 'utilisateurs',
     label: 'Utilisateurs',
     icon: Users,
-    roles: ['ADMIN'],
     description: 'Comptes, rôles et accès',
     group: 'admin',
   },
   {
     to: '/audit',
+    module: 'audit',
     label: 'Piste d’audit',
     icon: ScrollText,
-    roles: ['ADMIN', 'QUALITE'],
     description: 'Traçabilité et intégrité',
     group: 'admin',
   },
   {
     to: '/parametres',
+    module: 'parametres',
     label: 'Paramètres',
     icon: Settings,
-    roles: ['ADMIN'],
     description: 'Identité du laboratoire',
     group: 'admin',
   },
 ];
+
+/** Rôles de chaque entrée : ceux du module (source unique : APP_MODULE_INFO dans @lims/shared). */
+export const NAV_ITEMS: NavItem[] = NAV_DEFINITIONS.map((item) => (item.module ? { ...item, roles: APP_MODULE_INFO[item.module].roles } : item));
 
 export const NAV_GROUP_LABELS: Record<NavItem['group'], string | null> = {
   main: null,
@@ -213,6 +220,8 @@ export const NAV_GROUP_LABELS: Record<NavItem['group'], string | null> = {
   admin: 'Administration',
 };
 
-export function canAccess(item: Pick<NavItem, 'roles'>, userRoles: Role[]): boolean {
+/** Entrée visible : module attribué au compte (rôles ∩ sélection de l'administrateur), ou entrée commune. */
+export function canAccess(item: Pick<NavItem, 'roles' | 'module'>, userRoles: Role[], userModules: string[] | null = null): boolean {
+  if (item.module) return hasModule(userRoles, userModules, item.module);
   return !item.roles || item.roles.some((r) => userRoles.includes(r));
 }

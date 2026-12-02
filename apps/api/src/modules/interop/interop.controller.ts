@@ -28,7 +28,7 @@ import {
   type VlsmSendInput,
 } from '@lims/shared';
 import type { RequestUser } from '../../core/context/request-context';
-import { CurrentUser, Roles } from '../../core/security/decorators';
+import { CurrentUser, Roles, RequireModule } from '../../core/security/decorators';
 import { ROLE_GROUPS, rolesOf } from '../../core/security/role-groups';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe';
 import { Dhis2ExportService } from './dhis2-export.service';
@@ -43,6 +43,7 @@ const CONFIG = rolesOf(ROLE_GROUPS.INTEROP_CONFIG);
 const MAPPING = rolesOf(ROLE_GROUPS.INTEROP_MAPPING);
 const SEND = rolesOf(ROLE_GROUPS.INTEROP_SEND);
 
+@RequireModule('interoperabilite')
 @Controller('interop')
 export class InteropController {
   constructor(

@@ -42,7 +42,7 @@ import {
 import { z } from 'zod';
 import type { RequestUser } from '../../core/context/request-context';
 import { DomainException } from '../../core/errors/domain.exception';
-import { CurrentUser, Roles } from '../../core/security/decorators';
+import { CurrentUser, Roles, RequireModule } from '../../core/security/decorators';
 import { ROLE_GROUPS, rolesOf } from '../../core/security/role-groups';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe';
 import { AccountingService } from './accounting.service';
@@ -64,6 +64,7 @@ function assertReportAccess(code: ReportCode, actor: RequestUser): void {
   }
 }
 
+@RequireModule('finance')
 @Controller('finance')
 export class FinanceController {
   constructor(

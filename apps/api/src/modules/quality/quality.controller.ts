@@ -38,7 +38,7 @@ import {
   type QualityIssuesQuery,
 } from '@lims/shared';
 import type { RequestUser } from '../../core/context/request-context';
-import { AnyRole, CurrentUser, Roles } from '../../core/security/decorators';
+import { AnyRole, CurrentUser, Roles, RequireModule } from '../../core/security/decorators';
 import { ROLE_GROUPS, rolesOf } from '../../core/security/role-groups';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe';
 import { IndicatorsService } from './indicators.service';
@@ -60,12 +60,14 @@ export class QcController {
   }
 
   @Post('materials')
+  @RequireModule('ciq')
   @Roles(...rolesOf(ROLE_GROUPS.QC_CONFIG))
   createMaterial(@Body(new ZodValidationPipe(qcMaterialSchema)) body: QcMaterialInput): Promise<QcMaterialDto> {
     return this.qc.createMaterial(body);
   }
 
   @Put('materials/:id')
+  @RequireModule('ciq')
   @Roles(...rolesOf(ROLE_GROUPS.QC_CONFIG))
   updateMaterial(@Param('id', uuidPipe) id: string, @Body(new ZodValidationPipe(qcMaterialSchema)) body: QcMaterialInput): Promise<QcMaterialDto> {
     return this.qc.updateMaterial(id, body);
@@ -73,12 +75,14 @@ export class QcController {
 
   /** Crée ou met à jour la cible du matériau pour le paramètre indiqué. */
   @Put('materials/:id/targets')
+  @RequireModule('ciq')
   @Roles(...rolesOf(ROLE_GROUPS.QC_CONFIG))
   upsertTarget(@Param('id', uuidPipe) id: string, @Body(new ZodValidationPipe(qcTargetSchema)) body: QcTargetInput): Promise<QcTargetDto> {
     return this.qc.upsertTarget(id, body);
   }
 
   @Get('targets/:id/levey-jennings')
+  @RequireModule('ciq')
   @Roles(...rolesOf(ROLE_GROUPS.QC_READ))
   leveyJennings(@Param('id', uuidPipe) id: string, @Query(new ZodValidationPipe(leveyJenningsQuerySchema)) q: LeveyJenningsQuery): Promise<LeveyJenningsDto> {
     return this.qc.leveyJennings(id, q);
@@ -86,24 +90,28 @@ export class QcController {
 
   /** État du CIQ de chaque paramètre suivi (dernière série, passage du jour, blocage). */
   @Get('status')
+  @RequireModule('ciq')
   @Roles(...rolesOf(ROLE_GROUPS.QC_READ))
   status(@Query(new ZodValidationPipe(statusQuerySchema)) q: z.infer<typeof statusQuerySchema>): Promise<QcParameterStatusDto[]> {
     return this.qc.parameterStatus(q.sectionId);
   }
 
   @Get('runs')
+  @RequireModule('ciq')
   @Roles(...rolesOf(ROLE_GROUPS.QC_READ))
   runs(@Query(new ZodValidationPipe(qcRunsQuerySchema)) q: QcRunsQuery): Promise<Paginated<QcRunDto>> {
     return this.qc.listRuns(q);
   }
 
   @Get('runs/:id')
+  @RequireModule('ciq')
   @Roles(...rolesOf(ROLE_GROUPS.QC_READ))
   run(@Param('id', uuidPipe) id: string): Promise<QcRunDetailDto> {
     return this.qc.getRun(id);
   }
 
   @Post('runs')
+  @RequireModule('ciq')
   @Roles(...rolesOf(ROLE_GROUPS.ANALYSIS))
   createRun(@Body(new ZodValidationPipe(qcRunSchema)) body: QcRunInput, @CurrentUser() actor: RequestUser): Promise<QcRunDetailDto> {
     return this.qc.createRun(body, actor);
@@ -111,6 +119,7 @@ export class QcController {
 
   @Post('runs/:id/corrective-action')
   @HttpCode(HttpStatus.OK)
+  @RequireModule('ciq')
   @Roles(...rolesOf(ROLE_GROUPS.QC_CORRECTIVE))
   corrective(
     @Param('id', uuidPipe) id: string,
@@ -122,12 +131,14 @@ export class QcController {
 
   @Post('runs/:id/exclude')
   @HttpCode(HttpStatus.OK)
+  @RequireModule('ciq')
   @Roles(...rolesOf(ROLE_GROUPS.QC_EXCLUDE))
   exclude(@Param('id', uuidPipe) id: string, @Body(new ZodValidationPipe(qcExcludeSchema)) body: QcExcludeInput, @CurrentUser() actor: RequestUser): Promise<QcRunDetailDto> {
     return this.qc.exclude(id, body, actor);
   }
 }
 
+@RequireModule('non-conformites')
 @Controller('quality-issues')
 export class QualityIssuesController {
   constructor(private readonly issues: QualityIssuesService) {}
@@ -174,6 +185,7 @@ export class QualityIssuesController {
   }
 }
 
+@RequireModule('indicateurs')
 @Controller('quality/indicators')
 export class IndicatorsController {
   constructor(private readonly indicators: IndicatorsService) {}

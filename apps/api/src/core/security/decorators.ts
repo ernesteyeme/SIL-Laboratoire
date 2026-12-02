@@ -1,11 +1,12 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
-import type { Role } from '@lims/shared';
+import type { AppModule, Role } from '@lims/shared';
 import type { RequestUser } from '../context/request-context';
 
 export const IS_PUBLIC_KEY = 'security:isPublic';
 export const ROLES_KEY = 'security:roles';
 export const ANY_ROLE_KEY = 'security:anyRole';
 export const ALLOW_PENDING_PASSWORD_KEY = 'security:allowPendingPassword';
+export const MODULE_KEY = 'security:module';
 
 /** Route accessible sans authentification. */
 export const Public = () => SetMetadata(IS_PUBLIC_KEY, true);
@@ -15,6 +16,12 @@ export const Roles = (...roles: [Role, ...Role[]]) => SetMetadata(ROLES_KEY, rol
 
 /** Route accessible à tout utilisateur authentifié, quel que soit son rôle. */
 export const AnyRole = () => SetMetadata(ANY_ROLE_KEY, true);
+
+/**
+ * Route rattachée à un module de l'application : en plus du rôle, le module doit être attribué au compte
+ * (l'administrateur peut restreindre les modules visibles d'un compte).
+ */
+export const RequireModule = (module: AppModule) => SetMetadata(MODULE_KEY, module);
 
 /** Route accessible même si l'utilisateur doit encore changer son mot de passe. */
 export const AllowPendingPasswordChange = () => SetMetadata(ALLOW_PENDING_PASSWORD_KEY, true);

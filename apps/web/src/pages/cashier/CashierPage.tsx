@@ -292,6 +292,7 @@ function methodTotalLabel(t: MethodTotalDto, base?: string): string {
 }
 
 function SessionPanel({ currency, secondary, onNotice }: { currency?: string; secondary: string | null; onNotice: (m: string) => void }) {
+  const { hasModule } = useAuth();
   const { data: session, isLoading, isError, error: loadError } = useQuery(currentSessionQuery);
   const openM = useOpenSession();
   const [float, setFloat] = useState('0');
@@ -386,9 +387,11 @@ function SessionPanel({ currency, secondary, onNotice }: { currency?: string; se
         <p className="mt-3 text-xs text-slate-600">
           Dépenses et mouvements de fonds en espèces (Finance) :{' '}
           {session.cashOperations.map((o) => `${o.direction === 'OUT' ? '−' : '+'} ${formatMoney(o.amount, o.currency)} (${o.count})`).join(' · ')}{' '}
-          <Link to="/finance" className="font-medium text-brand-700 underline">
-            voir
-          </Link>
+          {hasModule('finance') && (
+            <Link to="/finance" className="font-medium text-brand-700 underline">
+              voir
+            </Link>
+          )}
         </p>
       )}
       {session.prescriberPayouts.length > 0 && (

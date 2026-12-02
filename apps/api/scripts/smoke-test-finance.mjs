@@ -76,7 +76,7 @@ const cat = (code) => cats.find((x) => x.code === code);
 check('Rubriques de caisse par défaut', cat('REACTIFS')?.direction === 'OUT' && cat('APPORT')?.direction === 'IN', cats?.length);
 const sysOff = await call('PATCH', `/finance/accounts/${acc('5711').id}`, { token: comptable, body: { isActive: false } });
 check('Compte système non désactivable', sysOff.status === 422, sysOff.body);
-const newAcc = await call('POST', '/finance/accounts', { token: comptable, body: { number: `6058${RUN.replace(/\D/g, '').slice(0, 3) || '1'}`, label: 'Fournitures informatiques' } });
+const newAcc = await call('POST', '/finance/accounts', { token: comptable, body: { number: `6058${String(Math.floor(Math.random() * 90000) + 10000)}`, label: 'Fournitures informatiques' } });
 check('Création d’un compte (comptable)', newAcc.status === 201 && newAcc.body.class === 6, newAcc.body);
 const badCat = await call('POST', '/finance/categories', { token: comptable, body: { code: `X${RUN}`.toUpperCase().slice(0, 20), label: 'Test', direction: 'OUT', accountId: acc('7061').id } });
 check('Rubrique de dépense sur un compte de produit → refusée', badCat.status === 422, badCat.body);
