@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Db } from '../prisma/prisma.service';
 
-export type CounterKey = 'ORDER' | 'SAMPLE' | 'INVOICE' | 'RECEIPT' | 'CASH_SESSION' | 'REPORT' | 'QUALITY_ISSUE' | 'PRESCRIBER_PAYOUT';
+export type CounterKey = 'ORDER' | 'SAMPLE' | 'INVOICE' | 'RECEIPT' | 'CASH_SESSION' | 'REPORT' | 'QUALITY_ISSUE' | 'PRESCRIBER_PAYOUT' | 'CASH_OPERATION' | `JRN_${string}`;
 
 /** Date « civile » dans le fuseau du laboratoire (les compteurs repartent à 1 chaque année / chaque jour local). */
 export function labPeriods(date: Date, timeZone: string): { year: string; yymmdd: string; isoDate: string } {
@@ -67,6 +67,18 @@ export class NumberingService {
   async prescriberPayoutNumber(db: Db, timeZone: string, now = new Date()): Promise<string> {
     const { year } = labPeriods(now, timeZone);
     return `RET-${year}-${String(await this.next(db, 'PRESCRIBER_PAYOUT', year)).padStart(6, '0')}`;
+  }
+
+  /** OPC-2026-000001 (opération de caisse : dépense, recette diverse, mouvement de fonds) */
+  async cashOperationNumber(db: Db, timeZone: string, now = new Date()): Promise<string> {
+    const { year } = labPeriods(now, timeZone);
+    return `OPC-${year}-${String(await this.next(db, 'CASH_OPERATION', year)).padStart(6, '0')}`;
+  }
+
+  /** CA-2026-000001 : n° d'écriture, séquence par journal et par année de la date comptable. */
+  async journalEntryNumber(db: Db, journalCode: string, entryDate: string): Promise<string> {
+    const year = entryDate.slice(0, 4);
+    return `${journalCode}-${year}-${String(await this.next(db, `JRN_${journalCode}`, year)).padStart(6, '0')}`;
   }
 
   /** CS-2026-0001 */

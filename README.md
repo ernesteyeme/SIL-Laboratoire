@@ -69,6 +69,7 @@ node --env-file=.env scripts/smoke-test.mjs         # étape 1 (46 contrôles) :
 node --env-file=.env scripts/smoke-test-step2.mjs   # étape 2 (51 contrôles) : après l'étape 1 + db:seed:catalog
 node --env-file=.env scripts/smoke-test-step3.mjs   # étape 3 (61 contrôles) : après l'étape 1 + db:seed:catalog
 node --env-file=.env scripts/smoke-test-commissions.mjs   # collaboration médecin (rétrocessions) : après db:seed:catalog
+node --env-file=.env scripts/smoke-test-finance.mjs       # finance et comptabilité : après db:seed:catalog
 #   (attendre 1 minute entre deux scripts : limite de 10 connexions/minute)
 ```
 
@@ -183,6 +184,9 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | Collaboration médecin : rétrocessions, relevés, versements | ✔ | — | ✔ | — | — | — | ✔ |
 | Collaboration médecin : taux de rétrocession | ✔ | — | — | — | — | — | ✔ |
 | Collaboration médecin : annulation d’un versement | ✔ | — | — | — | — | — | — |
+| Finance : opérations de caisse, journal de caisse | ✔ | — | ✔ | — | — | — | ✔ |
+| Comptabilité : écritures, rapport financier, états, plan comptable, clôture | ✔ | — | — | — | — | — | ✔ |
+| Comptabilité : annulation d’opération, réouverture d’un mois | ✔ | — | — | — | — | — | — |
 | Paillasses, saisie des résultats, validation technique | — | — | — | ✔ | ✔ | — | — |
 | Communication d'une valeur critique | — | — | — | ✔ | ✔ | — | — |
 | Validation biologique, renvoi en saisie, correction, CR partiel | — | — | — | — | ✔ | — | — |
@@ -376,6 +380,49 @@ Activation : **Paramètres → Accueil et caisse → Caisse bi-devise** (possibl
 | POST | `/api/prescriber-commissions/payouts` | ADMIN, CAISSE, COMPTABLE |
 | POST | `/api/prescriber-commissions/payouts/:id/cancel` | ADMIN |
 | PUT | `/api/prescriber-commissions/default-rate` · `/prescribers/:id/rate` | ADMIN, COMPTABLE |
+
+---
+
+## 7 ter. Finance et comptabilité (SYSCOHADA, partie double)
+
+Écran **Finance et comptabilité** (`/finance`). La caisse voit les opérations de caisse et le journal de caisse ; la comptabilité et l’administration voient tout.
+
+### Comptabilisation automatique
+Chaque opération de caisse produit son écriture **dans la même transaction** (module `ledger`) :
+
+| Événement | Journal | Écriture |
+|---|---|---|
+| Encaissement | CA / MM / BQ selon le mode | D trésorerie (5711, 5712, 552, 5211, 513) / C 7061 ; en devise : D 5712 (montant USD conservé) / C 5711 monnaie rendue |
+| Rétrocession due | OD | D 6322 / C 4671 (taux figé sur le paiement) |
+| Versement au médecin | selon le mode | D 4671 / C trésorerie |
+| Dépense, recette diverse, mouvement de fonds | selon le mode | compte de la rubrique / trésorerie |
+| Écart de clôture de caisse | CA | manquant D 658 / C caisse ; excédent D caisse / C 758 |
+| Annulation | même journal | contre-passation datée du jour de l’annulation |
+
+Chaque écriture porte sa source (type + id, unique) : la comptabilisation est **idempotente**. Au démarrage, l’API reprend en arrière-plan l’historique non comptabilisé (paiements, versements, clôtures antérieurs à la migration), dans l’ordre chronologique ; la reprise peut aussi être relancée depuis *Paramétrage*.
+
+### Garanties en base
+- Écriture **équilibrée** (contrainte différée : débit = crédit, au moins deux lignes), **immuable** (correction par contre-passation), aucune ligne ajoutée après coup.
+- **Mois clôturé** : plus aucune écriture datée de ce mois (clôture d’un mois terminé, sans document en attente ; réouverture par l’administrateur, tracée).
+- Opérations de caisse jamais supprimées ; annulation seule (administrateur, en espèces tant que la session est ouverte).
+
+### Opérations de caisse
+Dépenses (réactifs, carburant, loyer, salaires…), recettes diverses, versements en banque et approvisionnements, en CDF ou USD (taux du jour), avec rubrique paramétrable rattachée à un compte, bénéficiaire, pièce justificative et bon de caisse imprimable (`OPC-AAAA-NNNNNN`). En espèces : session ouverte obligatoire, contrôle des espèces disponibles, prise en compte dans les espèces attendues à la clôture.
+
+### Rapports (écran, impression A4/PDF, Excel)
+Journal de caisse (CDF et USD, solde progressif), rapport financier (synthèse comparée à la période précédente, encaissements par mode, par service et par examen, dépenses par rubrique, rétrocessions, trésorerie, créances), journal général, grand livre, balance générale, compte de résultat et bilan (présentation SYSCOHADA simplifiée). Chaque rapport affiche ses contrôles de cohérence (balance équilibrée, actif = passif, encaissements = 7061). Un seul document (`ReportDocumentDto`) alimente l’écran, l’impression et l’export `.xlsx`.
+
+Les capitaux, immobilisations et soldes de départ se saisissent une fois en écritures d’**à-nouveaux** (journal AN).
+
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/finance/reports/:code` · `/reports/:code/xlsx` (`cash-journal` : caisse aussi) | ADMIN, COMPTABLE |
+| GET, POST | `/api/finance/cash-operations` · GET `/cash-operations/:id/receipt` | ADMIN, CAISSE, COMPTABLE |
+| POST | `/api/finance/cash-operations/:id/cancel` | ADMIN |
+| GET, POST | `/api/finance/entries` · POST `/entries/:id/reverse` | ADMIN, COMPTABLE |
+| GET, POST, PATCH | `/api/finance/accounts` · `/categories` | lecture : caisse aussi ; écriture : ADMIN, COMPTABLE |
+| GET / POST | `/api/finance/status` · `/periods/:period/close` · `/backfill` | ADMIN, COMPTABLE |
+| POST | `/api/finance/periods/:period/reopen` | ADMIN |
 
 ---
 

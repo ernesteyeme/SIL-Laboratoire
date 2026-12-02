@@ -17,6 +17,7 @@ import type { RequestUser } from '../../core/context/request-context';
 import { BusinessRuleError, NotFoundError } from '../../core/errors/domain.exception';
 import { NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { LedgerService } from '../ledger/ledger.service';
 import { BillingRepository } from './billing.repository';
 import { toPaymentDto } from './billing.mapper';
 import { ExchangeRatesService } from './exchange-rates.service';
@@ -54,6 +55,7 @@ export class PaymentsService {
     private readonly lab: LabContextService,
     private readonly audit: AuditService,
     private readonly rates: ExchangeRatesService,
+    private readonly ledger: LedgerService,
   ) {}
 
   /**
@@ -134,6 +136,7 @@ export class PaymentsService {
         tx,
       );
       const next = await this.invoices.recompute(tx, invoiceId);
+      await this.ledger.postPayment(tx, payment.id);
       await this.audit.record(tx, {
         action: 'CREATE',
         entity: 'Payment',
@@ -179,6 +182,7 @@ export class PaymentsService {
         tx,
       );
       const invoiceAfter = await this.invoices.recompute(tx, payment.invoiceId);
+      await this.ledger.cancelPayment(tx, paymentId);
       await this.audit.record(tx, {
         action: 'DELETE',
         entity: 'Payment',

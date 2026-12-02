@@ -31,6 +31,7 @@ import { PrismaService } from '../../core/prisma/prisma.service';
 import { BillingRepository } from '../billing/billing.repository';
 import { expectedCash } from '../billing/billing.mapper';
 import { ExchangeRatesService } from '../billing/exchange-rates.service';
+import { LedgerService } from '../ledger/ledger.service';
 import {
   normMoney,
   payoutAuditView,
@@ -64,6 +65,7 @@ export class PrescriberCommissionsService {
     private readonly numbering: NumberingService,
     private readonly lab: LabContextService,
     private readonly audit: AuditService,
+    private readonly ledger: LedgerService,
   ) {}
 
   private period(from: string, to: string, settings: LabSettings): CommissionPeriod {
@@ -266,6 +268,7 @@ export class PrescriberCommissionsService {
         },
         tx,
       );
+      await this.ledger.postPayout(tx, created.id);
       await this.audit.record(tx, {
         action: 'CREATE',
         entity: 'PrescriberPayout',
@@ -298,6 +301,7 @@ export class PrescriberCommissionsService {
         }
       }
       const updated = await this.repo.cancelPayout(id, actor.id, input.reason, tx);
+      await this.ledger.cancelPayout(tx, id);
       await this.audit.record(tx, {
         action: 'DELETE',
         entity: 'PrescriberPayout',

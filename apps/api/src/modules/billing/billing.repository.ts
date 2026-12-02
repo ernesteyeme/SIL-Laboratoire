@@ -141,8 +141,9 @@ export class BillingRepository {
     cancelledCount: number;
     changeCents: number;
     cashPayouts: { currency: string; count: number; amount: string }[];
+    cashOperations: { direction: 'IN' | 'OUT'; currency: string; count: number; amount: string }[];
   }> {
-    const [groups, cancelledCount, change, payouts] = await Promise.all([
+    const [groups, cancelledCount, change, payouts, operations] = await Promise.all([
       db.payment.groupBy({
         by: ['method', 'currency'],
         where: { cashSessionId: sessionId, cancelledAt: null },
@@ -159,6 +160,13 @@ export class BillingRepository {
         _count: { _all: true },
         orderBy: { currency: 'asc' },
       }),
+      db.cashOperation.groupBy({
+        by: ['direction', 'currency'],
+        where: { cashSessionId: sessionId, method: 'CASH', status: 'RECORDED' },
+        _sum: { tenderedAmount: true },
+        _count: { _all: true },
+        orderBy: [{ direction: 'asc' }, { currency: 'asc' }],
+      }),
     ]);
     return {
       byMethod: groups.map((g) => ({
@@ -174,6 +182,12 @@ export class BillingRepository {
         currency: p.currency,
         count: p._count._all,
         amount: p._sum.tenderedAmount?.toFixed(2) ?? '0.00',
+      })),
+      cashOperations: operations.map((o) => ({
+        direction: o.direction,
+        currency: o.currency,
+        count: o._count._all,
+        amount: o._sum.tenderedAmount?.toFixed(2) ?? '0.00',
       })),
     };
   }

@@ -28,6 +28,7 @@
     "@prisma/client": "^7.10.1",
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.2.3",
+    "exceljs": "^4.4.0",
     "helmet": "^8.1.0",
     "nestjs-cls": "^6.0.1",
     "pdfkit": "^0.17.2",

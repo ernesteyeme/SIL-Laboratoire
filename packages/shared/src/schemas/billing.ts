@@ -197,6 +197,8 @@ export interface CashSessionDto {
   cancelledCount: number;
   /** Rétrocessions aux prescripteurs versées en espèces depuis cette session (non annulées), par devise remise */
   prescriberPayouts: { currency: string; count: number; amount: string }[];
+  /** Dépenses / recettes diverses / mouvements de fonds en espèces rattachés à la session, par sens et devise remise */
+  cashOperations: { direction: 'IN' | 'OUT'; currency: string; count: number; amount: string }[];
 }
 
 export interface CashSessionReportDto extends CashSessionDto {

@@ -20,6 +20,7 @@ import { HealthController } from './modules/health/health.controller';
 import { PatientsModule } from './modules/patients/patients.module';
 import { PrescribersModule } from './modules/prescribers/prescribers.module';
 import { PrescriberCommissionsModule } from './modules/prescriber-commissions/prescriber-commissions.module';
+import { FinanceModule } from './modules/finance/finance.module';
 import { QualityModule } from './modules/quality/quality.module';
 import { InstrumentsModule } from './modules/instruments/instruments.module';
 import { InteropModule } from './modules/interop/interop.module';
@@ -68,6 +69,7 @@ class ConfigModule {}
     CatalogModule,
     BillingModule,
     PrescriberCommissionsModule,
+    FinanceModule,
     OrdersModule,
     QualityModule,
     InstrumentsModule,
