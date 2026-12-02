@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Put } from '@nestjs/common';
 import { labSettingsSchema, type LabSettingsDto, type LabSettingsInput } from '@lims/shared';
 import type { RequestUser } from '../../core/context/request-context';
-import { AnyRole, CurrentUser, Roles } from '../../core/security/decorators';
+import { AnyRole, CurrentUser, Roles, RequireModule } from '../../core/security/decorators';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe';
 import { SettingsService } from './settings.service';
 
@@ -16,6 +16,7 @@ export class SettingsController {
   }
 
   @Put()
+  @RequireModule('parametres')
   @Roles('ADMIN')
   update(
     @Body(new ZodValidationPipe(labSettingsSchema)) body: LabSettingsInput,

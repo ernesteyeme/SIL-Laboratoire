@@ -1,6 +1,6 @@
 import { KeyRound, Lock, Pencil, Plus, RotateCcw, Search, Unlock, UserX, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { isSectionScoped, ROLE_LABELS, ROLES, type Role, type UserDto } from '@lims/shared';
+import { isSectionScoped, ROLE_LABELS, ROLES, type Role, type UserDto, APP_MODULE_INFO, type AppModule } from '@lims/shared';
 import { useQuery } from '@tanstack/react-query';
 import { sectionsQuery } from '@/features/catalog';
 import { useAuth } from '@/auth/useAuth';
@@ -154,6 +154,11 @@ export function UsersPage() {
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">
                           {u.isActive ? <Badge tone="success">Actif</Badge> : <Badge tone="danger">Désactivé</Badge>}
+                          {u.modules && (
+                            <span title={u.modules.map((m) => APP_MODULE_INFO[m as AppModule]?.label ?? m).join(', ')}>
+                              <Badge tone="info">{u.modules.length} module(s)</Badge>
+                            </span>
+                          )}
                           {u.isLocked && (
                             <Badge tone="warning">
                               <Lock className="mr-1 size-3" aria-hidden />

@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  ADMIN_LOCKED_MODULES,
+  modulesForRoles,
   isSectionScoped,
   SECTION_REQUIRED_MESSAGE,
   type Role,
@@ -58,6 +60,20 @@ export class UsersService {
    * Habilitations par service : obligatoires (au moins un service) pour un technicien ou un biologiste,
    * sans objet pour les autres rôles. Renvoie les codes des services, pour l'audit.
    */
+  /**
+   * Sélection de modules d'un compte : null = tous les modules de ses rôles.
+   * Les modules hors des rôles sont ignorés (changement de rôles) ; un administrateur garde toujours la gestion des utilisateurs.
+   */
+  private normalizeModules(roles: Role[], modules: string[] | null): { restrictModules: boolean; modules: string[] } {
+    if (modules === null) return { restrictModules: false, modules: [] };
+    const allowed = modulesForRoles(roles);
+    const kept = allowed.filter((m) => modules.includes(m) || (roles.includes('ADMIN') && ADMIN_LOCKED_MODULES.includes(m)));
+    if (kept.length === 0) {
+      throw new BusinessRuleError('NO_MODULE', 'Attribuez au moins un module à ce compte (ou laissez « tous les modules de ses rôles »).');
+    }
+    return { restrictModules: true, modules: kept };
+  }
+
   private async checkSections(db: Db, roles: Role[], sectionIds: string[], required = true): Promise<string[]> {
     if (!isSectionScoped(roles)) {
       if (sectionIds.length > 0) {
@@ -95,6 +111,7 @@ export class UsersService {
           fullName: input.fullName,
           email: input.email ?? null,
           roles: input.roles,
+          ...this.normalizeModules(input.roles, input.modules ?? null),
           passwordHash,
           mustChangePassword: true,
           createdById: actor.id,
@@ -144,12 +161,23 @@ export class UsersService {
       // Exigence vérifiée quand les rôles ou les services changent (un simple renommage ne bloque pas).
       const afterCodes = await this.checkSections(tx, roles, sectionIds, input.roles !== undefined || input.sectionIds !== undefined);
 
+      // Modules : nouvelle sélection, ou sélection actuelle revue contre les nouveaux rôles.
+      const moduleSelection =
+        input.modules !== undefined ? input.modules : current.restrictModules ? current.modules.filter((m) => modulesForRoles(roles).includes(m as never)) : null;
+      const moduleFields =
+        input.modules !== undefined || (input.roles !== undefined && current.restrictModules)
+          ? moduleSelection !== null && moduleSelection.length === 0 && input.modules === undefined
+            ? { restrictModules: false, modules: [] }
+            : this.normalizeModules(roles, moduleSelection)
+          : {};
+
       const next = await this.users.update(
         id,
         {
           fullName: input.fullName,
           email: input.email,
           roles: input.roles,
+          ...moduleFields,
         },
         tx,
       );

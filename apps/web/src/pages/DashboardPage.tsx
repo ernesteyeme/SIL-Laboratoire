@@ -13,7 +13,7 @@ export function DashboardPage() {
   const settings = useQuery(settingsQuery);
   if (!user) return null;
 
-  const modules = NAV_ITEMS.filter((i) => i.to !== '/' && canAccess(i, user.roles));
+  const modules = NAV_ITEMS.filter((i) => i.to !== '/' && canAccess(i, user.roles, user.modules ?? null));
 
   return (
     <div className="mx-auto max-w-5xl">

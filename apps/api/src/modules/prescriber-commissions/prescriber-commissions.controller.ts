@@ -21,7 +21,7 @@ import {
   type PrescriberPayoutDto,
 } from '@lims/shared';
 import type { RequestUser } from '../../core/context/request-context';
-import { CurrentUser, Roles } from '../../core/security/decorators';
+import { CurrentUser, Roles, RequireModule } from '../../core/security/decorators';
 import { ROLE_GROUPS, rolesOf } from '../../core/security/role-groups';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe';
 import { PrescriberCommissionsService } from './prescriber-commissions.service';
@@ -32,6 +32,7 @@ const PAYOUT = rolesOf(ROLE_GROUPS.COMMISSION_PAYOUT);
 const RATE = rolesOf(ROLE_GROUPS.COMMISSION_RATE_WRITE);
 
 /** Caisse > Collaboration médecin : rétrocessions aux prescripteurs. */
+@RequireModule('caisse')
 @Controller('prescriber-commissions')
 export class PrescriberCommissionsController {
   constructor(private readonly service: PrescriberCommissionsService) {}

@@ -3,7 +3,7 @@ import { ArrowLeft, Ban, FlaskConical, Info, Printer, Wallet } from 'lucide-reac
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { computeAge, SEX_LABELS } from '@lims/shared';
-import { BILLING_READ_ROLES, REGISTRATION_WRITE_ROLES } from '@/auth/navigation';
+import { REGISTRATION_WRITE_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
 import { InvoiceStatusBadge, OrderStatusBadge, PriorityBadge } from '@/components/labels';
 import { SampleCard } from '@/components/samples/SampleCard';
@@ -20,7 +20,7 @@ import { NotFoundPage } from '../NotFoundPage';
 export function OrderDetailPage() {
   const { id = '' } = useParams();
   const location = useLocation();
-  const { hasRole } = useAuth();
+  const { hasRole, hasModule } = useAuth();
   const { data: order, isLoading, isError, error } = useQuery(orderQuery(id));
   const settings = useQuery(settingsQuery);
   const cancel = useCancelOrder();
@@ -155,12 +155,12 @@ export function OrderDetailPage() {
                 <Detail label="Payé" value={formatMoney(order.invoice.paidAmount, currency)} />
                 <Detail label="Reste à payer" value={formatMoney(order.invoice.balance, currency)} strong />
               </dl>
-              {hasRole(...BILLING_READ_ROLES) && (
+              {hasModule('caisse') && (
                 <Link to={`/caisse?facture=${order.invoice.id}`} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">
                   <Wallet className="size-4" /> Ouvrir en caisse
                 </Link>
               )}
-              {!hasRole(...BILLING_READ_ROLES) && order.invoice.status !== 'PAID' && order.invoice.status !== 'CANCELLED' && (
+              {!hasModule('caisse') && order.invoice.status !== 'PAID' && order.invoice.status !== 'CANCELLED' && (
                 <p className="mt-3 flex items-start gap-2 text-xs text-slate-500">
                   <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden /> Orientez le patient vers la caisse pour le règlement.
                 </p>

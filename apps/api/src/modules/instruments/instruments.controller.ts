@@ -31,7 +31,7 @@ import type { Instrument } from '../../generated/prisma/client';
 import type { RequestUser } from '../../core/context/request-context';
 import { NotFoundError } from '../../core/errors/domain.exception';
 import { PrismaService } from '../../core/prisma/prisma.service';
-import { CurrentUser, Public, Roles } from '../../core/security/decorators';
+import { CurrentUser, Public, Roles, RequireModule } from '../../core/security/decorators';
 import { ROLE_GROUPS, rolesOf } from '../../core/security/role-groups';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe';
 import { InstrumentIngestService } from './ingest.service';
@@ -50,6 +50,7 @@ const READ = rolesOf(ROLE_GROUPS.INSTRUMENT_READ);
 const CONFIG = rolesOf(ROLE_GROUPS.INSTRUMENT_CONFIG);
 const OPERATE = rolesOf(ROLE_GROUPS.INSTRUMENT_OPERATE);
 
+@RequireModule('automates')
 @Controller('instruments')
 export class InstrumentsController {
   constructor(
@@ -130,6 +131,7 @@ export class InstrumentsController {
   }
 }
 
+@RequireModule('automates')
 @Controller('instrument-messages')
 export class InstrumentMessagesController {
   constructor(private readonly ingest: InstrumentIngestService) {}
@@ -147,6 +149,7 @@ export class InstrumentMessagesController {
   }
 }
 
+@RequireModule('automates')
 @Controller('instrument-results')
 export class InstrumentResultsController {
   constructor(private readonly ingest: InstrumentIngestService) {}

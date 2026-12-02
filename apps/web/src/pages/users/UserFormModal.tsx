@@ -19,6 +19,7 @@ import { Modal } from '@/components/ui/Modal';
 import { useCreateUser, useUpdateUser } from '@/features/users';
 import { applyApiFieldErrors, errorMessage, generateTemporaryPassword } from '@/lib/utils';
 import { RoleCheckboxes } from './RoleCheckboxes';
+import { ModuleCheckboxes } from './ModuleCheckboxes';
 import { SectionCheckboxes } from './SectionCheckboxes';
 
 interface Props {
@@ -36,7 +37,7 @@ export function UserFormModal({ open, user, onClose, onSaved }: Props) {
   );
 }
 
-const CREATE_FIELDS = ['username', 'fullName', 'email', 'roles', 'sectionIds', 'temporaryPassword'] as const;
+const CREATE_FIELDS = ['username', 'fullName', 'email', 'roles', 'sectionIds', 'modules', 'temporaryPassword'] as const;
 
 function CreateUserForm({ open, onClose, onSaved }: Omit<Props, 'user'>) {
   const create = useCreateUser();
@@ -52,13 +53,13 @@ function CreateUserForm({ open, onClose, onSaved }: Omit<Props, 'user'>) {
     formState: { errors },
   } = useForm<CreateUserInput>({
     resolver: zodResolver(createUserSchema),
-    defaultValues: { username: '', fullName: '', email: '', roles: [], sectionIds: [], temporaryPassword: '' },
+    defaultValues: { username: '', fullName: '', email: '', roles: [], sectionIds: [], modules: null, temporaryPassword: '' },
   });
   const scoped = isSectionScoped(watch('roles') ?? []);
 
   useEffect(() => {
     if (open) {
-      reset({ username: '', fullName: '', email: '', roles: [], sectionIds: [], temporaryPassword: generateTemporaryPassword() });
+      reset({ username: '', fullName: '', email: '', roles: [], sectionIds: [], modules: null, temporaryPassword: generateTemporaryPassword() });
       setFormError(null);
     }
   }, [open, reset]);
@@ -142,12 +143,17 @@ function CreateUserForm({ open, onClose, onSaved }: Omit<Props, 'user'>) {
             render={({ field }) => <SectionCheckboxes value={field.value ?? []} onChange={field.onChange} error={errors.sectionIds?.message} />}
           />
         )}
+        <Controller
+          control={control}
+          name="modules"
+          render={({ field }) => <ModuleCheckboxes roles={watch('roles') ?? []} value={field.value ?? null} onChange={field.onChange} error={errors.modules?.message} />}
+        />
       </form>
     </Modal>
   );
 }
 
-const EDIT_FIELDS = ['fullName', 'email', 'roles', 'sectionIds'] as const;
+const EDIT_FIELDS = ['fullName', 'email', 'roles', 'sectionIds', 'modules'] as const;
 
 function EditUserForm({ open, user, onClose, onSaved }: Props & { user: UserDto }) {
   const { user: me } = useAuth();
@@ -165,13 +171,13 @@ function EditUserForm({ open, user, onClose, onSaved }: Props & { user: UserDto 
     formState: { errors, isDirty },
   } = useForm<UpdateUserInput>({
     resolver: zodResolver(updateUserSchema),
-    defaultValues: { fullName: user.fullName, email: user.email ?? '', roles: user.roles, sectionIds: user.sections.map((s) => s.id) },
+    defaultValues: { fullName: user.fullName, email: user.email ?? '', roles: user.roles, sectionIds: user.sections.map((s) => s.id), modules: (user.modules as UpdateUserInput['modules']) ?? null },
   });
   const scoped = isSectionScoped(watch('roles') ?? user.roles);
 
   useEffect(() => {
     if (open) {
-      reset({ fullName: user.fullName, email: user.email ?? '', roles: user.roles, sectionIds: user.sections.map((s) => s.id) });
+      reset({ fullName: user.fullName, email: user.email ?? '', roles: user.roles, sectionIds: user.sections.map((s) => s.id), modules: (user.modules as UpdateUserInput['modules']) ?? null });
       setFormError(null);
     }
   }, [open, user, reset]);
@@ -231,6 +237,13 @@ function EditUserForm({ open, user, onClose, onSaved }: Props & { user: UserDto 
             render={({ field }) => <SectionCheckboxes value={field.value ?? []} onChange={field.onChange} error={errors.sectionIds?.message} />}
           />
         )}
+        <Controller
+          control={control}
+          name="modules"
+          render={({ field }) => (
+            <ModuleCheckboxes roles={watch('roles') ?? user.roles} value={field.value ?? null} onChange={(m) => field.onChange(m)} error={errors.modules?.message} />
+          )}
+        />
         {isSelf && (
           <p className="text-xs text-slate-500">Vous ne pouvez pas retirer votre propre rôle Administrateur.</p>
         )}

@@ -12,6 +12,7 @@ export function toUserDto(user: UserWithSections, now: Date = new Date()): UserD
     sections: [...user.sections]
       .sort((a, b) => a.section.displayOrder - b.section.displayOrder || a.section.code.localeCompare(b.section.code))
       .map((s) => ({ id: s.section.id, code: s.section.code, name: s.section.name, grantedAt: s.grantedAt.toISOString() })),
+    modules: user.restrictModules ? user.modules : null,
     isActive: user.isActive,
     mustChangePassword: user.mustChangePassword,
     isLocked: user.lockedUntil !== null && user.lockedUntil > now,
@@ -32,6 +33,7 @@ export function toAuthUser(user: User, sectionIds: string[]): AuthUser {
     email: user.email,
     roles: user.roles,
     sectionIds,
+    modules: user.restrictModules ? user.modules : null,
     mustChangePassword: user.mustChangePassword,
   };
 }
@@ -45,6 +47,7 @@ export function toUserAuditView(user: User, sectionCodes: string[] = []) {
     email: user.email,
     roles: user.roles,
     sections: [...sectionCodes].sort(),
+    modules: user.restrictModules ? [...user.modules].sort() : 'tous (selon les rôles)',
     isActive: user.isActive,
     mustChangePassword: user.mustChangePassword,
     lockedUntil: user.lockedUntil,
