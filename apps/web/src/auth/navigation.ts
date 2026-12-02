@@ -40,6 +40,11 @@ export const DEROGATION_ROLES: Role[] = ['ADMIN', 'BIOLOGISTE'];
 export const BILLING_READ_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];
 export const CASHIER_ROLES: Role[] = ['ADMIN', 'CAISSE'];
 export const EXCHANGE_RATE_WRITE_ROLES: Role[] = ['ADMIN', 'COMPTABLE'];
+/** Collaboration médecin (rétrocessions) : consultation, versements, taux. */
+export const COMMISSION_READ_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];
+export const COMMISSION_PAYOUT_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];
+export const COMMISSION_RATE_ROLES: Role[] = ['ADMIN', 'COMPTABLE'];
+export const COMMISSION_CANCEL_ROLES: Role[] = ['ADMIN'];
 /** Saisie des résultats, validation technique, communication des valeurs critiques. */
 export const ANALYSIS_ROLES: Role[] = ['TECHNICIEN', 'BIOLOGISTE'];
 /** Validation biologique, renvoi en saisie, correction, compte rendu partiel. */

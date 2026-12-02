@@ -64,4 +64,16 @@ describe('espèces attendues', () => {
     });
     expect(r).toEqual({ baseCents: 5000000 + 1000000 - 295000, secondaryCents: 2300 });
   });
+  it('les rétrocessions versées en espèces sortent de la caisse, dans leur devise', () => {
+    const r = expectedCash(session, {
+      byMethod: [{ method: 'CASH', currency: 'CDF', count: 1, tendered: '10000.00', applied: '10000.00' }],
+      cancelledCount: 0,
+      changeCents: 0,
+      cashPayouts: [
+        { currency: 'CDF', count: 1, amount: '4000.00' },
+        { currency: 'USD', count: 1, amount: '5.00' },
+      ],
+    });
+    expect(r).toEqual({ baseCents: 5000000 + 1000000 - 400000, secondaryCents: 2000 - 500 });
+  });
 });

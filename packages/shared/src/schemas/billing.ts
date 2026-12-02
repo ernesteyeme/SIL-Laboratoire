@@ -180,7 +180,7 @@ export interface CashSessionDto {
   openingFloat: string;
   openingFloatSecondary: string;
   closedAt: string | null;
-  /** Fond de caisse + espèces encaissées (paiements non annulés) */
+  /** Fond de caisse + espèces encaissées (paiements non annulés) − rétrocessions versées en espèces */
   expectedCash: string;
   countedCash: string | null;
   difference: string | null;
@@ -195,6 +195,8 @@ export interface CashSessionDto {
   totalCollected: string;
   paymentCount: number;
   cancelledCount: number;
+  /** Rétrocessions aux prescripteurs versées en espèces depuis cette session (non annulées), par devise remise */
+  prescriberPayouts: { currency: string; count: number; amount: string }[];
 }
 
 export interface CashSessionReportDto extends CashSessionDto {

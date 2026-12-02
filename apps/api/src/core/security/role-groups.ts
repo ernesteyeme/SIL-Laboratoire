@@ -23,6 +23,12 @@ export const ROLE_GROUPS = {
   CASHIER: ['ADMIN', 'CAISSE'],
   /** Saisie des résultats, validation technique, communication des valeurs critiques. */
   ANALYSIS: ['TECHNICIEN', 'BIOLOGISTE'],
+  /** Collaboration médecin : consultation des rétrocessions, relevés et versements. */
+  COMMISSION_READ: ['ADMIN', 'CAISSE', 'COMPTABLE'],
+  /** Enregistrement d'un versement de rétrocession (les espèces exigent une session de caisse ouverte). */
+  COMMISSION_PAYOUT: ['ADMIN', 'CAISSE', 'COMPTABLE'],
+  /** Taux de rétrocession (par défaut et par prescripteur). */
+  COMMISSION_RATE_WRITE: ['ADMIN', 'COMPTABLE'],
   /** Saisie du cours du jour USD/CDF. */
   EXCHANGE_RATE_WRITE: ['ADMIN', 'COMPTABLE'],
   /** Consultation du contrôle qualité interne (séries, graphiques de Levey-Jennings). */

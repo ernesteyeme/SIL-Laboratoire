@@ -38,6 +38,7 @@ function paymentAuditView(p: Payment) {
     method: p.method,
     reference: p.reference,
     receivedById: p.receivedById,
+    commissionPercent: p.commissionPercent ? p.commissionPercent.toFixed(2) : null,
     cancelledAt: p.cancelledAt,
     cancellationReason: p.cancellationReason,
   };
@@ -113,6 +114,8 @@ export class PaymentsService {
       }
 
       const settings = await this.lab.settings(tx);
+      // Rétrocession : taux du prescripteur (ou taux par défaut) figé sur le paiement.
+      const prescriber = await this.repo.findOrderPrescriberRate(invoice.orderId, tx);
       const payment = await this.repo.createPayment(
         {
           number: await this.numbering.receiptNumber(tx, settings.timezone),
@@ -126,6 +129,7 @@ export class PaymentsService {
           method: input.method,
           reference: input.reference ?? null,
           receivedById: actor.id,
+          commissionPercent: prescriber ? (prescriber.commissionPercent ?? settings.prescriberCommissionPercent) : null,
         },
         tx,
       );

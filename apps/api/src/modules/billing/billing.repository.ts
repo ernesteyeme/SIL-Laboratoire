@@ -23,7 +23,7 @@ export type InvoiceDetailRow = Prisma.InvoiceGetPayload<{ include: typeof invoic
 export class BillingRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async lock(table: 'invoices' | 'payments' | 'cash_sessions', id: string, db: Db): Promise<void> {
+  async lock(table: 'invoices' | 'payments' | 'cash_sessions' | 'prescribers', id: string, db: Db): Promise<void> {
     await db.$queryRawUnsafe(`SELECT 1 FROM "${table}" WHERE "id" = $1::uuid FOR UPDATE`, id);
   }
 
@@ -82,6 +82,15 @@ export class BillingRepository {
     return db.payment.update({ where: { id }, data });
   }
 
+  /** Prescripteur de la demande facturée et son taux de rétrocession propre (null si demande sans prescripteur). */
+  async findOrderPrescriberRate(orderId: string, db: Db) {
+    const order = await db.labOrder.findUnique({
+      where: { id: orderId },
+      select: { prescriber: { select: { id: true, commissionPercent: true } } },
+    });
+    return order?.prescriber ?? null;
+  }
+
   /** Somme des paiements non annulés d'une facture, en chaîne décimale. */
   async sumActivePayments(invoiceId: string, db: Db): Promise<string> {
     const r = await db.payment.aggregate({ where: { invoiceId, cancelledAt: null }, _sum: { amount: true } });
@@ -131,8 +140,9 @@ export class BillingRepository {
     byMethod: { method: PaymentMethod; currency: string; count: number; tendered: string; applied: string }[];
     cancelledCount: number;
     changeCents: number;
+    cashPayouts: { currency: string; count: number; amount: string }[];
   }> {
-    const [groups, cancelledCount, change] = await Promise.all([
+    const [groups, cancelledCount, change, payouts] = await Promise.all([
       db.payment.groupBy({
         by: ['method', 'currency'],
         where: { cashSessionId: sessionId, cancelledAt: null },
@@ -142,6 +152,13 @@ export class BillingRepository {
       }),
       db.payment.count({ where: { cashSessionId: sessionId, cancelledAt: { not: null } } }),
       db.payment.aggregate({ where: { cashSessionId: sessionId, cancelledAt: null }, _sum: { changeAmount: true } }),
+      db.prescriberPayout.groupBy({
+        by: ['currency'],
+        where: { cashSessionId: sessionId, method: 'CASH', status: 'RECORDED' },
+        _sum: { tenderedAmount: true },
+        _count: { _all: true },
+        orderBy: { currency: 'asc' },
+      }),
     ]);
     return {
       byMethod: groups.map((g) => ({
@@ -153,6 +170,11 @@ export class BillingRepository {
       })),
       cancelledCount,
       changeCents: toCents(change._sum.changeAmount?.toFixed(2) ?? '0'),
+      cashPayouts: payouts.map((p) => ({
+        currency: p.currency,
+        count: p._count._all,
+        amount: p._sum.tenderedAmount?.toFixed(2) ?? '0.00',
+      })),
     };
   }
 

@@ -72,13 +72,23 @@ export function CashSessionPrintPage() {
             <tbody>
               <Row label={`Fond de caisse ${cur}`} value={formatMoney(data.openingFloat, cur)} />
               {data.totalChange !== '0.00' && <Row label={`Monnaie rendue (${cur})`} value={`− ${formatMoney(data.totalChange, cur)}`} />}
-              <Row label={`Espèces attendues ${cur} (fond + espèces ${cur} − monnaie rendue)`} value={formatMoney(data.expectedCash, cur)} />
+              {data.prescriberPayouts
+                .filter((p) => p.currency === cur)
+                .map((p) => (
+                  <Row key={p.currency} label={`Rétrocessions versées en espèces (${p.count})`} value={`− ${formatMoney(p.amount, cur)}`} />
+                ))}
+              <Row label={`Espèces attendues ${cur} (fond + espèces ${cur} − monnaie rendue − rétrocessions)`} value={formatMoney(data.expectedCash, cur)} />
               <Row label={`Espèces comptées ${cur}`} value={data.countedCash ? formatMoney(data.countedCash, cur) : '—'} />
               <Row label={`Écart ${cur}`} value={data.difference ? formatMoney(data.difference, cur) : '—'} bold />
               {second && (
                 <>
                   <Row label={`Fond de caisse ${second}`} value={formatMoney(data.openingFloatSecondary, second)} />
-                  <Row label={`Espèces attendues ${second} (fond + espèces ${second})`} value={formatMoney(data.expectedCashSecondary ?? '0', second)} />
+                  {data.prescriberPayouts
+                    .filter((p) => p.currency === second)
+                    .map((p) => (
+                      <Row key={p.currency} label={`Rétrocessions versées en ${second} (${p.count})`} value={`− ${formatMoney(p.amount, second)}`} />
+                    ))}
+                  <Row label={`Espèces attendues ${second} (fond + espèces ${second} − rétrocessions)`} value={formatMoney(data.expectedCashSecondary ?? '0', second)} />
                   <Row label={`Espèces comptées ${second}`} value={data.countedCashSecondary ? formatMoney(data.countedCashSecondary, second) : '—'} />
                   <Row label={`Écart ${second}`} value={data.differenceSecondary ? formatMoney(data.differenceSecondary, second) : '—'} bold />
                 </>
