@@ -629,6 +629,7 @@ model CashSession {
 
   payments          Payment[]
   prescriberPayouts PrescriberPayout[]
+  cashOperations    CashOperation[]
 
   @@index([cashierId, status])
   @@index([openedAt])
@@ -1348,4 +1349,160 @@ model UserSection {
   @@id([userId, sectionId])
   @@index([sectionId])
   @@map("user_sections")
+}
+
+// =====================================================================
+// Finance et comptabilité (SYSCOHADA révisé) — partie double
+// =====================================================================
+
+/// Plan comptable. Les comptes « système » sont utilisés par la comptabilisation automatique.
+model Account {
+  id        String   @id @default(uuid()) @db.Uuid
+  number    String   @unique @db.VarChar(12)
+  label     String   @db.VarChar(150)
+  /// Classe SYSCOHADA (1 à 9), premier chiffre du numéro.
+  class     Int      @db.SmallInt
+  isActive  Boolean  @default(true) @map("is_active")
+  isSystem  Boolean  @default(false) @map("is_system")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lines      JournalLine[]
+  categories CashOperationCategory[]
+
+  @@index([class])
+  @@map("accounts")
+}
+
+model Journal {
+  code  String @id @db.VarChar(4)
+  label String @db.VarChar(80)
+
+  entries JournalEntry[]
+
+  @@map("journals")
+}
+
+/// Écriture comptable : équilibrée (contrôle différé en base), jamais modifiée ni supprimée (contre-passation).
+model JournalEntry {
+  id            String    @id @default(uuid()) @db.Uuid
+  /// CA-2026-000001
+  number        String    @unique @db.VarChar(24)
+  journalCode   String    @map("journal_code") @db.VarChar(4)
+  /// Date comptable (jour local du laboratoire).
+  entryDate     DateTime  @map("entry_date") @db.Date
+  label         String    @db.VarChar(250)
+  /// Pièce justificative (n° de reçu, de versement, de bon de caisse…).
+  reference     String?   @db.VarChar(100)
+  /// Document d'origine (comptabilisation automatique) ; null pour une écriture manuelle.
+  sourceType    String?   @map("source_type") @db.VarChar(30)
+  sourceId      String?   @map("source_id") @db.Uuid
+  reversalOfId  String?   @unique @map("reversal_of_id") @db.Uuid
+  cashSessionId String?   @map("cash_session_id") @db.Uuid
+  createdById   String?   @map("created_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  journal    Journal       @relation(fields: [journalCode], references: [code], onDelete: Restrict)
+  lines      JournalLine[]
+  reversalOf JournalEntry? @relation("EntryReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy JournalEntry? @relation("EntryReversal")
+
+  @@unique([sourceType, sourceId])
+  @@index([journalCode, entryDate])
+  @@index([entryDate])
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id            String  @id @default(uuid()) @db.Uuid
+  entryId       String  @map("entry_id") @db.Uuid
+  lineNo        Int     @map("line_no") @db.SmallInt
+  accountId     String  @map("account_id") @db.Uuid
+  label         String? @db.VarChar(250)
+  /// Montants en devise de base.
+  debit         Decimal @default(0) @db.Decimal(14, 2)
+  credit        Decimal @default(0) @db.Decimal(14, 2)
+  /// Mouvement en devise étrangère (caisse USD…) : devise et montant d'origine.
+  currency      String? @db.VarChar(3)
+  foreignAmount Decimal? @map("foreign_amount") @db.Decimal(14, 2)
+
+  entry   JournalEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  account Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([entryId, lineNo])
+  @@index([accountId])
+  @@map("journal_lines")
+}
+
+/// Mois clôturé : plus aucune écriture datée de ce mois.
+model AccountingPeriod {
+  period     String   @id @db.VarChar(7)
+  closedAt   DateTime @default(now()) @map("closed_at") @db.Timestamptz(6)
+  closedById String   @map("closed_by_id") @db.Uuid
+  note       String?  @db.VarChar(500)
+
+  @@map("accounting_periods")
+}
+
+enum CashFlowDirection {
+  IN
+  OUT
+}
+
+enum CashOperationStatus {
+  RECORDED
+  CANCELLED
+}
+
+/// Rubrique de dépense ou de recette diverse, rattachée à un compte de contrepartie.
+model CashOperationCategory {
+  id        String            @id @default(uuid()) @db.Uuid
+  code      String            @unique @db.VarChar(20)
+  label     String            @db.VarChar(120)
+  direction CashFlowDirection
+  accountId String            @map("account_id") @db.Uuid
+  isActive  Boolean           @default(true) @map("is_active")
+  sortOrder Int               @default(0) @map("sort_order")
+
+  account    Account         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  operations CashOperation[]
+
+  @@map("cash_operation_categories")
+}
+
+/// Dépense, recette diverse ou mouvement de fonds (versement en banque, approvisionnement de la caisse…).
+model CashOperation {
+  id                 String              @id @default(uuid()) @db.Uuid
+  /// OPC-2026-000001
+  number             String              @unique @db.VarChar(20)
+  requestKey         String              @unique @map("request_key") @db.Uuid
+  direction          CashFlowDirection
+  categoryId         String              @map("category_id") @db.Uuid
+  /// Montant en devise de base.
+  amount             Decimal             @db.Decimal(12, 2)
+  currency           String              @db.VarChar(3)
+  tenderedAmount     Decimal             @map("tendered_amount") @db.Decimal(12, 2)
+  exchangeRate       Decimal?            @map("exchange_rate") @db.Decimal(14, 4)
+  method             PaymentMethod
+  reference          String?             @db.VarChar(100)
+  /// Bénéficiaire (dépense) ou remettant (recette).
+  counterparty       String              @db.VarChar(150)
+  description        String              @db.VarChar(500)
+  /// N° de la pièce justificative (facture fournisseur, bon…).
+  documentRef        String?             @map("document_ref") @db.VarChar(100)
+  cashSessionId      String?             @map("cash_session_id") @db.Uuid
+  performedById      String              @map("performed_by_id") @db.Uuid
+  performedAt        DateTime            @default(now()) @map("performed_at") @db.Timestamptz(6)
+  status             CashOperationStatus @default(RECORDED)
+  cancelledAt        DateTime?           @map("cancelled_at") @db.Timestamptz(6)
+  cancelledById      String?             @map("cancelled_by_id") @db.Uuid
+  cancellationReason String?             @map("cancellation_reason") @db.VarChar(500)
+
+  category    CashOperationCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  cashSession CashSession?          @relation(fields: [cashSessionId], references: [id], onDelete: Restrict)
+
+  @@index([performedAt])
+  @@index([cashSessionId])
+  @@index([categoryId])
+  @@map("cash_operations")
 }

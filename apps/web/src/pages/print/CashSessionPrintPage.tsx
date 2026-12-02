@@ -77,7 +77,12 @@ export function CashSessionPrintPage() {
                 .map((p) => (
                   <Row key={p.currency} label={`Rétrocessions versées en espèces (${p.count})`} value={`− ${formatMoney(p.amount, cur)}`} />
                 ))}
-              <Row label={`Espèces attendues ${cur} (fond + espèces ${cur} − monnaie rendue − rétrocessions)`} value={formatMoney(data.expectedCash, cur)} />
+              {data.cashOperations
+                .filter((o) => o.currency === cur)
+                .map((o) => (
+                  <Row key={`op-${o.direction}`} label={`${o.direction === 'OUT' ? 'Dépenses et sorties de fonds' : 'Autres entrées de fonds'} (${o.count})`} value={`${o.direction === 'OUT' ? '−' : '+'} ${formatMoney(o.amount, cur)}`} />
+                ))}
+              <Row label={`Espèces attendues ${cur} (fond + espèces ${cur} − monnaie rendue − rétrocessions ± opérations de caisse)`} value={formatMoney(data.expectedCash, cur)} />
               <Row label={`Espèces comptées ${cur}`} value={data.countedCash ? formatMoney(data.countedCash, cur) : '—'} />
               <Row label={`Écart ${cur}`} value={data.difference ? formatMoney(data.difference, cur) : '—'} bold />
               {second && (
@@ -88,7 +93,12 @@ export function CashSessionPrintPage() {
                     .map((p) => (
                       <Row key={p.currency} label={`Rétrocessions versées en ${second} (${p.count})`} value={`− ${formatMoney(p.amount, second)}`} />
                     ))}
-                  <Row label={`Espèces attendues ${second} (fond + espèces ${second} − rétrocessions)`} value={formatMoney(data.expectedCashSecondary ?? '0', second)} />
+                  {data.cashOperations
+                    .filter((o) => o.currency === second)
+                    .map((o) => (
+                      <Row key={`op2-${o.direction}`} label={`${o.direction === 'OUT' ? 'Sorties' : 'Entrées'} de fonds en ${second} (${o.count})`} value={`${o.direction === 'OUT' ? '−' : '+'} ${formatMoney(o.amount, second)}`} />
+                    ))}
+                  <Row label={`Espèces attendues ${second} (fond + espèces ${second} − rétrocessions ± opérations de caisse)`} value={formatMoney(data.expectedCashSecondary ?? '0', second)} />
                   <Row label={`Espèces comptées ${second}`} value={data.countedCashSecondary ? formatMoney(data.countedCashSecondary, second) : '—'} />
                   <Row label={`Écart ${second}`} value={data.differenceSecondary ? formatMoney(data.differenceSecondary, second) : '—'} bold />
                 </>

@@ -7,6 +7,7 @@ import {
   ClipboardList,
   TestTubes,
   Wallet,
+  Landmark,
   LayoutDashboard,
   Network,
   Microscope,
@@ -45,6 +46,10 @@ export const COMMISSION_READ_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];
 export const COMMISSION_PAYOUT_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];
 export const COMMISSION_RATE_ROLES: Role[] = ['ADMIN', 'COMPTABLE'];
 export const COMMISSION_CANCEL_ROLES: Role[] = ['ADMIN'];
+/** Finance : opérations de caisse et journal de caisse ; comptabilité : écritures, états, paramétrage. */
+export const FINANCE_CASH_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];
+export const ACCOUNTING_READ_ROLES: Role[] = ['ADMIN', 'COMPTABLE'];
+export const ACCOUNTING_WRITE_ROLES: Role[] = ['ADMIN', 'COMPTABLE'];
 /** Saisie des résultats, validation technique, communication des valeurs critiques. */
 export const ANALYSIS_ROLES: Role[] = ['TECHNICIEN', 'BIOLOGISTE'];
 /** Validation biologique, renvoi en saisie, correction, compte rendu partiel. */
@@ -110,6 +115,14 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Wallet,
     roles: BILLING_READ_ROLES,
     description: 'Encaissements et sessions de caisse',
+    group: 'activity',
+  },
+  {
+    to: '/finance',
+    label: 'Finance et comptabilité',
+    icon: Landmark,
+    roles: FINANCE_CASH_ROLES,
+    description: 'Dépenses, journal de caisse, rapport financier, états comptables',
     group: 'activity',
   },
   {

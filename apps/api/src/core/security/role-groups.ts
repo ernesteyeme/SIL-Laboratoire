@@ -29,6 +29,12 @@ export const ROLE_GROUPS = {
   COMMISSION_PAYOUT: ['ADMIN', 'CAISSE', 'COMPTABLE'],
   /** Taux de rétrocession (par défaut et par prescripteur). */
   COMMISSION_RATE_WRITE: ['ADMIN', 'COMPTABLE'],
+  /** Finance : opérations de caisse (dépenses, recettes diverses, mouvements de fonds) et journal de caisse. */
+  FINANCE_CASH: ['ADMIN', 'CAISSE', 'COMPTABLE'],
+  /** Comptabilité : écritures, grand livre, balance, états financiers, rapport financier. */
+  ACCOUNTING_READ: ['ADMIN', 'COMPTABLE'],
+  /** Plan comptable, rubriques de caisse, écritures manuelles, clôture des périodes. */
+  ACCOUNTING_WRITE: ['ADMIN', 'COMPTABLE'],
   /** Saisie du cours du jour USD/CDF. */
   EXCHANGE_RATE_WRITE: ['ADMIN', 'COMPTABLE'],
   /** Consultation du contrôle qualité interne (séries, graphiques de Levey-Jennings). */

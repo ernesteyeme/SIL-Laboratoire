@@ -12,6 +12,7 @@ import { PaymentsService } from '../billing/payments.service';
 import type { OrdersRepository } from './orders.repository';
 import type { OrdersService } from './orders.service';
 import { SamplesService } from './samples.service';
+import type { LedgerService } from '../ledger/ledger.service';
 
 const tx = {
   tx: true,
@@ -130,7 +131,8 @@ describe('PaymentsService – règles', () => {
   } as unknown as InvoicesService;
   const lab = { settings: jest.fn().mockResolvedValue({ timezone: 'Africa/Kinshasa' }) } as unknown as LabContextService;
   const rates = { today: jest.fn().mockResolvedValue(null) } as unknown as ExchangeRatesService;
-  const service = new PaymentsService(prisma, repo, invoices, numbering, lab, audit, rates);
+  const ledger = { postPayment: jest.fn(), cancelPayment: jest.fn() } as unknown as LedgerService;
+  const service = new PaymentsService(prisma, repo, invoices, numbering, lab, audit, rates, ledger);
 
   beforeEach(() => jest.clearAllMocks());
 

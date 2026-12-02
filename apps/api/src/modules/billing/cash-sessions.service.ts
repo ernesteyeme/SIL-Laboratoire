@@ -19,6 +19,7 @@ import type { RequestUser } from '../../core/context/request-context';
 import { BusinessRuleError, DomainException, NotFoundError } from '../../core/errors/domain.exception';
 import { NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { LedgerService } from '../ledger/ledger.service';
 import { BillingRepository } from './billing.repository';
 import { expectedCash, toCashSessionDto, toPatientSummary, toPaymentDto } from './billing.mapper';
 
@@ -56,6 +57,7 @@ export class CashSessionsService {
     private readonly numbering: NumberingService,
     private readonly lab: LabContextService,
     private readonly audit: AuditService,
+    private readonly ledger: LedgerService,
   ) {}
 
   async current(actor: RequestUser): Promise<CashSessionDto | null> {
@@ -148,10 +150,12 @@ export class CashSessionsService {
             cancelledCount: totals.cancelledCount,
             change: fromCents(totals.changeCents),
             prescriberPayouts: totals.cashPayouts,
+            cashOperations: totals.cashOperations,
           },
         },
         tx,
       );
+      await this.ledger.postSessionClose(tx, session.id);
       await this.audit.record(tx, {
         action: 'UPDATE',
         entity: 'CashSession',

@@ -89,6 +89,11 @@ export const AUDIT_ENTITIES = [
   'VlsmMapping',
   'InteropRun',
   'PrescriberPayout',
+  'Account',
+  'JournalEntry',
+  'AccountingPeriod',
+  'CashOperation',
+  'CashOperationCategory',
 ] as const;
 export type AuditEntity = (typeof AUDIT_ENTITIES)[number];
 
@@ -126,6 +131,11 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntity, string> = {
   VlsmMapping: 'Correspondance VLSM',
   InteropRun: 'Échange d’interopérabilité',
   PrescriberPayout: 'Versement de rétrocession',
+  Account: 'Compte comptable',
+  JournalEntry: 'Écriture comptable',
+  AccountingPeriod: 'Période comptable',
+  CashOperation: 'Opération de caisse',
+  CashOperationCategory: 'Rubrique de caisse',
 };
 
 // ---------------------------------------------------------------------------

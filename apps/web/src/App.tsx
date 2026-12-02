@@ -10,11 +10,14 @@ import { CatalogPage } from '@/pages/catalog/CatalogPage';
 import { ExamDetailPage } from '@/pages/catalog/ExamDetailPage';
 import { PatientsPage } from '@/pages/patients/PatientsPage';
 import { PrescribersPage } from '@/pages/prescribers/PrescribersPage';
-import { ANALYSIS_ROLES, BILLING_READ_ROLES, COMMISSION_READ_ROLES, INDICATORS_ROLES, INSTRUMENT_READ_ROLES, INTEROP_READ_ROLES, QC_READ_ROLES, PATIENT_READ_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
+import { ANALYSIS_ROLES, BILLING_READ_ROLES, COMMISSION_READ_ROLES, FINANCE_CASH_ROLES, INDICATORS_ROLES, INSTRUMENT_READ_ROLES, INTEROP_READ_ROLES, QC_READ_ROLES, PATIENT_READ_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
 import { CashierPage } from '@/pages/cashier/CashierPage';
 import { PrescriberCommissionsPage } from '@/pages/cashier/PrescriberCommissionsPage';
 import { CommissionStatementPrintPage } from '@/pages/print/CommissionStatementPrintPage';
 import { PrescriberPayoutPrintPage } from '@/pages/print/PrescriberPayoutPrintPage';
+import { FinanceReportPrintPage } from '@/pages/print/FinanceReportPrintPage';
+import { CashOperationPrintPage } from '@/pages/print/CashOperationPrintPage';
+import { FinancePage } from '@/pages/finance/FinancePage';
 import { NewOrderPage } from '@/pages/orders/NewOrderPage';
 import { OrderDetailPage } from '@/pages/orders/OrderDetailPage';
 import { OrdersPage } from '@/pages/orders/OrdersPage';
@@ -70,6 +73,22 @@ export function App() {
         element={
           <RequireAuth roles={COMMISSION_READ_ROLES}>
             <PrescriberPayoutPrintPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/impression/finance/bon/:id"
+        element={
+          <RequireAuth roles={FINANCE_CASH_ROLES}>
+            <CashOperationPrintPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/impression/finance/:code"
+        element={
+          <RequireAuth roles={FINANCE_CASH_ROLES}>
+            <FinanceReportPrintPage />
           </RequireAuth>
         }
       />
@@ -208,6 +227,14 @@ export function App() {
           element={
             <RequireAuth roles={BILLING_READ_ROLES}>
               <CashierPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="finance"
+          element={
+            <RequireAuth roles={FINANCE_CASH_ROLES}>
+              <FinancePage />
             </RequireAuth>
           }
         />

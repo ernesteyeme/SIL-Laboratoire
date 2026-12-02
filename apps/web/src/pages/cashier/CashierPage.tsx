@@ -382,6 +382,15 @@ function SessionPanel({ currency, secondary, onNotice }: { currency?: string; se
         />
         <Stat label="Par moyen" value={session.totals.length === 0 ? '—' : session.totals.map((t) => methodTotalLabel(t, session.baseCurrency)).join(' · ')} small />
       </div>
+      {session.cashOperations.length > 0 && (
+        <p className="mt-3 text-xs text-slate-600">
+          Dépenses et mouvements de fonds en espèces (Finance) :{' '}
+          {session.cashOperations.map((o) => `${o.direction === 'OUT' ? '−' : '+'} ${formatMoney(o.amount, o.currency)} (${o.count})`).join(' · ')}{' '}
+          <Link to="/finance" className="font-medium text-brand-700 underline">
+            voir
+          </Link>
+        </p>
+      )}
       {session.prescriberPayouts.length > 0 && (
         <p className="mt-3 text-xs text-slate-600">
           Rétrocessions versées en espèces depuis cette session (déduites des espèces attendues) :{' '}
