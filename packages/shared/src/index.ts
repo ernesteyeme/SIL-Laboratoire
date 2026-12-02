@@ -2,6 +2,7 @@ import './zod-fr';
 
 export * from './enums';
 export * from './modules';
+export * from './patient-code';
 export * from './zod-fr';
 export * from './schemas/common';
 export * from './schemas/auth';

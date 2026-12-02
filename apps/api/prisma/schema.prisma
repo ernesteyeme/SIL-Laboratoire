@@ -143,6 +143,10 @@ model LabSettings {
   requirePaymentBeforeCollection Boolean @default(false) @map("require_payment_before_collection")
   /// Caisse bi-devise CDF/USD (devise de base = currency, l'autre au taux du jour).
   secondaryCurrencyEnabled       Boolean @default(false) @map("secondary_currency_enabled")
+  /// Format du code patient automatique (texte libre + balises {AAAA} {AA} {MM} {JJ} {NNN…}).
+  patientCodePattern             String  @default("PAT-{NNNNNN}") @map("patient_code_pattern") @db.VarChar(40)
+  /// Remise à zéro du numéro d'ordre : NEVER, YEARLY, MONTHLY, DAILY.
+  patientCodeReset               String  @default("NEVER") @map("patient_code_reset") @db.VarChar(10)
   /// Rétrocession par défaut des prescripteurs, en % du montant encaissé (surchargeable par prescripteur).
   prescriberCommissionPercent    Decimal @default(10) @map("prescriber_commission_percent") @db.Decimal(5, 2)
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)

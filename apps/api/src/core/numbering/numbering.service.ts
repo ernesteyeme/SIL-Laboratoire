@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { formatPatientCode, patientCodePeriod, type PatientCodeReset } from '@lims/shared';
 import type { Db } from '../prisma/prisma.service';
 
-export type CounterKey = 'ORDER' | 'SAMPLE' | 'INVOICE' | 'RECEIPT' | 'CASH_SESSION' | 'REPORT' | 'QUALITY_ISSUE' | 'PRESCRIBER_PAYOUT' | 'CASH_OPERATION' | `JRN_${string}`;
+export type CounterKey = 'PATIENT' | 'ORDER' | 'SAMPLE' | 'INVOICE' | 'RECEIPT' | 'CASH_SESSION' | 'REPORT' | 'QUALITY_ISSUE' | 'PRESCRIBER_PAYOUT' | 'CASH_OPERATION' | `JRN_${string}`;
 
 /** Date « civile » dans le fuseau du laboratoire (les compteurs repartent à 1 chaque année / chaque jour local). */
 export function labPeriods(date: Date, timeZone: string): { year: string; yymmdd: string; isoDate: string } {
@@ -16,6 +17,8 @@ export function labPeriods(date: Date, timeZone: string): { year: string; yymmdd
  * L'incrément se fait par INSERT … ON CONFLICT dans la transaction appelante :
  * le compteur est verrouillé jusqu'au commit, et une transaction annulée ne consomme aucun numéro.
  */
+const timeZone = (s: { timezone: string }) => s.timezone || 'Africa/Kinshasa';
+
 @Injectable()
 export class NumberingService {
   async next(db: Db, key: CounterKey, period: string): Promise<number> {
@@ -25,6 +28,36 @@ export class NumberingService {
       RETURNING "value"
     `;
     return Number(rows[0].value);
+  }
+
+  /**
+   * Code patient selon le format choisi par l'administrateur (ex. PAT-{NNNNNN}, KIN/{AAAA}/{NNNNN}).
+   * Le numéro d'ordre vient du compteur PATIENT (remis à zéro selon `reset`) ; un code déjà attribué
+   * (ancien format, saisie antérieure) est sauté pour garantir l'unicité.
+   */
+  async patientCode(db: Db, settings: { timezone: string; patientCodePattern: string; patientCodeReset: string }, now = new Date()): Promise<string> {
+    const { isoDate } = labPeriods(now, timeZone(settings));
+    const date = { year: isoDate.slice(0, 4), month: isoDate.slice(5, 7), day: isoDate.slice(8, 10) };
+    const period = patientCodePeriod(settings.patientCodeReset as PatientCodeReset, date);
+    for (let attempt = 0; attempt < 10_000; attempt++) {
+      const code = formatPatientCode(settings.patientCodePattern, await this.next(db, 'PATIENT', period), date);
+      if (!(await db.patient.findUnique({ where: { code }, select: { id: true } }))) return code;
+    }
+    throw new Error('Format de code patient saturé : élargissez le numéro d’ordre.');
+  }
+
+  /** Code qu'obtiendra le prochain patient (aperçu, sans consommer de numéro). */
+  async peekPatientCode(db: Db, settings: { timezone: string; patientCodePattern: string; patientCodeReset: string }, now = new Date()): Promise<string> {
+    const { isoDate } = labPeriods(now, timeZone(settings));
+    const date = { year: isoDate.slice(0, 4), month: isoDate.slice(5, 7), day: isoDate.slice(8, 10) };
+    const period = patientCodePeriod(settings.patientCodeReset as PatientCodeReset, date);
+    const counter = await db.counter.findUnique({ where: { key_period: { key: 'PATIENT', period } } });
+    let n = (counter?.value ?? 0) + 1;
+    for (let attempt = 0; attempt < 1_000; attempt++, n++) {
+      const code = formatPatientCode(settings.patientCodePattern, n, date);
+      if (!(await db.patient.findUnique({ where: { code }, select: { id: true } }))) return code;
+    }
+    return formatPatientCode(settings.patientCodePattern, n, date);
   }
 
   /** DEM-2026-000001 */

@@ -3,9 +3,19 @@ import { useQuery } from '@tanstack/react-query';
 import { Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { labSettingsSchema, type LabSettingsDto, type LabSettingsInput } from '@lims/shared';
+import {
+  formatPatientCode,
+  labSettingsSchema,
+  PATIENT_CODE_RESET_LABELS,
+  PATIENT_CODE_RESETS,
+  patientCodePatternError,
+  todayIso,
+  type LabSettingsDto,
+  type LabSettingsInput,
+  type PatientCodeReset,
+} from '@lims/shared';
 import { Button } from '@/components/ui/Button';
-import { TextAreaField, TextField } from '@/components/ui/Field';
+import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Alert, LoadingBlock } from '@/components/ui/feedback';
 import { Card, PageHeader } from '@/components/ui/PageHeader';
 import { settingsQuery, useUpdateSettings } from '@/features/settings';
@@ -27,6 +37,8 @@ const FIELDS = [
   'timezone',
   'requirePaymentBeforeCollection',
   'secondaryCurrencyEnabled',
+  'patientCodePattern',
+  'patientCodeReset',
 ] as const;
 
 function toFormValues(s: LabSettingsDto): LabSettingsInput {
@@ -46,7 +58,17 @@ function toFormValues(s: LabSettingsDto): LabSettingsInput {
     timezone: s.timezone,
     requirePaymentBeforeCollection: s.requirePaymentBeforeCollection,
     secondaryCurrencyEnabled: s.secondaryCurrencyEnabled,
+    patientCodePattern: s.patientCodePattern,
+    patientCodeReset: s.patientCodeReset,
   };
+}
+
+/** Aperçu du code produit par le format saisi (numéros 1 et 2, date du jour). */
+function codeExamples(pattern: string, reset: PatientCodeReset): string | null {
+  if (patientCodePatternError(pattern, reset)) return null;
+  const [year, month, day] = todayIso().split('-');
+  const date = { year, month, day };
+  return `${formatPatientCode(pattern, 1, date)}, ${formatPatientCode(pattern, 2, date)}…`;
 }
 
 export function LabSettingsPage() {
@@ -59,6 +81,7 @@ export function LabSettingsPage() {
     register,
     handleSubmit,
     reset,
+    watch,
     setError,
     formState: { errors, isDirty },
   } = useForm<LabSettingsInput>({ resolver: zodResolver(labSettingsSchema) });
@@ -148,6 +171,40 @@ export function LabSettingsPage() {
               {errors.secondaryCurrencyEnabled?.message && <span className="block text-red-700">{errors.secondaryCurrencyEnabled.message}</span>}
             </span>
           </label>
+        </Card>
+
+        <Card className="p-6">
+          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Code patient automatique</h2>
+          <p className="mb-4 text-sm text-slate-500">
+            Texte libre (lettres sans accent, chiffres, - / _ .) et balises : <code>{'{AAAA}'}</code> année, <code>{'{AA}'}</code> année sur 2 chiffres,{' '}
+            <code>{'{MM}'}</code> mois, <code>{'{JJ}'}</code> jour, <code>{'{NNNNNN}'}</code> numéro d’ordre (3 à 10 N, obligatoire). Exemples :{' '}
+            <code>PAT-{'{NNNNNN}'}</code>, <code>KIN/{'{AAAA}'}/{'{NNNNN}'}</code>, <code>{'{AA}{MM}'}-{'{NNNN}'}</code>.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label="Format du code"
+              required
+              maxLength={40}
+              className="font-mono uppercase"
+              error={errors.patientCodePattern?.message}
+              hint={(() => {
+                const ex = codeExamples(watch('patientCodePattern') ?? '', (watch('patientCodeReset') ?? 'NEVER') as PatientCodeReset);
+                return ex ? `Aperçu : ${ex}` : undefined;
+              })()}
+              {...register('patientCodePattern')}
+            />
+            <SelectField label="Remise à zéro du numéro" error={errors.patientCodeReset?.message} {...register('patientCodeReset')}>
+              {PATIENT_CODE_RESETS.map((r) => (
+                <option key={r} value={r}>
+                  {PATIENT_CODE_RESET_LABELS[r]}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          <p className="mt-3 text-sm text-slate-600">
+            Prochain code attribué : <span className="font-mono font-semibold text-slate-900">{data.nextPatientCode}</span>. Les dossiers existants gardent leur code ;
+            un code déjà utilisé n’est jamais réattribué.
+          </p>
         </Card>
 
         <div className="flex items-center justify-end gap-4">
