@@ -41,6 +41,15 @@ describe('Interprétation des résultats', () => {
     expect(computeResultFlag('NUMERIC', { numeric: { value: 18, qualifier: '>' } }, range)).toBe('HIGH');
   });
 
+  it('charge virale : borne haute 1000 → normal si ≤ 1 000 copies/mL (« <40 » compris), élevé au-delà', () => {
+    const cv: RangeSnapshot = { low: null, high: 1000, criticalLow: null, criticalHigh: null, normalText: null };
+    expect(computeResultFlag('NUMERIC', { numeric: { value: 40, qualifier: '<' } }, cv)).toBe('NORMAL');
+    expect(computeResultFlag('NUMERIC', { numeric: { value: 50, qualifier: null } }, cv)).toBe('NORMAL');
+    expect(computeResultFlag('NUMERIC', { numeric: { value: 1000, qualifier: null } }, cv)).toBe('NORMAL');
+    expect(computeResultFlag('NUMERIC', { numeric: { value: 1001, qualifier: null } }, cv)).toBe('HIGH');
+    expect(computeResultFlag('NUMERIC', { numeric: { value: 10000000, qualifier: '>' } }, cv)).toBe('HIGH');
+  });
+
   it('marque « Anormal » un qualitatif différent de la valeur attendue, sans référence → pas d’interprétation', () => {
     const qual: RangeSnapshot = { low: null, high: null, criticalLow: null, criticalHigh: null, normalText: 'Négatif' };
     expect(computeResultFlag('CHOICE', { text: 'négatif' }, qual)).toBe('NORMAL');

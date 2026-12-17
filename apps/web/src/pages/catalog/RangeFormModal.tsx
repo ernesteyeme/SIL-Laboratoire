@@ -188,11 +188,28 @@ export function RangeFormModal({
         </div>
 
         {numeric ? (
-          <div className="grid gap-4 sm:grid-cols-4">
-            <TextField label={`Borne basse${parameter?.unit ? ` (${parameter.unit})` : ''}`} inputMode="decimal" value={values.low} onChange={set('low')} error={errors.low} />
-            <TextField label="Borne haute" inputMode="decimal" value={values.high} onChange={set('high')} error={errors.high} />
-            <TextField label="Seuil critique bas" inputMode="decimal" value={values.criticalLow} onChange={set('criticalLow')} error={errors.criticalLow} />
-            <TextField label="Seuil critique haut" inputMode="decimal" value={values.criticalHigh} onChange={set('criticalHigh')} error={errors.criticalHigh} />
+          <div className="space-y-3">
+            <div className="grid gap-4 sm:grid-cols-4">
+              <TextField
+                label={`Borne basse${parameter?.unit ? ` (${parameter.unit})` : ''}`}
+                hint="Normal à partir de (≥). Vide : pas de minimum."
+                inputMode="decimal"
+                value={values.low}
+                onChange={set('low')}
+                error={errors.low}
+              />
+              <TextField
+                label={`Borne haute${parameter?.unit ? ` (${parameter.unit})` : ''}`}
+                hint="Normal jusqu’à (≤). Ex. charge virale : 1000."
+                inputMode="decimal"
+                value={values.high}
+                onChange={set('high')}
+                error={errors.high}
+              />
+              <TextField label="Seuil critique bas" hint="Critique en dessous (<)" inputMode="decimal" value={values.criticalLow} onChange={set('criticalLow')} error={errors.criticalLow} />
+              <TextField label="Seuil critique haut" hint="Critique au-dessus (>)" inputMode="decimal" value={values.criticalHigh} onChange={set('criticalHigh')} error={errors.criticalHigh} />
+            </div>
+            <RangePreview low={values.low} high={values.high} criticalLow={values.criticalLow} criticalHigh={values.criticalHigh} unit={parameter?.unit ?? null} />
           </div>
         ) : parameter?.resultType === 'CHOICE' ? (
           <SelectField label="Valeur normale attendue" required value={values.normalText} onChange={set('normalText')} error={errors.normalText ?? errors.low}>
@@ -220,5 +237,42 @@ export function RangeFormModal({
         )}
       </form>
     </Modal>
+  );
+}
+
+/** Lecture d'une borne saisie (« 12,5 », « 1 000 ») ; null si vide ou illisible. */
+function bound(v: string): number | null {
+  const t = v.trim().replace(/\s/g, '').replace(',', '.');
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Aperçu en clair de l'interprétation, pour éviter la confusion borne basse / borne haute
+ * (ex. charge virale : « normal ≤ 50 » se saisit en borne haute, pas en borne basse).
+ */
+function RangePreview(props: { low: string; high: string; criticalLow: string; criticalHigh: string; unit: string | null }) {
+  const low = bound(props.low);
+  const high = bound(props.high);
+  const cLow = bound(props.criticalLow);
+  const cHigh = bound(props.criticalHigh);
+  const f = (v: number) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 }).format(v)}${props.unit ? ` ${props.unit}` : ''}`;
+  const lines: string[] = [];
+  if (low === null && high === null) lines.push('Aucune borne : le résultat ne sera pas interprété (ni ↑ ni ↓).');
+  else if (low !== null && high !== null) lines.push(`Normal entre ${f(low)} et ${f(high)} (bornes incluses).`);
+  else if (high !== null) lines.push(`Normal si le résultat est inférieur ou égal à ${f(high)}.`);
+  else if (low !== null) lines.push(`Normal si le résultat est supérieur ou égal à ${f(low)}.`);
+  if (low !== null) lines.push(`↓ Bas si inférieur à ${f(low)}.`);
+  if (high !== null) lines.push(`↑ Élevé si supérieur à ${f(high)}.`);
+  if (cLow !== null) lines.push(`↓↓ Critique si inférieur à ${f(cLow)}.`);
+  if (cHigh !== null) lines.push(`↑↑ Critique si supérieur à ${f(cHigh)}.`);
+  return (
+    <div className="rounded-md border border-brand-600/30 bg-brand-50/50 px-3 py-2 text-sm text-slate-700" aria-live="polite">
+      <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-brand-800">Interprétation</p>
+      {lines.map((l) => (
+        <p key={l}>{l}</p>
+      ))}
+    </div>
   );
 }

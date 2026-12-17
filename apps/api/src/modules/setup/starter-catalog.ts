@@ -148,7 +148,7 @@ const EXAMS: ExamSeed[] = [
     turnaroundHours: 168,
     parameters: [
       { code: 'CV', name: 'ARN VIH-1', resultType: 'NUMERIC', unit: 'copies/mL', decimals: 0, ranges: [
-        { sex: 'ANY', ageMinDays: 0, high: 999, comment: 'Suppression virale : < 1 000 copies/mL (seuil OMS).' },
+        { sex: 'ANY', ageMinDays: 0, high: 1000, comment: 'Indétectable : ≤ 50 copies/mL. Élevé (non supprimé) : > 1 000 copies/mL.' },
       ] },
     ],
   },
