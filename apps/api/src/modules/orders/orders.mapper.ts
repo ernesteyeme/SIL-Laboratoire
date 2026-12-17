@@ -96,7 +96,8 @@ export function toOrderDetail(
       turnaroundHours: i.exam.turnaroundHours,
       patientInstructions: i.exam.patientInstructions,
     })),
-    samples: o.samples.map((s) => toSampleDto(s, names, sections)),
+    // Un technicien ne voit que les échantillons destinés à ses services.
+    samples: o.samples.filter((s) => !sections || s.items.some(visible(sections))).map((s) => toSampleDto(s, names, sections)),
     hiddenItems: o.items.length - items.length,
     invoice: prices && o.invoice
       ? {

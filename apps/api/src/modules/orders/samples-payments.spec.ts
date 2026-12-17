@@ -52,7 +52,7 @@ function sample(overrides: Record<string, unknown> = {}) {
     receivedAt: null,
     receivedById: null,
     replacedBy: null,
-    items: [{ examCode: 'NFS' }],
+    items: [{ examCode: 'NFS', exam: { sectionId: 'sec-hemato' } }],
     nonConformities: [],
     order: baseOrder,
     ...overrides,
@@ -73,6 +73,17 @@ describe('SamplesService – règles', () => {
   const service = new SamplesService(prisma, repo, orders, numbering, lab, audit, results, sections);
 
   beforeEach(() => jest.clearAllMocks());
+
+  it('un technicien ne lit ni ne réceptionne un échantillon destiné à un autre service (403)', async () => {
+    (sections.allowedSections as jest.Mock).mockResolvedValue(new Set(['sec-bioch']));
+    repo.findSampleContext.mockResolvedValue(sample({ status: 'COLLECTED' }) as never);
+    await expect(service.getByNumber('2611220001', user(['TECHNICIEN']))).rejects.toMatchObject({ status: 403 });
+    await expect(service.receive('s1', user(['TECHNICIEN']))).rejects.toMatchObject({ status: 403 });
+    expect(results.initializeForSample).not.toHaveBeenCalled();
+    (sections.allowedSections as jest.Mock).mockResolvedValue(new Set(['sec-hemato']));
+    await expect(service.getByNumber('2611220001', user(['TECHNICIEN']))).resolves.toMatchObject({ number: expect.any(String) });
+    (sections.allowedSections as jest.Mock).mockResolvedValue(null);
+  });
 
   it('bloque le prélèvement d’une demande non payée si le paramètre l’exige', async () => {
     repo.findSampleContext.mockResolvedValue(sample() as never);
