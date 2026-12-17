@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
+import { drawDocTitle, drawLabHeader } from '../../core/pdf/lab-pdf';
 import {
   formatNumericRange,
   REPORT_KIND_LABELS,
@@ -95,52 +96,9 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     const width = doc.page.width - 2 * M;
     const bottomLimit = () => doc.page.height - 80;
 
-    // ---------------------------------------------------------------- En-tête (centré, logo à gauche)
-    const LOGO = 72;
-    let logoBottom = M;
-    let logoDrawn = false;
-    if (c.lab.logo) {
-      try {
-        doc.image(c.lab.logo, M, M, { fit: [LOGO, LOGO], align: 'center', valign: 'center' });
-        logoBottom = M + LOGO;
-        logoDrawn = true;
-      } catch {
-        // Image illisible : l'en-tête est imprimé sans logo plutôt que de bloquer le document.
-      }
-    }
-    // Zone de texte symétrique pour rester centrée sur la page même avec le logo.
-    const inset = logoDrawn ? LOGO + 10 : 0;
-    const textX = M + inset;
-    const textW = width - 2 * inset;
-    // Le nom tient sur une ligne : la taille est réduite si besoin (15 pt → 11 pt), au-delà il passe à la ligne.
-    const labName = c.lab.name.toUpperCase();
-    let nameSize = 15;
-    doc.font('B');
-    while (nameSize > 11 && doc.fontSize(nameSize).widthOfString(labName) > textW) nameSize -= 0.5;
-    doc.fontSize(nameSize).fillColor(COLORS.brand).text(labName, textX, M, { width: textW, align: 'center' });
-    if (c.lab.shortName) doc.font('B').fontSize(12).fillColor(COLORS.brand).text(c.lab.shortName, { width: textW, align: 'center' });
-    doc.font('R').fontSize(8.5).fillColor(COLORS.muted);
-    const labLines = [
-      [c.lab.city, c.lab.country].filter(Boolean).join(', '),
-      [c.lab.phone ? `Tél : ${c.lab.phone}` : null, c.lab.email ? `E-mail : ${c.lab.email}` : null].filter(Boolean).join(' · '),
-      c.lab.address ? `Adresse : ${c.lab.address}` : null,
-      c.lab.accreditation,
-    ].filter((l): l is string => !!l);
-    for (const line of labLines) doc.text(line, textX, doc.y, { width: textW, align: 'center' });
-    doc.y = Math.max(doc.y, logoBottom) + 12;
-
-    // ---------------------------------------------------------------- Titre et date d'édition
-    const titleY = doc.y;
-    doc.font('B').fontSize(13).fillColor(COLORS.text).text("RÉSULTATS D'ANALYSES", M, titleY, { width, align: 'center' });
-    const titleBottom = doc.y;
-    doc.font('R').fontSize(9).fillColor(COLORS.muted).text(c.issuedAt, M, titleY + 3, { width, align: 'right' });
-    doc.y = titleBottom;
-    if (!c.printout && c.kind !== 'FINAL') {
-      doc.font('B').fontSize(8.5).fillColor(COLORS.alert).text(REPORT_KIND_LABELS[c.kind], M, doc.y, { width, align: 'center' });
-    }
-    doc.y += 3;
-    doc.moveTo(M, doc.y).lineTo(M + width, doc.y).strokeColor(COLORS.text).lineWidth(1).stroke();
-    doc.moveDown(0.7);
+    // ---------------------------------------------------------------- En-tête, titre et date d'édition
+    drawLabHeader(doc, c.lab);
+    drawDocTitle(doc, "RÉSULTATS D'ANALYSES", c.issuedAt, !c.printout && c.kind !== 'FINAL' ? { text: REPORT_KIND_LABELS[c.kind], alert: true } : null);
 
     // ---------------------------------------------------------------- Patient / demande
     const boxTop = doc.y;

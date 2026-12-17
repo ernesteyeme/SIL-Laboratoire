@@ -1,0 +1,64 @@
+import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
+import type { Paginated, SectionRegisterRowDto, SectionStatsDto, StatsSectionDto } from '@lims/shared';
+import { api, apiBlob } from '@/lib/api';
+
+export const statsSectionsQuery = queryOptions({
+  queryKey: ['statistics', 'sections'],
+  queryFn: ({ signal }) => api<StatsSectionDto[]>('/statistics/sections', { signal }),
+  staleTime: 5 * 60_000,
+});
+
+export const sectionStatsQuery = (sectionId: string, from: string, to: string) =>
+  queryOptions({
+    queryKey: ['statistics', 'section', sectionId, from, to],
+    queryFn: ({ signal }) => api<SectionStatsDto>(`/statistics/sections/${sectionId}`, { query: { from, to }, signal }),
+    enabled: !!sectionId && from <= to,
+    placeholderData: keepPreviousData,
+  });
+
+export interface RegisterFilter {
+  from: string;
+  to: string;
+  page: number;
+  pageSize: number;
+  q: string;
+  flag: 'ALL' | 'ABNORMAL' | 'CRITICAL';
+}
+
+export function useSectionRegister(sectionId: string, filter: RegisterFilter, enabled: boolean) {
+  return useQuery({
+    queryKey: ['statistics', 'register', sectionId, filter],
+    queryFn: ({ signal }) => api<Paginated<SectionRegisterRowDto>>(`/statistics/sections/${sectionId}/register`, { query: { ...filter }, signal }),
+    enabled: enabled && !!sectionId && filter.from <= filter.to,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Téléchargement du classeur Excel du service. */
+export async function downloadSectionXlsx(sectionId: string, from: string, to: string, name: string): Promise<void> {
+  const { blob, headers } = await apiBlob(`/statistics/sections/${sectionId}/export.xlsx?from=${from}&to=${to}`);
+  const match = /filename="([^"]+)"/.exec(headers.get('Content-Disposition') ?? '');
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = match?.[1] ?? `statistiques-${name}-${from}_${to}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Rapport PDF A4 du service, ouvert dans un nouvel onglet (ouvert avant le téléchargement pour éviter le blocage). */
+export async function openSectionPdf(sectionId: string, from: string, to: string): Promise<void> {
+  const tab = window.open('', '_blank');
+  try {
+    const { blob } = await apiBlob(`/statistics/sections/${sectionId}/report.pdf?from=${from}&to=${to}`);
+    const url = URL.createObjectURL(blob);
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 120_000);
+  } catch (error) {
+    tab?.close();
+    throw error;
+  }
+}

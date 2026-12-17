@@ -51,6 +51,8 @@ export const ROLE_GROUPS = {
   QUALITY_MANAGE: ['ADMIN', 'BIOLOGISTE', 'QUALITE'],
   /** Clôture (vérification d'efficacité) ou annulation d'une non-conformité. */
   QUALITY_CLOSE: ['QUALITE'],
+  /** Rapports et statistiques par service (techniciens et biologistes : leurs services seulement). */
+  STATISTICS: ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'],
   /** Tableau de bord des indicateurs qualité. */
   INDICATORS: ['ADMIN', 'BIOLOGISTE', 'QUALITE'],
   /** Consultation des automates, des messages reçus et de la file à traiter. */

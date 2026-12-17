@@ -22,6 +22,7 @@ import { PrescribersModule } from './modules/prescribers/prescribers.module';
 import { PrescriberCommissionsModule } from './modules/prescriber-commissions/prescriber-commissions.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { QualityModule } from './modules/quality/quality.module';
+import { StatisticsModule } from './modules/statistics/statistics.module';
 import { InstrumentsModule } from './modules/instruments/instruments.module';
 import { InteropModule } from './modules/interop/interop.module';
 import { SetupModule } from './modules/setup/setup.module';
@@ -72,6 +73,7 @@ class ConfigModule {}
     FinanceModule,
     OrdersModule,
     QualityModule,
+    StatisticsModule,
     InstrumentsModule,
     InteropModule,
     SetupModule,
