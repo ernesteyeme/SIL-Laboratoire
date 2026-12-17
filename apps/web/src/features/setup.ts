@@ -12,7 +12,10 @@ export const setupStatusQuery = queryOptions({
 export const versionQuery = queryOptions({
   queryKey: ['setup', 'version'],
   queryFn: ({ signal }) => api<VersionDto>('/setup/version', { signal }),
-  staleTime: Infinity,
+  // Relu régulièrement et au retour sur l'onglet : une mise à jour du serveur est détectée sans recharger.
+  staleTime: 60_000,
+  refetchInterval: 5 * 60_000,
+  refetchOnWindowFocus: true,
 });
 
 export const useVerifySetupToken = () => useMutation({ mutationFn: (token: string) => api<void>('/setup/verify-token', { method: 'POST', body: { token } }) });
