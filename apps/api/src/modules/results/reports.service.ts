@@ -144,7 +144,7 @@ export class ReportsService {
     const validated = visibleItems.filter((i) => i.analysisStatus === 'VALIDATED');
     if (validated.length === 0) throw new BusinessRuleError('NOTHING_VALIDATED', 'Aucun examen validé : rien à éditer.');
 
-    const settings = await this.lab.settings(tx);
+    const [settings, logo] = await Promise.all([this.lab.settings(tx), tx.labLogo.findUnique({ where: { id: 1 }, select: { data: true } })]);
     const tz = settings.timezone;
     const fmt = (d: Date | null | undefined) =>
       d ? new Intl.DateTimeFormat('fr-FR', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' }).format(d) : null;
@@ -201,6 +201,8 @@ export class ReportsService {
     const content: ReportContent = {
       lab: {
         name: settings.name,
+        shortName: settings.shortName,
+        logo: logo ? Buffer.from(logo.data) : null,
         address: settings.address,
         city: settings.city,
         country: settings.country,
@@ -229,6 +231,7 @@ export class ReportsService {
       },
       order: {
         number: order.number,
+        requestedAt: fmt(order.createdAt),
         prescriber: order.prescriber ? formatPrescriberName(order.prescriber) : null,
         collectedAt: fmt(firstCollected),
         receivedAt: fmt(firstReceived),

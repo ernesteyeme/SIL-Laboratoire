@@ -79,5 +79,29 @@ export interface LabSettingsDto {
   patientCodeReset: PatientCodeReset;
   /** Code qui sera attribué au prochain patient enregistré */
   nextPatientCode: string;
+  /** Logo du laboratoire enregistré (imprimé en tête des résultats) */
+  hasLogo: boolean;
   updatedAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Logo du laboratoire
+// ---------------------------------------------------------------------------
+
+export const LAB_LOGO_MIME_TYPES = ['image/png', 'image/jpeg'] as const;
+export type LabLogoMimeType = (typeof LAB_LOGO_MIME_TYPES)[number];
+/** Taille maximale du fichier image (1 Mo). */
+export const LAB_LOGO_MAX_BYTES = 1024 * 1024;
+
+export const labLogoSchema = z
+  .object({
+    mimeType: z.enum(LAB_LOGO_MIME_TYPES, { message: 'Le logo doit être une image PNG ou JPEG.' }),
+    /** Contenu de l'image encodé en base64 (sans préfixe data:) */
+    contentBase64: z
+      .string()
+      .min(1, 'Fichier vide.')
+      .max(Math.ceil((LAB_LOGO_MAX_BYTES * 4) / 3) + 4, 'Le logo ne doit pas dépasser 1 Mo.')
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Contenu de l’image illisible.'),
+  })
+  .strict();
+export type LabLogoInput = z.infer<typeof labLogoSchema>;

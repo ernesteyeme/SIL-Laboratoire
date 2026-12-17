@@ -452,7 +452,7 @@ Les capitaux, immobilisations et soldes de départ se saisissent une fois en éc
 
 ### Comptes rendus
 - **Émission automatique** du compte rendu définitif quand le dernier examen de la demande est validé (dans la même transaction). À l’écran, le bouton **Imprimer les résultats** produit à tout moment le PDF des examens validés que l’utilisateur est habilité à voir.
-- PDF A4 généré côté serveur (pdfkit, police DejaVu embarquée pour µ ≤ ≥ ↑ ↓) : identité du laboratoire et accréditation, patient (âge au prélèvement), demande, résultats par section avec interprétation, unité, valeurs de référence et antériorité, **réserves de dérogation**, commentaires, valideurs technique et biologique horodatés, légende, bandeaux « partiel » ou « annule et remplace », pagination et pied de page.
+- PDF A4 généré côté serveur (pdfkit, police DejaVu embarquée pour µ ≤ ≥ ↑ ↓), titré « Résultats d’analyses » : en-tête centré (logo du laboratoire à gauche, nom, sigle, coordonnées) et accréditation, patient (âge au prélèvement), demande, résultats par section avec interprétation, unité, valeurs de référence et antériorité, **réserves de dérogation**, commentaires, valideurs technique et biologique horodatés, légende, bandeaux « partiel » ou « annule et remplace », pagination et pied de page.
 - Numérotation sans trou `CR-AAAA-NNNNNN`, version par demande. Le PDF est **archivé à l’identique** avec son empreinte **SHA-256** (renvoyée dans l’en-tête `X-Content-SHA256`). La table est **immuable** : un trigger PostgreSQL interdit toute modification ou suppression.
 
 ### Corrections après validation

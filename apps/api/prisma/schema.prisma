@@ -155,6 +155,19 @@ model LabSettings {
   @@map("lab_settings")
 }
 
+/// Logo du laboratoire (en-tête des résultats imprimés). Ligne unique, séparée des paramètres pour ne pas
+/// charger l'image à chaque lecture des paramètres.
+model LabLogo {
+  id          Int      @id @default(1)
+  data        Bytes
+  /// image/png ou image/jpeg (formats acceptés par le générateur PDF)
+  mimeType    String   @map("mime_type") @db.VarChar(20)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById String?  @map("updated_by_id") @db.Uuid
+
+  @@map("lab_logo")
+}
+
 // =====================================================================
 // Étape 2 — Référentiels : patients, prescripteurs, catalogue
 // =====================================================================
