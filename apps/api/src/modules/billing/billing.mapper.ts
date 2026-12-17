@@ -53,6 +53,7 @@ export function toInvoiceListItem(i: InvoiceListRow): InvoiceListItemDto {
     status: i.status,
     orderId: i.order.id,
     orderNumber: i.order.number,
+    facilityName: i.order.facilityName,
     patient: toPatientSummary(i.patient),
     patientAmount: money(i.patientAmount),
     paidAmount: money(i.paidAmount),

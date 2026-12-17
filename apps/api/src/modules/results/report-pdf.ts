@@ -41,7 +41,7 @@ export interface ReportContent {
   amendmentReasons: string[];
   pendingExams: string[];
   patient: { fullName: string; code: string; sex: Sex; age: string | null; birthDate: string | null; externalId: string | null };
-  order: { number: string; requestedAt: string | null; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; clinicalInfo: string | null };
+  order: { number: string; requestedAt: string | null; facility: string | null; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; clinicalInfo: string | null };
   issuedAt: string;
   sections: {
     name: string;
@@ -120,6 +120,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     doc.y = boxTop;
     kv('Date de demande :', c.order.requestedAt, right, rightW);
     kv('N° de demande :', c.order.number, right, rightW);
+    if (c.order.facility) kv('ESS :', c.order.facility, right, rightW);
     kv('Prescripteur :', c.order.prescriber, right, rightW);
     kv('Prélevé le :', c.order.collectedAt, right, rightW);
     kv('Reçu le :', c.order.receivedAt, right, rightW);

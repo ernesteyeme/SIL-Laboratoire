@@ -444,6 +444,8 @@ model LabOrder {
   priority           OrderPriority @default(ROUTINE)
   status             OrderStatus   @default(REGISTERED)
   clinicalInfo       String?       @map("clinical_info") @db.VarChar(1000)
+  /// Nom de l'ESS (établissement de soins de santé) d'où vient le patient, saisi à la réception.
+  facilityName       String?       @map("facility_name") @db.VarChar(150)
   createdById        String        @map("created_by_id") @db.Uuid
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -462,6 +464,7 @@ model LabOrder {
   @@index([patientId])
   @@index([status])
   @@index([createdAt])
+  @@index([facilityName])
   @@map("lab_orders")
 }
 

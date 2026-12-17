@@ -27,6 +27,8 @@ export const createOrderSchema = z
     priority: z.enum(ORDER_PRIORITIES).default('ROUTINE'),
     /** Renseignements cliniques utiles à l'interprétation */
     clinicalInfo: optionalText(1000),
+    /** Nom de l'ESS (établissement de soins de santé) d'où vient le patient */
+    facilityName: optionalText(150),
     examIds: z
       .array(z.string().uuid())
       .min(1, 'Sélectionnez au moins un examen.')
@@ -177,6 +179,8 @@ export interface OrderDetailDto extends OrderListItemDto {
   /** Examens masqués car relevant de services où l'utilisateur n'est pas habilité */
   hiddenItems: number;
   clinicalInfo: string | null;
+  /** Nom de l'ESS (établissement de soins de santé) */
+  facilityName: string | null;
   createdBy: string | null;
   cancelledAt: string | null;
   cancellationReason: string | null;

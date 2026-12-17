@@ -19,7 +19,7 @@ import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Alert, Spinner } from '@/components/ui/feedback';
 import { Card, PageHeader } from '@/components/ui/PageHeader';
 import { sectionsQuery, useExams } from '@/features/catalog';
-import { useCreateOrder } from '@/features/orders';
+import { useCreateOrder, useFacilitySuggestions } from '@/features/orders';
 import { usePatients } from '@/features/patients';
 import { usePrescribers } from '@/features/prescribers';
 import { settingsQuery } from '@/features/settings';
@@ -37,6 +37,8 @@ export function NewOrderPage() {
   const [prescriber, setPrescriber] = useState<PrescriberDto | null>(null);
   const [priority, setPriority] = useState<OrderPriority>('ROUTINE');
   const [clinicalInfo, setClinicalInfo] = useState('');
+  const [facilityName, setFacilityName] = useState('');
+  const facilities = useFacilitySuggestions(facilityName.trim());
   const [payerName, setPayerName] = useState('');
   const [coverage, setCoverage] = useState('0');
   const [selected, setSelected] = useState<ExamListItemDto[]>([]);
@@ -62,6 +64,7 @@ export function NewOrderPage() {
       prescriberId: prescriber?.id ?? null,
       priority,
       clinicalInfo,
+      facilityName,
       examIds: selected.map((e) => e.id),
       payerName,
       coveragePercent: coverage,
@@ -120,6 +123,22 @@ export function NewOrderPage() {
                 ))}
               </div>
             </div>
+            <TextField
+              label="Nom de l’ESS"
+              hint="Établissement de soins de santé d’où vient le patient (imprimé sur le reçu et le bon de résultats)"
+              placeholder="Ex. : HGR Mama Yemo, CS Bumbu…"
+              list="ess-suggestions"
+              autoComplete="off"
+              maxLength={150}
+              value={facilityName}
+              onChange={(e) => setFacilityName(e.target.value)}
+              error={errors.facilityName}
+            />
+            <datalist id="ess-suggestions">
+              {(facilities.data ?? []).map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
             <TextAreaField
               label="Renseignements cliniques"
               placeholder="Motif, traitement en cours, grossesse…"

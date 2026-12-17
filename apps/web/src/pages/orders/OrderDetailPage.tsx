@@ -164,6 +164,7 @@ export function OrderDetailPage() {
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Demande</h2>
             <dl className="space-y-2 text-sm">
               <Detail label="Enregistrée le" value={`${formatDateTime(order.createdAt)}${order.createdBy ? ` par ${order.createdBy}` : ''}`} />
+              <Detail label="ESS" value={order.facilityName ?? '—'} />
               <Detail label="Prescripteur" value={order.prescriberName ?? '—'} />
               <Detail label="Renseignements cliniques" value={order.clinicalInfo ?? '—'} />
             </dl>
