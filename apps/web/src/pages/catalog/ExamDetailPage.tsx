@@ -103,7 +103,7 @@ export function ExamDetailPage() {
       )}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-4">
-        <Info label="Tarif" value={formatMoney(exam.price, settings.data?.currency)} />
+        {exam.price !== null && <Info label="Tarif" value={formatMoney(exam.price, settings.data?.currency)} />}
         <Info label="Délai de rendu" value={formatTurnaround(exam.turnaroundHours)} />
         <Info label="Paramètres actifs" value={String(activeParams.length)} />
         <Info label="Dernière modification" value={formatDateTime(exam.updatedAt)} />
@@ -319,7 +319,7 @@ function EditExamModal({
         shortName: exam.shortName ?? '',
         sectionId: exam.section.id,
         sampleTypeId: exam.sampleType.id,
-        price: exam.price,
+        price: exam.price ?? undefined,
         turnaroundHours: exam.turnaroundHours,
         patientInstructions: exam.patientInstructions ?? '',
         displayOrder: exam.displayOrder,
@@ -379,15 +379,17 @@ function EditExamModal({
             </option>
           ))}
         </SelectField>
-        <TextField
-          label={`Tarif (${settings.data?.currency ?? 'CDF'})`}
-          inputMode="decimal"
-          readOnly={!canEditPrice}
-          className={canEditPrice ? undefined : 'bg-slate-100 text-slate-500'}
-          hint={canEditPrice ? undefined : 'Modifiable par un administrateur uniquement.'}
-          error={errors.price?.message}
-          {...register('price')}
-        />
+        {exam.price !== null && (
+          <TextField
+            label={`Tarif (${settings.data?.currency ?? 'CDF'})`}
+            inputMode="decimal"
+            readOnly={!canEditPrice}
+            className={canEditPrice ? undefined : 'bg-slate-100 text-slate-500'}
+            hint={canEditPrice ? undefined : 'Modifiable par un administrateur uniquement.'}
+            error={errors.price?.message}
+            {...register('price')}
+          />
+        )}
         <TextField label="Délai de rendu (heures)" type="number" min={1} error={errors.turnaroundHours?.message} {...register('turnaroundHours')} />
         <TextField label="Ordre d’affichage" type="number" min={0} error={errors.displayOrder?.message} {...register('displayOrder')} />
         <TextAreaField

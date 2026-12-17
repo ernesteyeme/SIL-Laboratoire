@@ -1,4 +1,4 @@
-import { effectiveModules, hasModule, modulesForRoles } from '@lims/shared';
+import { canSeePrices, effectiveModules, hasModule, modulesForRoles, RESULTS_PRINT_ROLES } from '@lims/shared';
 
 describe('modules visibles', () => {
   it('par défaut : tous les modules permis par les rôles', () => {
@@ -22,5 +22,19 @@ describe('modules visibles', () => {
 
   it('un administrateur garde toujours la gestion des utilisateurs', () => {
     expect(effectiveModules(['ADMIN'], ['caisse'])).toEqual(['caisse', 'utilisateurs']);
+  });
+});
+
+describe('tarifs et impression des résultats (v1.18.0)', () => {
+  it('les services d’analyse et la qualité ne voient pas les tarifs ; réception, caisse, comptabilité et administration oui', () => {
+    expect(canSeePrices(['TECHNICIEN'])).toBe(false);
+    expect(canSeePrices(['BIOLOGISTE'])).toBe(false);
+    expect(canSeePrices(['QUALITE'])).toBe(false);
+    for (const r of ['ADMIN', 'RECEPTION', 'CAISSE', 'COMPTABLE'] as const) expect(canSeePrices([r])).toBe(true);
+    expect(canSeePrices(['TECHNICIEN', 'CAISSE'])).toBe(true);
+  });
+
+  it('l’impression des résultats est réservée à la réception et au personnel des services', () => {
+    expect([...RESULTS_PRINT_ROLES].sort()).toEqual(['BIOLOGISTE', 'RECEPTION', 'TECHNICIEN']);
   });
 });

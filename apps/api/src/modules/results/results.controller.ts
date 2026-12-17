@@ -27,6 +27,8 @@ import { ResultsService } from './results.service';
 const uuidPipe = new ParseUUIDPipe({ version: '4' });
 const ANALYSTS = rolesOf(ROLE_GROUPS.ANALYSIS);
 const READ = rolesOf(ROLE_GROUPS.PATIENT_READ);
+/** Impression : personnel du service qui a réalisé l'examen et réception. */
+const PRINT = rolesOf(ROLE_GROUPS.RESULTS_PRINT);
 
 @Controller('results')
 export class ResultsController {
@@ -120,7 +122,7 @@ export class ReportsController {
 
   /** « Imprimer les résultats » : examens validés visibles par l'utilisateur (PDF non archivé). */
   @Get('orders/:orderId/print')
-  @Roles(...READ)
+  @Roles(...PRINT)
   async print(@Param('orderId', uuidPipe) orderId: string, @CurrentUser() actor: RequestUser, @Res() res: Response): Promise<void> {
     const doc = await this.reports.printResults(orderId, actor);
     res.setHeader('Content-Type', 'application/pdf');
@@ -137,7 +139,7 @@ export class ReportsController {
 
   /** PDF archivé, servi à l'identique (l'empreinte SHA-256 est renvoyée en en-tête pour vérification). */
   @Get(':id/pdf')
-  @Roles(...READ)
+  @Roles(...PRINT)
   async pdf(@Param('id', uuidPipe) id: string, @CurrentUser() actor: RequestUser, @Res() res: Response): Promise<void> {
     const report = await this.reports.pdf(id, actor);
     res.setHeader('Content-Type', 'application/pdf');

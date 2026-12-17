@@ -13,6 +13,7 @@ import {
   type CreateSampleTypeInput,
   type LabSectionDto,
   type SampleTypeDto,
+  PRICE_VIEW_ROLES,
 } from '@lims/shared';
 import { CATALOG_TECHNICAL_WRITE_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
@@ -89,6 +90,8 @@ export function CatalogPage() {
 function ExamsTab() {
   const { hasRole } = useAuth();
   const canWrite = hasRole(...CATALOG_TECHNICAL_WRITE_ROLES);
+  /** Les services d'analyse ne voient pas les tarifs. */
+  const showPrices = hasRole(...PRICE_VIEW_ROLES);
   const [filter, setFilter] = useState<ExamsFilter>({ page: 1, pageSize: 25, q: '', sectionId: undefined, status: 'active' });
   const [searchInput, setSearchInput] = useState('');
   const [creating, setCreating] = useState(false);
@@ -156,7 +159,7 @@ function ExamsTab() {
                   <th className="px-4 py-3">Examen</th>
                   <th className="px-4 py-3">Section</th>
                   <th className="px-4 py-3">Échantillon</th>
-                  <th className="px-4 py-3 text-right">Tarif</th>
+                  {showPrices && <th className="px-4 py-3 text-right">Tarif</th>}
                   <th className="px-4 py-3">Délai</th>
                   <th className="px-4 py-3" />
                 </tr>
@@ -178,7 +181,9 @@ function ExamsTab() {
                     </td>
                     <td className="px-4 py-3 text-slate-600">{e.section.name}</td>
                     <td className="px-4 py-3 text-slate-600">{e.sampleType.name}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{formatMoney(e.price, settings.data?.currency)}</td>
+                    {showPrices && (
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{e.price !== null ? formatMoney(e.price, settings.data?.currency) : '—'}</td>
+                    )}
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatTurnaround(e.turnaroundHours)}</td>
                     <td className="px-4 py-3 text-right">
                       <Link to={`/catalogue/examens/${e.id}`} className="inline-flex text-slate-400 hover:text-brand-700" aria-label={`Ouvrir ${e.name}`}>
@@ -206,6 +211,9 @@ function CreateExamModal({ open, onClose }: { open: boolean; onClose: () => void
   const sections = useQuery(sectionsQuery);
   const samples = useQuery(sampleTypesQuery);
   const settings = useQuery(settingsQuery);
+  const { hasRole } = useAuth();
+  /** Sans droit sur les tarifs, l'examen est créé à 0 ; l'administrateur fixe ensuite le tarif. */
+  const showPrices = hasRole(...PRICE_VIEW_ROLES);
   const [formError, setFormError] = useState<string | null>(null);
   const { register, handleSubmit, reset, setError, formState: { errors } } = useForm<CreateExamInput>({
     resolver: zodResolver(createExamSchema),
@@ -214,7 +222,7 @@ function CreateExamModal({ open, onClose }: { open: boolean; onClose: () => void
   useEffect(() => {
     if (open) {
       setFormError(null);
-      reset({ code: '', name: '', shortName: '', sectionId: '', sampleTypeId: '', price: '', turnaroundHours: 24, patientInstructions: '', displayOrder: 0 });
+      reset({ code: '', name: '', shortName: '', sectionId: '', sampleTypeId: '', price: showPrices ? '' : '0', turnaroundHours: 24, patientInstructions: '', displayOrder: 0 });
     }
   }, [open, reset]);
 
@@ -272,13 +280,17 @@ function CreateExamModal({ open, onClose }: { open: boolean; onClose: () => void
             </option>
           ))}
         </SelectField>
-        <TextField
-          label={`Tarif (${settings.data?.currency ?? 'CDF'})`}
-          required
-          inputMode="decimal"
-          error={errors.price?.message}
-          {...register('price')}
-        />
+        {showPrices ? (
+          <TextField
+            label={`Tarif (${settings.data?.currency ?? 'CDF'})`}
+            required
+            inputMode="decimal"
+            error={errors.price?.message}
+            {...register('price')}
+          />
+        ) : (
+          <input type="hidden" {...register('price')} />
+        )}
         <TextField label="Délai de rendu (heures)" required type="number" min={1} error={errors.turnaroundHours?.message} {...register('turnaroundHours')} />
         <TextAreaField
           label="Préparation du patient"

@@ -145,7 +145,8 @@ export interface OrderItemDto {
   examId: string;
   examCode: string;
   examName: string;
-  unitPrice: string;
+  /** null pour les rôles qui ne voient pas les tarifs (services d'analyse) */
+  unitPrice: string | null;
   sampleNumber: string;
   turnaroundHours: number;
   patientInstructions: string | null;
@@ -181,6 +182,7 @@ export interface OrderDetailDto extends OrderListItemDto {
   cancellationReason: string | null;
   items: OrderItemDto[];
   samples: SampleDto[];
+  /** null sans droit de voir les montants (services d'analyse) */
   invoice: OrderInvoiceSummaryDto | null;
   /** Le prélèvement exige-t-il un paiement préalable ? (paramètre du laboratoire) */
   paymentRequiredBeforeCollection: boolean;

@@ -30,6 +30,7 @@ import {
   type ResultFlag,
 } from '@lims/shared';
 import { ANALYSIS_ROLES } from '@/auth/navigation';
+import { RESULTS_PRINT_ROLES } from '@lims/shared';
 import { useAuth } from '@/auth/useAuth';
 import { AnalysisStatusBadge, OrderStatusBadge, PriorityBadge, ResultFlagMark } from '@/components/labels';
 import { Button } from '@/components/ui/Button';
@@ -58,6 +59,9 @@ export function ResultsEntryPage() {
   const { data, isLoading, isError, error } = useQuery(orderResultsQuery(orderId));
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [printing, setPrinting] = useState(false);
+  const { hasRole } = useAuth();
+  /** Impression réservée au personnel du service (ses examens) et à la réception. */
+  const canPrint = hasRole(...RESULTS_PRINT_ROLES);
 
   if (isLoading) return <LoadingBlock />;
   if (isError) return (error as { status?: number })?.status === 404 ? <NotFoundPage /> : <Alert tone="error">{errorMessage(error)}</Alert>;
@@ -110,15 +114,17 @@ export function ResultsEntryPage() {
           <p>
             {validatedCount}/{items.length} examen{items.length > 1 ? 's' : ''} validé{validatedCount > 1 ? 's' : ''}
           </p>
-          <Button
-            icon={Printer}
-            loading={printing}
-            disabled={validatedCount === 0}
-            title={validatedCount === 0 ? 'Validez au moins un examen pour imprimer les résultats' : undefined}
-            onClick={() => void print()}
-          >
-            Imprimer les résultats
-          </Button>
+          {canPrint && (
+            <Button
+              icon={Printer}
+              loading={printing}
+              disabled={validatedCount === 0}
+              title={validatedCount === 0 ? 'Validez au moins un examen pour imprimer les résultats' : undefined}
+              onClick={() => void print()}
+            >
+              Imprimer les résultats
+            </Button>
+          )}
         </div>
       </div>
 
@@ -149,23 +155,25 @@ export function ResultsEntryPage() {
               item={item}
               highlighted={item.id === focusItem}
               printing={printing}
-              onPrint={() => void print()}
+              onPrint={canPrint ? () => void print() : null}
               onNotice={(text, tone = 'success') => setNotice({ tone, text })}
             />
           ))}
         </div>
 
         <aside className="space-y-4">
-          <Card className="p-4">
-            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Résultats</h2>
-            <p className="mb-3 text-sm text-slate-600">
-              Après la saisie, validez chaque examen puis imprimez les résultats. Seuls les examens validés figurent sur l’impression.
-            </p>
-            <Button icon={Printer} className="w-full justify-center" loading={printing} disabled={validatedCount === 0} onClick={() => void print()}>
-              Imprimer les résultats
-            </Button>
-            {validatedCount === 0 && <p className="mt-2 text-xs text-slate-500">Aucun examen validé pour l’instant.</p>}
-          </Card>
+          {canPrint && (
+            <Card className="p-4">
+              <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Résultats</h2>
+              <p className="mb-3 text-sm text-slate-600">
+                Après la saisie, validez chaque examen puis imprimez les résultats. Seuls les examens validés figurent sur l’impression.
+              </p>
+              <Button icon={Printer} className="w-full justify-center" loading={printing} disabled={validatedCount === 0} onClick={() => void print()}>
+                Imprimer les résultats
+              </Button>
+              {validatedCount === 0 && <p className="mt-2 text-xs text-slate-500">Aucun examen validé pour l’instant.</p>}
+            </Card>
+          )}
           <Card className="p-4 text-xs text-slate-600">
             <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Légende</h2>
             <ul className="space-y-1">
@@ -230,7 +238,8 @@ function ExamCard({
   item: AnalysisItemDto;
   highlighted: boolean;
   printing: boolean;
-  onPrint: () => void;
+  /** null : pas de droit d'impression */
+  onPrint: (() => void) | null;
   onNotice: (m: string, tone?: 'success' | 'error') => void;
 }) {
   const { hasRole, canActOnSection } = useAuth();
@@ -554,9 +563,11 @@ function ExamCard({
                     Corriger
                   </Button>
                 )}
-                <Button icon={Printer} loading={printing} onClick={onPrint}>
-                  Imprimer les résultats
-                </Button>
+                {onPrint && (
+                  <Button icon={Printer} loading={printing} onClick={onPrint}>
+                    Imprimer les résultats
+                  </Button>
+                )}
               </>
             )}
           </div>

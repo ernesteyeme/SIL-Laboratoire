@@ -189,7 +189,9 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | Comptabilité : annulation d’opération, réouverture d’un mois | ✔ | — | — | — | — | — | — |
 | Paillasses : saisie, validation (étape unique), renvoi en saisie, correction — dans ses services | — | — | — | ✔ | ✔ | — | — |
 | Communication d'une valeur critique | — | — | — | ✔ | ✔ | — | — |
-| Résultats, « Imprimer les résultats » : lecture (techniciens et biologistes : leurs services seulement) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | — |
+| Résultats : lecture (techniciens et biologistes : leurs services seulement) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | — |
+| Imprimer les résultats, compte rendu PDF (techniciens et biologistes : leurs services seulement) | — | ✔ | — | ✔ | ✔ | — | — |
+| Tarifs des examens, montants et facture d’une demande : affichage | ✔ | ✔ | ✔ | — | — | — | ✔ |
 | CIQ : consultation, Levey-Jennings | ✔ | — | — | ✔ | ✔ | ✔ | — |
 | CIQ : lots et cibles | ✔ | — | — | — | ✔ | ✔ | — |
 | CIQ : saisie d'une série | — | — | — | ✔ | ✔ | — | — |

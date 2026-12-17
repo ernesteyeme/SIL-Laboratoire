@@ -46,7 +46,7 @@ export function NewOrderPage() {
   const totals = useMemo(() => {
     const cov = Number(coverage) || 0;
     return computeInvoiceTotals({
-      lineCents: selected.map((e) => toCents(e.price)),
+      lineCents: selected.map((e) => toCents(e.price ?? '0')),
       discountCents: 0,
       coveragePercent: Math.min(100, Math.max(0, Math.trunc(cov))),
       paidCents: 0,
@@ -150,7 +150,7 @@ export function NewOrderPage() {
                         <span className="text-xs text-slate-500"> · {e.sampleType.name} · {formatTurnaround(e.turnaroundHours)}</span>
                       </span>
                       <span className="flex items-center gap-2 tabular-nums">
-                        {formatMoney(e.price, currency)}
+                        {e.price !== null && formatMoney(e.price, currency)}
                         <button type="button" onClick={() => setSelected((s) => s.filter((x) => x.id !== e.id))} className="text-slate-400 hover:text-red-600" aria-label={`Retirer ${e.code}`}>
                           <X className="size-4" />
                         </button>
@@ -368,7 +368,7 @@ function ExamPicker({
                       {e.section.name} · {e.sampleType.name} · résultat en {formatTurnaround(e.turnaroundHours)}
                     </span>
                   </span>
-                  <span className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(e.price, currency)}</span>
+                  <span className="whitespace-nowrap tabular-nums text-slate-700">{e.price !== null && formatMoney(e.price, currency)}</span>
                 </label>
               </li>
             ))}

@@ -514,3 +514,23 @@ export const SECTION_SCOPED_ROLES = ['TECHNICIEN', 'BIOLOGISTE'] as const satisf
 export function isSectionScoped(roles: readonly Role[]): boolean {
   return roles.some((r) => (SECTION_SCOPED_ROLES as readonly Role[]).includes(r));
 }
+
+// ---------------------------------------------------------------------------
+// Version 1.18.0 — Tarifs et impression des résultats
+// ---------------------------------------------------------------------------
+
+/**
+ * Rôles qui voient les tarifs des examens, les montants et la facture d'une demande.
+ * Les services d'analyse (techniciens, biologistes) et la qualité ne les voient pas.
+ */
+export const PRICE_VIEW_ROLES = ['ADMIN', 'RECEPTION', 'CAISSE', 'COMPTABLE'] as const satisfies readonly Role[];
+
+export function canSeePrices(roles: readonly Role[]): boolean {
+  return roles.some((r) => (PRICE_VIEW_ROLES as readonly Role[]).includes(r));
+}
+
+/**
+ * Impression des résultats : le personnel du service qui a réalisé l'examen (limité à ses services)
+ * et la réception (toute la demande).
+ */
+export const RESULTS_PRINT_ROLES = ['RECEPTION', 'TECHNICIEN', 'BIOLOGISTE'] as const satisfies readonly Role[];

@@ -7,6 +7,7 @@ import {
   ORDER_PRIORITIES,
   ORDER_STATUS_LABELS,
   ORDER_STATUSES,
+  PRICE_VIEW_ROLES,
   SEX_LABELS,
   type OrderPriority,
   type OrderStatus,
@@ -24,6 +25,8 @@ import { errorMessage, formatDateTime } from '@/lib/utils';
 
 export function OrdersPage() {
   const { hasRole } = useAuth();
+  /** Les services d'analyse ne voient pas la facture. */
+  const showInvoice = hasRole(...PRICE_VIEW_ROLES);
   const navigate = useNavigate();
   const canCreate = hasRole(...REGISTRATION_WRITE_ROLES);
   const [filter, setFilter] = useState<OrdersFilter>({ page: 1, pageSize: 25, q: '', status: '', priority: '', from: '', to: '' });
@@ -94,7 +97,7 @@ export function OrdersPage() {
                     <th className="px-4 py-3">Patient</th>
                     <th className="px-4 py-3">Examens</th>
                     <th className="px-4 py-3">Statut</th>
-                    <th className="px-4 py-3">Facture</th>
+                    {showInvoice && <th className="px-4 py-3">Facture</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -120,7 +123,7 @@ export function OrdersPage() {
                           <OrderStatusBadge status={o.status} />
                         </div>
                       </td>
-                      <td className="px-4 py-3">{o.invoiceStatus && <InvoiceStatusBadge status={o.invoiceStatus} />}</td>
+                      {showInvoice && <td className="px-4 py-3">{o.invoiceStatus && <InvoiceStatusBadge status={o.invoiceStatus} />}</td>}
                     </tr>
                   ))}
                 </tbody>

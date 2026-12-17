@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { canSeePrices, type Role } from '@lims/shared';
 import type { CancelOrderInput, CreateOrderInput, ListOrdersQuery, OrderDetailDto, OrderListItemDto, Paginated } from '@lims/shared';
 import { AuditService } from '../../core/audit/audit.service';
 import { LabContextService } from '../../core/common/lab-context.service';
@@ -27,7 +28,7 @@ export class OrdersService {
 
   async list(query: ListOrdersQuery, actor: RequestUser): Promise<Paginated<OrderListItemDto>> {
     const [[rows, total], sections] = await Promise.all([this.repo.listOrders(query), this.sections.allowedSections(actor)]);
-    return toPage(rows.map((r) => toOrderListItem(r, sections)), total, query);
+    return toPage(rows.map((r) => toOrderListItem(r, sections, canSeePrices(actor.roles as Role[]))), total, query);
   }
 
   async get(id: string, actor: RequestUser): Promise<OrderDetailDto> {
@@ -194,6 +195,6 @@ export class OrdersService {
       this.lab.settings(),
       this.sections.allowedSections(actor),
     ]);
-    return toOrderDetail(order, names, settings.requirePaymentBeforeCollection, sections);
+    return toOrderDetail(order, names, settings.requirePaymentBeforeCollection, sections, canSeePrices(actor.roles as Role[]));
   }
 }

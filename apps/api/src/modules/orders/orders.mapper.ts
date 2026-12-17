@@ -50,7 +50,7 @@ export function sampleUserIds(samples: SampleRow[]): (string | null)[] {
   return samples.flatMap((s) => [s.collectedById, s.receivedById, ...s.nonConformities.map((n) => n.recordedById)]);
 }
 
-export function toOrderListItem(o: OrderListRow, sections: VisibleSections = null): OrderListItemDto {
+export function toOrderListItem(o: OrderListRow, sections: VisibleSections = null, prices = true): OrderListItemDto {
   return {
     id: o.id,
     number: o.number,
@@ -60,7 +60,7 @@ export function toOrderListItem(o: OrderListRow, sections: VisibleSections = nul
     prescriberName: o.prescriber ? formatPrescriberName(o.prescriber) : null,
     examCodes: o.items.filter(visible(sections)).map((i) => i.examCode),
     createdAt: o.createdAt.toISOString(),
-    invoiceStatus: o.invoice?.status ?? null,
+    invoiceStatus: prices ? (o.invoice?.status ?? null) : null,
   };
 }
 
@@ -69,6 +69,7 @@ export function toOrderDetail(
   names: Map<string, string>,
   paymentRequiredBeforeCollection: boolean,
   sections: VisibleSections = null,
+  prices = true,
 ): OrderDetailDto {
   const items = o.items.filter(visible(sections));
   return {
@@ -80,7 +81,7 @@ export function toOrderDetail(
     prescriberName: o.prescriber ? formatPrescriberName(o.prescriber) : null,
     examCodes: items.map((i) => i.examCode),
     createdAt: o.createdAt.toISOString(),
-    invoiceStatus: o.invoice?.status ?? null,
+    invoiceStatus: prices ? (o.invoice?.status ?? null) : null,
     clinicalInfo: o.clinicalInfo,
     createdBy: names.get(o.createdById) ?? null,
     cancelledAt: o.cancelledAt?.toISOString() ?? null,
@@ -90,14 +91,14 @@ export function toOrderDetail(
       examId: i.examId,
       examCode: i.examCode,
       examName: i.examName,
-      unitPrice: money(i.unitPrice),
+      unitPrice: prices ? money(i.unitPrice) : null,
       sampleNumber: i.sample.number,
       turnaroundHours: i.exam.turnaroundHours,
       patientInstructions: i.exam.patientInstructions,
     })),
     samples: o.samples.map((s) => toSampleDto(s, names, sections)),
     hiddenItems: o.items.length - items.length,
-    invoice: o.invoice
+    invoice: prices && o.invoice
       ? {
           id: o.invoice.id,
           number: o.invoice.number,
