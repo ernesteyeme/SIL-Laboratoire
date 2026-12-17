@@ -194,7 +194,6 @@ export class ReportsService {
             'Échantillon accepté sous réserve'
           : null,
         biologistComment: item.biologistComment,
-        validation: `Validé par : ${names.get(item.validatedById ?? '') ?? '—'}, ${fmt(item.validatedAt) ?? '—'}${item.version > 1 ? ` · version ${item.version}` : ''}`,
       });
     }
 
