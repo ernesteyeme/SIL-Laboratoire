@@ -3,6 +3,7 @@ import { normalizeText, toCents, type ListCashSessionsQuery, type ListInvoicesQu
 import type { PaymentMethod, Prisma } from '../../generated/prisma/client';
 import { skipTake } from '../../core/common/pagination';
 import { parseIsoDate } from '@lims/shared';
+import { patientCodeWhere } from '../../core/common/patient-search';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 
 export const invoiceListInclude = {
@@ -45,7 +46,7 @@ export class BillingRepository {
         ? [
             { number: { contains: query.q.trim(), mode: 'insensitive' } },
             { order: { number: { contains: query.q.trim(), mode: 'insensitive' } } },
-            { patient: { code: { equals: query.q.trim().toUpperCase() } } },
+            { patient: patientCodeWhere(query.q) },
             ...(tokens.length > 0 ? [{ patient: { AND: tokens.map((t) => ({ searchName: { contains: t } })) } }] : []),
           ]
         : undefined,

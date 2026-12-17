@@ -221,7 +221,7 @@ function PatientPicker({ patient, onChange, error }: { patient: PatientDto | nul
       ) : (
         <>
           <div className="relative">
-            <TextField label="Rechercher le patient" placeholder="Nom, code PAT-…, téléphone" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" error={error} autoFocus />
+            <TextField label="Rechercher le patient" placeholder="Nom, code patient (ex. 000123), téléphone" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" error={error} autoFocus />
             <Search className="pointer-events-none absolute left-3 top-9 size-4 text-slate-400" aria-hidden />
           </div>
           {enabled && (

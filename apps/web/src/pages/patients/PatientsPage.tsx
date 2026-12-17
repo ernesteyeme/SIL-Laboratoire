@@ -63,7 +63,7 @@ export function PatientsPage() {
           <div className="relative">
             <TextField
               label="Rechercher"
-              placeholder="Nom, PAT-000123, 0812345678…"
+              placeholder="Nom, code patient (complet ou partiel), téléphone…"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               className="pl-9"
