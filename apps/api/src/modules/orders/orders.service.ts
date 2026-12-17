@@ -31,6 +31,18 @@ export class OrdersService {
     return toPage(rows.map((r) => toOrderListItem(r, sections, canSeePrices(actor.roles as Role[]))), total, query);
   }
 
+  async facilities(q?: string): Promise<string[]> {
+    const term = q?.trim();
+    const rows = await this.prisma.labOrder.groupBy({
+      by: ['facilityName'],
+      where: { facilityName: term ? { contains: term, mode: 'insensitive' } : { not: null } },
+      _count: { _all: true },
+      orderBy: { _count: { facilityName: 'desc' } },
+      take: 20,
+    });
+    return rows.map((r) => r.facilityName).filter((n): n is string => !!n);
+  }
+
   async get(id: string, actor: RequestUser): Promise<OrderDetailDto> {
     return this.toDetail(await this.getOrThrow(id), actor);
   }
@@ -73,6 +85,7 @@ export class OrdersService {
             prescriberId: input.prescriberId ?? null,
             priority: input.priority,
             clinicalInfo: input.clinicalInfo ?? null,
+            facilityName: input.facilityName ?? null,
             createdById: actor.id,
           },
           tx,
@@ -126,6 +139,7 @@ export class OrdersService {
             prescriberId: order.prescriberId,
             priority: order.priority,
             clinicalInfo: order.clinicalInfo,
+            facilityName: order.facilityName,
             exams: exams.map((e) => ({ code: e.code, price: e.price.toFixed(2) })),
             samples: sampleNumbers,
             invoice: invoice.number,

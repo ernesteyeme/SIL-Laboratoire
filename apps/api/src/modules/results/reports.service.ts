@@ -231,6 +231,7 @@ export class ReportsService {
       order: {
         number: order.number,
         requestedAt: fmt(order.createdAt),
+        facility: order.facilityName,
         prescriber: order.prescriber ? formatPrescriberName(order.prescriber) : null,
         collectedAt: fmt(firstCollected),
         receivedAt: fmt(firstReceived),

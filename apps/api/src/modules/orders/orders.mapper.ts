@@ -83,6 +83,7 @@ export function toOrderDetail(
     createdAt: o.createdAt.toISOString(),
     invoiceStatus: prices ? (o.invoice?.status ?? null) : null,
     clinicalInfo: o.clinicalInfo,
+    facilityName: o.facilityName,
     createdBy: names.get(o.createdById) ?? null,
     cancelledAt: o.cancelledAt?.toISOString() ?? null,
     cancellationReason: o.cancellationReason,

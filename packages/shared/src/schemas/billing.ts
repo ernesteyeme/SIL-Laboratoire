@@ -137,6 +137,8 @@ export interface InvoiceListItemDto {
   status: InvoiceStatus;
   orderId: string;
   orderNumber: string;
+  /** Nom de l'ESS de la demande (imprimé sur le reçu) */
+  facilityName: string | null;
   patient: PatientSummaryDto;
   patientAmount: string;
   paidAmount: string;

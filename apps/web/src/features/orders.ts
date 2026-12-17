@@ -85,3 +85,13 @@ export const useRecollect = () =>
   useLabMutation(({ id, reason }: { id: string; reason: string }) =>
     api<SampleContextDto>(`/samples/${id}/recollect`, { method: 'POST', body: { reason } }),
   );
+
+/** Noms d'ESS déjà saisis (suggestions à la réception). */
+export function useFacilitySuggestions(q: string) {
+  return useQuery({
+    queryKey: ['orders', 'facilities', q],
+    queryFn: ({ signal }) => api<string[]>('/orders/facilities', { query: { q }, signal }),
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  });
+}

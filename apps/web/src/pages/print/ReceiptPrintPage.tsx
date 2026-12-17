@@ -48,6 +48,7 @@ export function ReceiptPrintPage() {
                 Nom du patient : <strong>{data.invoice.patient.fullName}</strong>
               </p>
               <Kv label="Code patient :" value={data.invoice.patient.code} />
+              {data.invoice.facilityName && <Kv label="ESS :" value={data.invoice.facilityName} />}
             </div>
             <div>
               <Kv label="Reçu n° :" value={data.payment.number} />

@@ -38,6 +38,13 @@ export class OrdersController {
     return this.orders.list(query, actor);
   }
 
+  /** Noms d'ESS déjà saisis (suggestions du champ « Nom de l'ESS »), les plus utilisés d'abord. */
+  @Get('facilities')
+  @Roles(...rolesOf(ROLE_GROUPS.REGISTRATION_WRITE))
+  facilities(@Query('q') q?: string): Promise<string[]> {
+    return this.orders.facilities(typeof q === 'string' ? q.slice(0, 100) : undefined);
+  }
+
   @Get(':id')
   @Roles(...rolesOf(ROLE_GROUPS.PATIENT_READ))
   get(@Param('id', uuidPipe) id: string, @CurrentUser() actor: RequestUser): Promise<OrderDetailDto> {
