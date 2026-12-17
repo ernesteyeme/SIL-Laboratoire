@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { normalizeText, parseIsoDate, type ListOrdersQuery, type ListSamplesQuery } from '@lims/shared';
 import type { Prisma } from '../../generated/prisma/client';
 import { skipTake } from '../../core/common/pagination';
+import { patientCodeWhere } from '../../core/common/patient-search';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 
 export const sampleInclude = {
@@ -75,7 +76,7 @@ export class OrdersRepository {
       OR: query.q
         ? [
             { number: { contains: query.q.trim(), mode: 'insensitive' } },
-            { patient: { code: { equals: query.q.trim().toUpperCase() } } },
+            { patient: patientCodeWhere(query.q) },
             { samples: { some: { number: query.q.trim() } } },
             ...(tokens.length > 0 ? [{ patient: { AND: tokens.map((t) => ({ searchName: { contains: t } })) } }] : []),
           ]
@@ -143,7 +144,7 @@ export class OrdersRepository {
         ? [
             { number: { contains: q } },
             { order: { number: { contains: q, mode: 'insensitive' } } },
-            { order: { patient: { code: { equals: q.toUpperCase() } } } },
+            { order: { patient: patientCodeWhere(q) } },
             ...(tokens.length > 0 ? [{ order: { patient: { AND: tokens.map((t) => ({ searchName: { contains: t } })) } } }] : []),
           ]
         : undefined,

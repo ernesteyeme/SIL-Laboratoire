@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { nameSearchKey, normalizeText, phoneKey, type ListPatientsQuery } from '@lims/shared';
 import type { Patient, Prisma } from '../../generated/prisma/client';
 import { skipTake, statusFilter } from '../../core/common/pagination';
+import { exactCodeFirst, patientCodeWhere } from '../../core/common/patient-search';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 
 export interface DuplicateRow {
@@ -36,7 +37,7 @@ export class PatientsRepository {
   }
 
   /**
-   * Recherche multi-critères : code patient exact, jetons du nom (ordre indifférent, sans accents),
+   * Recherche multi-critères : code patient (complet ou partiel), jetons du nom (ordre indifférent, sans accents),
    * téléphone (n'importe quel format) ou identifiant externe.
    */
   async findMany(query: ListPatientsQuery): Promise<[Patient[], number]> {
@@ -44,7 +45,7 @@ export class PatientsRepository {
     if (query.q) {
       const tokens = normalizeText(query.q).split(' ').filter(Boolean);
       if (tokens.length > 0) or.push({ AND: tokens.map((t) => ({ searchName: { contains: t } })) });
-      or.push({ code: { equals: query.q.trim().toUpperCase() } });
+      or.push(patientCodeWhere(query.q));
       or.push({ externalId: { equals: query.q.trim(), mode: 'insensitive' } });
       const digits = query.q.replace(/\D/g, '');
       if (digits.length >= 4) {
@@ -57,10 +58,11 @@ export class PatientsRepository {
       sex: query.sex,
       OR: or.length > 0 ? or : undefined,
     };
-    return this.prisma.$transaction([
+    const [rows, total] = await this.prisma.$transaction([
       this.prisma.patient.findMany({ where, orderBy: [{ createdAt: 'desc' }], ...skipTake(query) }),
       this.prisma.patient.count({ where }),
     ]);
+    return [exactCodeFirst(rows, query.q ?? undefined), total];
   }
 
   /** Candidats doublons : nom proche (trigrammes, index GIN), même téléphone ou même identifiant externe. */

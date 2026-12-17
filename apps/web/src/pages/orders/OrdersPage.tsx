@@ -56,7 +56,7 @@ export function OrdersPage() {
       <Card>
         <div className="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-[1fr_190px_150px_150px_150px]">
           <div className="relative">
-            <TextField label="Rechercher" placeholder="DEM-…, 2611220001, PAT-…, nom" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="pl-9" />
+            <TextField label="Rechercher" placeholder="N° de demande, d’échantillon, code ou nom du patient" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="pl-9" />
             <Search className="pointer-events-none absolute bottom-3 left-3 size-4 text-slate-400" aria-hidden />
           </div>
           <SelectField label="Statut" value={filter.status} onChange={(e) => update({ status: e.target.value as OrderStatus | '' })}>
