@@ -50,7 +50,7 @@ describe('Interprétation des résultats', () => {
 });
 
 // -----------------------------------------------------------------------------
-// Service : flux saisie → validation technique → validation biologique
+// Service : flux saisie → validation (étape unique)
 // -----------------------------------------------------------------------------
 
 function result(overrides: Record<string, unknown> = {}) {
@@ -91,6 +91,8 @@ const repo = {
   findSampleForInit: jest.fn(),
   previousResults: jest.fn().mockResolvedValue(new Map()),
   latestReport: jest.fn(),
+  findOrder: jest.fn(),
+  listReports: jest.fn().mockResolvedValue([]),
 } as unknown as jest.Mocked<ResultsRepository>;
 const orders = { refreshStatus: jest.fn() } as unknown as OrdersService;
 const reports = { issue: jest.fn().mockResolvedValue('rep1') } as unknown as jest.Mocked<ReportsService>;
@@ -155,53 +157,64 @@ describe('ResultsService – règles analytiques', () => {
     expect(tx.criticalAlert.create).not.toHaveBeenCalled();
   });
 
-  it('interdit la modification de résultats validés techniquement ou biologiquement', async () => {
+  it('interdit la modification de résultats validés (ou en attente dans l’ancien circuit)', async () => {
     repo.findItemWithOrder.mockResolvedValue(item({ analysisStatus: 'TECHNICAL_VALIDATED' }) as never);
     await expectRule(service.save('i1', { results: [{ resultId: 'r1', value: '13' }] }, tech), 'ITEM_TECHNICALLY_VALIDATED');
     repo.findItemWithOrder.mockResolvedValue(item({ analysisStatus: 'VALIDATED' }) as never);
     await expectRule(service.save('i1', { results: [{ resultId: 'r1', value: '13' }] }, tech), 'ITEM_VALIDATED');
   });
 
-  it('exige des résultats complets pour la validation technique', async () => {
+  it('exige des résultats complets pour la validation', async () => {
     repo.findItemWithOrder.mockResolvedValue(item() as never);
-    await expectRule(service.technicalValidate('i1', tech), 'RESULTS_INCOMPLETE');
+    await expectRule(service.validate('i1', {}, tech), 'RESULTS_INCOMPLETE');
   });
 
-  it('impose la validation technique avant la validation biologique', async () => {
-    repo.findItemWithOrder.mockResolvedValue(item({ analysisStatus: 'ENTERED' }) as never);
-    await expectRule(service.biologicalValidate('i1', {}, bio), 'TECHNICAL_VALIDATION_REQUIRED');
+  it('refuse de valider deux fois', async () => {
+    repo.findItemWithOrder.mockResolvedValue(item({ analysisStatus: 'VALIDATED' }) as never);
+    await expectRule(service.validate('i1', {}, tech), 'ALREADY_VALIDATED');
   });
 
-  it('bloque la validation biologique tant qu’une valeur critique n’est pas communiquée', async () => {
+  it('bloque la validation tant qu’une valeur critique n’est pas communiquée', async () => {
     repo.findItemWithOrder.mockResolvedValue(
       item({
-        analysisStatus: 'TECHNICAL_VALIDATED',
+        analysisStatus: 'ENTERED',
         results: [result({ numericValue: D(6.2), flag: 'CRITICAL_LOW' })],
         alerts: [{ id: 'a1', acknowledgedAt: null, valueText: '6,2 g/dL', result: { parameterName: 'Hémoglobine' } }],
       }) as never,
     );
-    await expectRule(service.biologicalValidate('i1', {}, bio), 'CRITICAL_NOT_COMMUNICATED');
+    await expectRule(service.validate('i1', {}, tech), 'CRITICAL_NOT_COMMUNICATED');
     expect(reports.issue).not.toHaveBeenCalled();
   });
 
-  it('émet automatiquement le compte rendu définitif quand tous les examens sont validés', async () => {
-    repo.findItemWithOrder.mockResolvedValue(item({ analysisStatus: 'TECHNICAL_VALIDATED', results: [result({ numericValue: D(13), flag: 'NORMAL' })] }) as never);
+  it('le technicien valide en une seule étape : statut Validé et compte rendu définitif quand tout est validé', async () => {
+    repo.findItemWithOrder.mockResolvedValue(item({ analysisStatus: 'ENTERED', results: [result({ numericValue: D(13), flag: 'NORMAL' })] }) as never);
     tx.orderItem.findMany.mockResolvedValue([{ analysisStatus: 'VALIDATED' }, { analysisStatus: 'VALIDATED' }]);
     repo.latestReport.mockResolvedValue(null as never);
-    await service.biologicalValidate('i1', { comment: 'RAS' }, bio);
-    expect(reports.issue).toHaveBeenCalledWith(tx, 'o1', 'FINAL', bio);
+    await service.validate('i1', { comment: 'RAS' }, tech);
+    expect(tx.orderItem.update).toHaveBeenCalledWith({
+      where: { id: 'i1' },
+      data: expect.objectContaining({ analysisStatus: 'VALIDATED', validatedById: tech.id, technicalValidatedById: tech.id, biologistComment: 'RAS' }),
+    });
+    expect(reports.issue).toHaveBeenCalledWith(tx, 'o1', 'FINAL', tech);
+  });
+
+  it('valide aussi un examen resté « validé techniquement » dans l’ancien circuit', async () => {
+    repo.findItemWithOrder.mockResolvedValue(item({ analysisStatus: 'TECHNICAL_VALIDATED', results: [result({ numericValue: D(13) })] }) as never);
+    tx.orderItem.findMany.mockResolvedValue([{ analysisStatus: 'VALIDATED' }, { analysisStatus: 'ENTERED' }]);
+    await service.validate('i1', {}, tech);
+    expect(tx.orderItem.update).toHaveBeenCalledWith({ where: { id: 'i1' }, data: expect.objectContaining({ analysisStatus: 'VALIDATED' }) });
   });
 
   it('émet un rectificatif si un compte rendu définitif existe déjà, rien si d’autres examens restent à valider', async () => {
-    repo.findItemWithOrder.mockResolvedValue(item({ analysisStatus: 'TECHNICAL_VALIDATED', version: 2, results: [result({ numericValue: D(13) })] }) as never);
+    repo.findItemWithOrder.mockResolvedValue(item({ analysisStatus: 'ENTERED', version: 2, results: [result({ numericValue: D(13) })] }) as never);
     tx.orderItem.findMany.mockResolvedValue([{ analysisStatus: 'VALIDATED' }]);
     repo.latestReport.mockResolvedValue({ kind: 'FINAL' } as never);
-    await service.biologicalValidate('i1', {}, bio);
-    expect(reports.issue).toHaveBeenCalledWith(tx, 'o1', 'AMENDED', bio);
+    await service.validate('i1', {}, tech);
+    expect(reports.issue).toHaveBeenCalledWith(tx, 'o1', 'AMENDED', tech);
 
     reports.issue.mockClear();
     tx.orderItem.findMany.mockResolvedValue([{ analysisStatus: 'VALIDATED' }, { analysisStatus: 'ENTERED' }]);
-    await service.biologicalValidate('i1', {}, bio);
+    await service.validate('i1', {}, tech);
     expect(reports.issue).not.toHaveBeenCalled();
   });
 
@@ -255,12 +268,33 @@ describe('ResultsService – habilitations par service', () => {
     repo.findItemWithOrder.mockResolvedValue(item() as never);
     for (const p of [
       service.save('i1', { results: [] }, techBioch),
-      service.technicalValidate('i1', techBioch),
+      service.validate('i1', {}, techBioch),
       service.amend('i1', { reason: 'Erreur de saisie' }, techBioch),
     ]) {
       await expect(p).rejects.toMatchObject({ status: 403 });
       await p.catch((e: DomainException) => expect((e.getResponse() as { details: { rule: string } }).details.rule).toBe('SECTION_NOT_AUTHORIZED'));
     }
+  });
+
+  it('ne montre à un technicien que les examens de ses services (ni les comptes rendus de la demande entière)', async () => {
+    const hemato = item({ id: 'i1', examCode: 'NFS' });
+    const bioch = item({ id: 'i2', examCode: 'GLY', exam: { turnaroundHours: 4, section: { id: 'sec-bioch', name: 'Biochimie', displayOrder: 2 } } });
+    repo.findOrder.mockResolvedValue({
+      id: 'o1', number: 'DEM-1', status: 'RECEIVED', priority: 'ROUTINE', createdAt: new Date(), clinicalInfo: null, prescriber: null,
+      patientId: 'p1', patient: { id: 'p1', code: 'P1', lastName: 'A', firstName: 'B', sex: 'FEMALE', birthDate: null, birthDateEstimated: false, phone: null },
+      items: [hemato, bioch],
+    } as never);
+    repo.previousResults.mockResolvedValue(new Map() as never);
+
+    const forTech = await service.getOrderResults('o1', tech);
+    expect(forTech.items.map((i) => i.examCode)).toEqual(['NFS']);
+    expect(forTech.hiddenItems).toBe(1);
+    expect(repo.listReports).not.toHaveBeenCalled();
+
+    const admin = { id: 'u-admin', username: 'admin', fullName: 'Admin', roles: ['ADMIN'] } as RequestUser;
+    const forAdmin = await service.getOrderResults('o1', admin);
+    expect(forAdmin.items.map((i) => i.examCode).sort()).toEqual(['GLY', 'NFS']);
+    expect(forAdmin.hiddenItems).toBe(0);
   });
 
   it('un compte de service d’automate (sans rôle) n’est pas limité à un service', async () => {

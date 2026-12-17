@@ -6,7 +6,7 @@ import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 
 export const sampleInclude = {
   sampleType: { select: { id: true, code: true, name: true, container: true, instructions: true } },
-  items: { select: { examCode: true }, orderBy: { examCode: 'asc' } },
+  items: { select: { examCode: true, exam: { select: { sectionId: true } } }, orderBy: { examCode: 'asc' } },
   nonConformities: { orderBy: { recordedAt: 'asc' } },
   replaces: { select: { number: true } },
   replacedBy: { select: { number: true } },
@@ -15,7 +15,7 @@ export const sampleInclude = {
 export const orderListInclude = {
   patient: true,
   prescriber: true,
-  items: { select: { examCode: true }, orderBy: { examCode: 'asc' } },
+  items: { select: { examCode: true, exam: { select: { sectionId: true } } }, orderBy: { examCode: 'asc' } },
   invoice: { select: { status: true } },
 } as const satisfies Prisma.LabOrderInclude;
 
@@ -24,7 +24,7 @@ export const orderDetailInclude = {
   prescriber: true,
   items: {
     include: {
-      exam: { select: { turnaroundHours: true, patientInstructions: true } },
+      exam: { select: { turnaroundHours: true, patientInstructions: true, sectionId: true } },
       sample: { select: { number: true } },
     },
     orderBy: { examCode: 'asc' },

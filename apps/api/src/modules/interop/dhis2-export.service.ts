@@ -45,7 +45,7 @@ export class Dhis2ExportService {
   ) {}
 
   /**
-   * Calcul des valeurs agrégées du mois : résultats ayant reçu leur validation biologique
+   * Calcul des valeurs agrégées du mois : résultats validés
    * pendant la période (heure locale du laboratoire), hors demandes annulées.
    */
   private async build(endpointId: string, period: string): Promise<BuiltSet> {

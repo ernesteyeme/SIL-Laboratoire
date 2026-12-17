@@ -124,9 +124,10 @@ export class InstrumentsController {
   /** Liste de travail de l'automate (consultation au laboratoire). */
   @Get(':id/worklist')
   @Roles(...READ)
-  async worklist(@Param('id', uuidPipe) id: string): Promise<InstrumentWorklistDto> {
+  async worklist(@Param('id', uuidPipe) id: string, @CurrentUser() actor: RequestUser): Promise<InstrumentWorklistDto> {
     const instrument = await this.prisma.instrument.findUnique({ where: { id } });
     if (!instrument) throw new NotFoundError('Automate', id);
+    await this.ingest.assertInstrumentAccess(id, actor, 'consultation de la liste de travail');
     return this.ingest.worklist(instrument);
   }
 }
@@ -138,14 +139,14 @@ export class InstrumentMessagesController {
 
   @Get()
   @Roles(...READ)
-  list(@Query(new ZodValidationPipe(instrumentMessagesQuerySchema)) q: InstrumentMessagesQuery): Promise<Paginated<InstrumentMessageDto>> {
-    return this.ingest.listMessages(q);
+  list(@Query(new ZodValidationPipe(instrumentMessagesQuerySchema)) q: InstrumentMessagesQuery, @CurrentUser() actor: RequestUser): Promise<Paginated<InstrumentMessageDto>> {
+    return this.ingest.listMessages(q, actor);
   }
 
   @Get(':id')
   @Roles(...READ)
-  get(@Param('id', uuidPipe) id: string): Promise<InstrumentMessageDetailDto> {
-    return this.ingest.getMessage(id);
+  get(@Param('id', uuidPipe) id: string, @CurrentUser() actor: RequestUser): Promise<InstrumentMessageDetailDto> {
+    return this.ingest.getMessage(id, actor);
   }
 }
 
@@ -156,8 +157,8 @@ export class InstrumentResultsController {
 
   @Get()
   @Roles(...READ)
-  list(@Query(new ZodValidationPipe(instrumentResultsQuerySchema)) q: InstrumentResultsQuery): Promise<Paginated<InstrumentResultDto>> {
-    return this.ingest.listResults(q);
+  list(@Query(new ZodValidationPipe(instrumentResultsQuerySchema)) q: InstrumentResultsQuery, @CurrentUser() actor: RequestUser): Promise<Paginated<InstrumentResultDto>> {
+    return this.ingest.listResults(q, actor);
   }
 
   @Post(':id/retry')

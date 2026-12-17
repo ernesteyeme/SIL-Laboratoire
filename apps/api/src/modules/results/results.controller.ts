@@ -2,20 +2,20 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post
 import type { Response } from 'express';
 import {
   acknowledgeAlertSchema,
-  biologicalValidationSchema,
   resultReasonSchema,
   saveResultsSchema,
   worklistQuerySchema,
   type AcknowledgeAlertInput,
   type AnalysisItemDto,
-  type BiologicalValidationInput,
   type OrderResultsDto,
   type Paginated,
   type ReportDto,
   type ResultReasonInput,
   type SaveResultsInput,
   type WorklistItemDto,
+  type ValidationInput,
   type WorklistQuery,
+  validationSchema,
 } from '@lims/shared';
 import type { RequestUser } from '../../core/context/request-context';
 import { CurrentUser, Roles, RequireModule } from '../../core/security/decorators';
@@ -40,10 +40,11 @@ export class ResultsController {
     return this.results.worklist(query, actor);
   }
 
+  /** Résultats d'une demande : un technicien ou un biologiste ne voit que les examens de ses services. */
   @Get('orders/:orderId')
   @Roles(...READ)
-  orderResults(@Param('orderId', uuidPipe) orderId: string): Promise<OrderResultsDto> {
-    return this.results.getOrderResults(orderId);
+  orderResults(@Param('orderId', uuidPipe) orderId: string, @CurrentUser() actor: RequestUser): Promise<OrderResultsDto> {
+    return this.results.getOrderResults(orderId, actor);
   }
 
   @Put('items/:id')
@@ -57,30 +58,23 @@ export class ResultsController {
     return this.results.save(id, body, actor);
   }
 
-  @Post('items/:id/technical-validation')
+  /** Validation des résultats (étape unique : la validation biologique a été supprimée). */
+  @Post('items/:id/validation')
   @HttpCode(HttpStatus.OK)
   @RequireModule('paillasses')
   @Roles(...ANALYSTS)
-  technical(@Param('id', uuidPipe) id: string, @CurrentUser() actor: RequestUser): Promise<AnalysisItemDto> {
-    return this.results.technicalValidate(id, actor);
-  }
-
-  @Post('items/:id/biological-validation')
-  @HttpCode(HttpStatus.OK)
-  @RequireModule('paillasses')
-  @Roles('BIOLOGISTE')
-  biological(
+  validate(
     @Param('id', uuidPipe) id: string,
-    @Body(new ZodValidationPipe(biologicalValidationSchema)) body: BiologicalValidationInput,
+    @Body(new ZodValidationPipe(validationSchema)) body: ValidationInput,
     @CurrentUser() actor: RequestUser,
   ): Promise<AnalysisItemDto> {
-    return this.results.biologicalValidate(id, body, actor);
+    return this.results.validate(id, body, actor);
   }
 
   @Post('items/:id/return')
   @HttpCode(HttpStatus.OK)
   @RequireModule('paillasses')
-  @Roles('BIOLOGISTE')
+  @Roles(...ANALYSTS)
   returnToEntry(
     @Param('id', uuidPipe) id: string,
     @Body(new ZodValidationPipe(resultReasonSchema)) body: ResultReasonInput,
@@ -92,7 +86,7 @@ export class ResultsController {
   @Post('items/:id/amend')
   @HttpCode(HttpStatus.OK)
   @RequireModule('paillasses')
-  @Roles('BIOLOGISTE')
+  @Roles(...ANALYSTS)
   amend(
     @Param('id', uuidPipe) id: string,
     @Body(new ZodValidationPipe(resultReasonSchema)) body: ResultReasonInput,
@@ -120,12 +114,23 @@ export class ReportsController {
 
   @Get('orders/:orderId')
   @Roles(...READ)
-  list(@Param('orderId', uuidPipe) orderId: string): Promise<ReportDto[]> {
-    return this.reports.list(orderId);
+  list(@Param('orderId', uuidPipe) orderId: string, @CurrentUser() actor: RequestUser): Promise<ReportDto[]> {
+    return this.reports.list(orderId, actor);
+  }
+
+  /** « Imprimer les résultats » : examens validés visibles par l'utilisateur (PDF non archivé). */
+  @Get('orders/:orderId/print')
+  @Roles(...READ)
+  async print(@Param('orderId', uuidPipe) orderId: string, @CurrentUser() actor: RequestUser, @Res() res: Response): Promise<void> {
+    const doc = await this.reports.printResults(orderId, actor);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${doc.filename}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.end(doc.pdf);
   }
 
   @Post('orders/:orderId/partial')
-  @Roles('BIOLOGISTE')
+  @Roles(...ANALYSTS)
   partial(@Param('orderId', uuidPipe) orderId: string, @CurrentUser() actor: RequestUser): Promise<ReportDto> {
     return this.reports.issuePartial(orderId, actor);
   }
@@ -133,8 +138,8 @@ export class ReportsController {
   /** PDF archivé, servi à l'identique (l'empreinte SHA-256 est renvoyée en en-tête pour vérification). */
   @Get(':id/pdf')
   @Roles(...READ)
-  async pdf(@Param('id', uuidPipe) id: string, @Res() res: Response): Promise<void> {
-    const report = await this.reports.pdf(id);
+  async pdf(@Param('id', uuidPipe) id: string, @CurrentUser() actor: RequestUser, @Res() res: Response): Promise<void> {
+    const report = await this.reports.pdf(id, actor);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${report.number}.pdf"`);
     res.setHeader('X-Content-SHA256', report.sha256);

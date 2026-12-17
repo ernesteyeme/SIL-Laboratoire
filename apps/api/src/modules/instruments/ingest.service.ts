@@ -101,8 +101,8 @@ export class InstrumentIngestService {
     private readonly sections: SectionAccessService,
   ) {}
 
-  /** Habilitations par service : l'automate relève d'une section ; seuls ses techniciens et biologistes le pilotent. */
-  private async assertInstrumentAccess(instrumentId: string, actor: RequestUser, action: string): Promise<void> {
+  /** Habilitations par service : l'automate relève d'une section ; seuls ses techniciens et biologistes le pilotent et le consultent. */
+  async assertInstrumentAccess(instrumentId: string, actor: RequestUser, action: string): Promise<void> {
     const instrument = await this.prisma.instrument.findUnique({ where: { id: instrumentId }, select: { section: { select: { id: true, name: true } } } });
     if (instrument?.section) await this.sections.assertCanAct(this.prisma, actor, instrument.section, action);
   }
@@ -118,7 +118,7 @@ export class InstrumentIngestService {
    * 3. appariement de chaque résultat (échantillon, paramètre, contrôle qualité) et intégration ;
    * 4. tout ce qui ne peut pas être intégré sans risque part dans la file « à traiter ».
    *
-   * Un résultat d'automate n'est jamais validé automatiquement : la validation technique puis biologique restent humaines.
+   * Un résultat d'automate n'est jamais validé automatiquement : la validation reste humaine.
    */
   async ingest(instrument: Instrument, raw: string, source: InstrumentMessageSource, actor: RequestUser, filename?: string | null): Promise<IngestResultDto> {
     if (source === 'UPLOAD') await this.assertInstrumentAccess(instrument.id, actor, 'import d’un fichier de l’automate');
@@ -547,8 +547,14 @@ export class InstrumentIngestService {
   // Consultation
   // ---------------------------------------------------------------------------
 
-  async listResults(query: InstrumentResultsQuery): Promise<Paginated<InstrumentResultDto>> {
-    const [rows, total] = await this.repo.listResults(query);
+  /** Les techniciens et biologistes ne voient que les automates (messages, résultats) de leurs services. */
+  private async visibleSectionIds(actor: RequestUser): Promise<string[] | null> {
+    const allowed = await this.sections.allowedSections(actor);
+    return allowed ? [...allowed] : null;
+  }
+
+  async listResults(query: InstrumentResultsQuery, actor: RequestUser): Promise<Paginated<InstrumentResultDto>> {
+    const [rows, total] = await this.repo.listResults(query, await this.visibleSectionIds(actor));
     const [ctx, names] = await Promise.all([this.repo.resultContext(rows), this.lab.userNames(rows.map((r) => r.resolvedById))]);
     return toPage(
       rows.map((r) => toResultDto(r, ctx, names)),
@@ -564,8 +570,8 @@ export class InstrumentIngestService {
     return toResultDto(row, ctx, names);
   }
 
-  async listMessages(query: InstrumentMessagesQuery): Promise<Paginated<InstrumentMessageDto>> {
-    const [rows, total] = await this.repo.listMessages(query);
+  async listMessages(query: InstrumentMessagesQuery, actor: RequestUser): Promise<Paginated<InstrumentMessageDto>> {
+    const [rows, total] = await this.repo.listMessages(query, await this.visibleSectionIds(actor));
     const names = await this.lab.userNames(rows.map((r) => r.receivedById));
     return toPage(
       rows.map((r) => toMessageDto(r, names)),
@@ -574,9 +580,10 @@ export class InstrumentIngestService {
     );
   }
 
-  async getMessage(id: string): Promise<InstrumentMessageDetailDto> {
+  async getMessage(id: string, actor: RequestUser): Promise<InstrumentMessageDetailDto> {
     const m = await this.repo.findMessage(id);
     if (!m) throw new NotFoundError('Message d’automate', id);
+    await this.assertInstrumentAccess(m.instrumentId, actor, 'consultation du message');
     const [ctx, names] = await Promise.all([this.repo.resultContext(m.results), this.lab.userNames([m.receivedById, ...m.results.map((r) => r.resolvedById)])]);
     return { ...toMessageDto(m, names), raw: m.raw, warnings: m.warnings, results: m.results.map((r) => toResultDto(r, ctx, names)) };
   }

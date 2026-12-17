@@ -35,9 +35,9 @@ const PATIENT_READ: Role[] = ['ADMIN', 'RECEPTION', 'CAISSE', 'TECHNICIEN', 'BIO
 export const APP_MODULE_INFO: Record<AppModule, AppModuleInfo> = {
   demandes: { label: 'Demandes', roles: PATIENT_READ },
   echantillons: { label: 'Échantillons', roles: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE'] },
-  paillasses: { label: 'Paillasses (saisie et validation)', roles: ['TECHNICIEN', 'BIOLOGISTE'] },
+  paillasses: { label: 'Paillasses (saisie et validation des résultats)', roles: ['TECHNICIEN', 'BIOLOGISTE'] },
   automates: { label: 'Automates', roles: ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'] },
-  caisse: { label: 'Caisse (encaissements, collaboration médecins)', roles: ['ADMIN', 'CAISSE', 'COMPTABLE'] },
+  caisse: { label: 'Caisse (encaissements, collaboration médecins)', roles: ['ADMIN', 'RECEPTION', 'CAISSE', 'COMPTABLE'] },
   finance: { label: 'Finance et comptabilité', roles: ['ADMIN', 'CAISSE', 'COMPTABLE'] },
   ciq: { label: 'Contrôle qualité (CIQ)', roles: ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'] },
   'non-conformites': { label: 'Non-conformités', roles: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'] },

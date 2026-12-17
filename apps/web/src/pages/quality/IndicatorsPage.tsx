@@ -247,7 +247,7 @@ function TatTable({ rows, pre }: { rows: TatRowDto[]; pre: number | null }) {
     <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900">Délais de rendu par examen (réception → validation biologique)</h2>
+          <h2 className="text-sm font-semibold text-slate-900">Délais de rendu par examen (réception → validation)</h2>
           <p className="text-xs text-slate-500">
             Barre : médiane · trait vertical : délai cible · délai prélèvement → réception (médiane) : {hours(pre)}
           </p>

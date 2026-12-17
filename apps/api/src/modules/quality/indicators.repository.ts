@@ -23,7 +23,7 @@ export class IndicatorsRepository {
     return sectionId ? Prisma.sql`AND ${alias}."section_id" = ${sectionId}::uuid` : Prisma.empty;
   }
 
-  /** Délai réception → validation biologique, par examen. */
+  /** Délai réception → validation, par examen. */
   async tatByExam(p: Period) {
     const rows = await this.prisma.$queryRaw<
       { exam_code: string; exam_name: string; section_name: string; target: number; count: number; median: Num; p90: Num; within: Num }[]

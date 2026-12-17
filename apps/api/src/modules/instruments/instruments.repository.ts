@@ -71,8 +71,11 @@ export class InstrumentsRepository {
     return Object.fromEntries(rows.map((r) => [r.status, r._count._all]));
   }
 
-  listMessages(query: InstrumentMessagesQuery): Promise<[InstrumentMessageRow[], number]> {
-    const where: Prisma.InstrumentMessageWhereInput = { instrumentId: query.instrumentId, status: query.status };
+  /**
+   * @param sectionIds services visibles (null : tous) ; un automate sans service reste visible de tous.
+   */
+  listMessages(query: InstrumentMessagesQuery, sectionIds: string[] | null = null): Promise<[InstrumentMessageRow[], number]> {
+    const where: Prisma.InstrumentMessageWhereInput = { instrumentId: query.instrumentId, status: query.status, instrument: instrumentScope(sectionIds) };
     return this.prisma.$transaction([
       this.prisma.instrumentMessage.findMany({ where, include: messageInclude, orderBy: { receivedAt: 'desc' }, ...skipTake(query), omit: { raw: true } }),
       this.prisma.instrumentMessage.count({ where }),
@@ -86,10 +89,11 @@ export class InstrumentsRepository {
     });
   }
 
-  listResults(query: InstrumentResultsQuery): Promise<[InstrumentResultRow[], number]> {
+  listResults(query: InstrumentResultsQuery, sectionIds: string[] | null = null): Promise<[InstrumentResultRow[], number]> {
     const q = query.q?.trim();
     const where: Prisma.InstrumentResultWhereInput = {
       instrumentId: query.instrumentId,
+      instrument: instrumentScope(sectionIds),
       status: query.status === 'TO_REVIEW' ? { in: INSTRUMENT_RESULT_TO_REVIEW } : query.status,
       ...(q ? { OR: [{ specimenId: { contains: q, mode: 'insensitive' } }, { instrumentTestCode: { contains: q, mode: 'insensitive' } }] } : {}),
     };
@@ -120,4 +124,9 @@ export class InstrumentsRepository {
       parameters: new Map(parameters.map((p) => [p.id, p])),
     };
   }
+}
+
+/** Filtre des automates visibles : ceux des services autorisés, plus ceux qui ne relèvent d'aucun service. */
+export function instrumentScope(sectionIds: string[] | null): Prisma.InstrumentWhereInput | undefined {
+  return sectionIds ? { OR: [{ sectionId: null }, { sectionId: { in: sectionIds } }] } : undefined;
 }

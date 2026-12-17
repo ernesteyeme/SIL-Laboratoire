@@ -18,10 +18,10 @@ export const ROLE_GROUPS = {
   /** Demande de nouveau prélèvement après refus. */
   SAMPLE_RECOLLECT: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE'],
   /** Consultation des factures, paiements et sessions de caisse. */
-  BILLING_READ: ['ADMIN', 'CAISSE', 'COMPTABLE'],
-  /** Encaissement, remises, sessions de caisse. */
-  CASHIER: ['ADMIN', 'CAISSE'],
-  /** Saisie des résultats, validation technique, communication des valeurs critiques. */
+  BILLING_READ: ['ADMIN', 'RECEPTION', 'CAISSE', 'COMPTABLE'],
+  /** Encaissement, remises, sessions de caisse (la caisse est intégrée à la réception). */
+  CASHIER: ['ADMIN', 'RECEPTION', 'CAISSE'],
+  /** Saisie et validation des résultats (étape unique), corrections, communication des valeurs critiques. */
   ANALYSIS: ['TECHNICIEN', 'BIOLOGISTE'],
   /** Collaboration médecin : consultation des rétrocessions, relevés et versements. */
   COMMISSION_READ: ['ADMIN', 'CAISSE', 'COMPTABLE'],

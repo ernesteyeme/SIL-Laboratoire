@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Ban, FlaskConical, Info, Printer, Wallet } from 'lucide-react';
+import { ArrowLeft, Ban, EyeOff, FlaskConical, Info, Printer, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { computeAge, SEX_LABELS } from '@lims/shared';
-import { REGISTRATION_WRITE_ROLES } from '@/auth/navigation';
+import { CASHIER_ROLES, REGISTRATION_WRITE_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
 import { InvoiceStatusBadge, OrderStatusBadge, PriorityBadge } from '@/components/labels';
 import { SampleCard } from '@/components/samples/SampleCard';
@@ -15,6 +15,7 @@ import { openPrint } from '@/features/billing';
 import { orderQuery, useCancelOrder } from '@/features/orders';
 import { settingsQuery } from '@/features/settings';
 import { errorMessage, formatDateTime, formatMoney, formatTurnaround } from '@/lib/utils';
+import { InvoiceModal } from '../cashier/CashierPage';
 import { NotFoundPage } from '../NotFoundPage';
 
 export function OrderDetailPage() {
@@ -24,10 +25,12 @@ export function OrderDetailPage() {
   const { data: order, isLoading, isError, error } = useQuery(orderQuery(id));
   const settings = useQuery(settingsQuery);
   const cancel = useCancelOrder();
-  const [notice, setNotice] = useState<string | null>(
-    (location.state as { justCreated?: boolean } | null)?.justCreated ? 'Demande enregistrée. Imprimez les étiquettes des échantillons.' : null,
-  );
+  const justCreated = !!(location.state as { justCreated?: boolean } | null)?.justCreated;
+  const [notice, setNotice] = useState<string | null>(justCreated ? 'Demande enregistrée. Encaissez puis imprimez les étiquettes des échantillons.' : null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const isCashier = hasRole(...CASHIER_ROLES) && hasModule('caisse');
+  /** Caisse intégrée à la réception : la facture s'ouvre pour encaissement dès l'enregistrement de la demande. */
+  const [payOpen, setPayOpen] = useState(justCreated);
 
   if (isLoading) return <LoadingBlock />;
   if (isError) return (error as { status?: number })?.status === 404 ? <NotFoundPage /> : <Alert tone="error">{errorMessage(error)}</Alert>;
@@ -38,6 +41,7 @@ export function OrderDetailPage() {
   const instructions = [...new Set(order.items.map((i) => i.patientInstructions).filter((v): v is string => !!v))];
   const canCancel = !cancelled && hasRole(...REGISTRATION_WRITE_ROLES) && !order.samples.some((s) => s.status === 'RECEIVED');
   const printableSamples = order.samples.filter((s) => s.status !== 'REJECTED' && s.examCodes.length > 0);
+  const invoicePayable = !!order.invoice && order.invoice.status !== 'PAID' && order.invoice.status !== 'CANCELLED' && !cancelled;
   const paymentBlocking =
     order.paymentRequiredBeforeCollection && order.priority !== 'URGENT' && order.invoice && order.invoice.status !== 'PAID' && !cancelled;
 
@@ -72,8 +76,13 @@ export function OrderDetailPage() {
               to={`/resultats/${order.id}`}
               className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              <FlaskConical className="size-4" aria-hidden /> Résultats et comptes rendus
+              <FlaskConical className="size-4" aria-hidden /> Résultats
             </Link>
+          )}
+          {isCashier && invoicePayable && (
+            <Button variant="secondary" icon={Wallet} onClick={() => setPayOpen(true)}>
+              Encaisser ({formatMoney(order.invoice!.balance, currency)})
+            </Button>
           )}
           {canCancel && (
             <Button variant="secondary" icon={Ban} onClick={() => setCancelOpen(true)}>
@@ -95,7 +104,15 @@ export function OrderDetailPage() {
       )}
       {paymentBlocking && (
         <Alert tone="warning" className="mb-4" title="Paiement requis avant le prélèvement">
-          Le laboratoire exige le règlement de la part patient avant tout prélèvement (sauf urgence). Orientez le patient vers la caisse.
+          Le laboratoire exige le règlement de la part patient avant tout prélèvement (sauf urgence).{' '}
+          {isCashier ? 'Encaissez la facture avant le prélèvement.' : 'Orientez le patient vers la caisse.'}
+        </Alert>
+      )}
+      {order.hiddenItems > 0 && (
+        <Alert tone="info" className="mb-4">
+          <EyeOff className="mr-1 inline size-4" aria-hidden />
+          {order.hiddenItems} examen{order.hiddenItems > 1 ? 's' : ''} relève{order.hiddenItems > 1 ? 'nt' : ''} d’autres services et
+          n’{order.hiddenItems > 1 ? 'apparaissent' : 'apparaît'} pas ici.
         </Alert>
       )}
 
@@ -155,10 +172,16 @@ export function OrderDetailPage() {
                 <Detail label="Payé" value={formatMoney(order.invoice.paidAmount, currency)} />
                 <Detail label="Reste à payer" value={formatMoney(order.invoice.balance, currency)} strong />
               </dl>
-              {hasModule('caisse') && (
-                <Link to={`/caisse?facture=${order.invoice.id}`} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">
-                  <Wallet className="size-4" /> Ouvrir en caisse
-                </Link>
+              {isCashier ? (
+                <Button size="sm" variant={invoicePayable ? 'primary' : 'secondary'} icon={Wallet} className="mt-3" onClick={() => setPayOpen(true)}>
+                  {invoicePayable ? 'Encaisser' : 'Voir la facture et les reçus'}
+                </Button>
+              ) : (
+                hasModule('caisse') && (
+                  <Link to={`/caisse?facture=${order.invoice.id}`} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">
+                    <Wallet className="size-4" /> Ouvrir en caisse
+                  </Link>
+                )
               )}
               {!hasModule('caisse') && order.invoice.status !== 'PAID' && order.invoice.status !== 'CANCELLED' && (
                 <p className="mt-3 flex items-start gap-2 text-xs text-slate-500">
@@ -169,6 +192,16 @@ export function OrderDetailPage() {
           )}
         </div>
       </div>
+
+      {isCashier && order.invoice && (
+        <InvoiceModal
+          invoiceId={payOpen ? order.invoice.id : null}
+          currency={currency}
+          secondary={settings.data?.secondaryCurrency ?? null}
+          onClose={() => setPayOpen(false)}
+          onNotice={setNotice}
+        />
+      )}
 
       <ReasonModal
         open={cancelOpen}

@@ -134,7 +134,8 @@ export class ResultsRepository {
     const q = query.q?.trim();
     const tokens = q ? normalizeText(q).split(' ').filter(Boolean) : [];
     const where: Prisma.OrderItemWhereInput = {
-      analysisStatus: query.status,
+      // Les examens validés techniquement avec l'ancien circuit (deux validations) restent à valider.
+      analysisStatus: query.status === 'ENTERED' ? { in: ['ENTERED', 'TECHNICAL_VALIDATED'] } : query.status,
       order: { status: { not: 'CANCELLED' } },
       exam: sectionIds ? { sectionId: { in: sectionIds } } : undefined,
       ...(query.status === 'VALIDATED' ? { validatedAt: { gte: new Date(Date.now() - 72 * 3600_000) } } : {}),

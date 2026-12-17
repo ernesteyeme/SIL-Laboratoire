@@ -3,10 +3,10 @@ import { cn } from '@/lib/utils';
 
 const ROLE_HELP: Record<Role, string> = {
   ADMIN: 'Comptes, paramétrage, catalogue',
-  RECEPTION: 'Patients, demandes, prélèvements',
+  RECEPTION: 'Patients, demandes, prélèvements, encaissement',
   CAISSE: 'Facturation et encaissements',
-  TECHNICIEN: 'Saisie des résultats, validation technique, CIQ',
-  BIOLOGISTE: 'Validation biologique, corrections',
+  TECHNICIEN: 'Saisie, validation et impression des résultats, CIQ',
+  BIOLOGISTE: 'Saisie, validation, corrections, catalogue technique',
   QUALITE: 'Non-conformités, documents, audit',
   COMPTABLE: 'États financiers',
 };

@@ -117,7 +117,7 @@ export class InteropRepository {
 
   // --- Données DHIS2 ---------------------------------------------------------
 
-  /** Résultats des examens validés (validation biologique) dans [start, end[, hors demandes annulées. */
+  /** Résultats des examens validés dans [start, end[, hors demandes annulées. */
   async dhis2Rows(parameterIds: string[], start: Date, end: Date): Promise<Dhis2RawRow[]> {
     if (parameterIds.length === 0) return [];
     const rows = await this.prisma.testResult.findMany({

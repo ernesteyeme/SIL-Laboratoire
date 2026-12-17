@@ -7,6 +7,7 @@ import type { RequestUser } from '../../core/context/request-context';
 import { BusinessRuleError, NotFoundError } from '../../core/errors/domain.exception';
 import { NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
+import { SectionAccessService } from '../../core/security/section-access.service';
 import { InvoicesService } from '../billing/invoices.service';
 import { computeOrderStatus } from './order-status';
 import { sampleUserIds, toOrderDetail, toOrderListItem } from './orders.mapper';
@@ -21,15 +22,16 @@ export class OrdersService {
     private readonly numbering: NumberingService,
     private readonly lab: LabContextService,
     private readonly audit: AuditService,
+    private readonly sections: SectionAccessService,
   ) {}
 
-  async list(query: ListOrdersQuery): Promise<Paginated<OrderListItemDto>> {
-    const [rows, total] = await this.repo.listOrders(query);
-    return toPage(rows.map(toOrderListItem), total, query);
+  async list(query: ListOrdersQuery, actor: RequestUser): Promise<Paginated<OrderListItemDto>> {
+    const [[rows, total], sections] = await Promise.all([this.repo.listOrders(query), this.sections.allowedSections(actor)]);
+    return toPage(rows.map((r) => toOrderListItem(r, sections)), total, query);
   }
 
-  async get(id: string): Promise<OrderDetailDto> {
-    return this.toDetail(await this.getOrThrow(id));
+  async get(id: string, actor: RequestUser): Promise<OrderDetailDto> {
+    return this.toDetail(await this.getOrThrow(id), actor);
   }
 
   /**
@@ -132,7 +134,7 @@ export class OrdersService {
       },
       { timeout: 20_000 },
     );
-    return this.get(orderId);
+    return this.get(orderId, actor);
   }
 
   async cancel(id: string, input: CancelOrderInput, actor: RequestUser): Promise<OrderDetailDto> {
@@ -161,7 +163,7 @@ export class OrdersService {
         reason: input.reason,
       });
     });
-    return this.get(id);
+    return this.get(id, actor);
   }
 
   /** Recalcule et enregistre le statut de la demande après une opération sur ses échantillons. */
@@ -186,11 +188,12 @@ export class OrdersService {
     return order;
   }
 
-  private async toDetail(order: OrderDetailRow): Promise<OrderDetailDto> {
-    const [names, settings] = await Promise.all([
+  private async toDetail(order: OrderDetailRow, actor: RequestUser): Promise<OrderDetailDto> {
+    const [names, settings, sections] = await Promise.all([
       this.lab.userNames([order.createdById, ...sampleUserIds(order.samples)]),
       this.lab.settings(),
+      this.sections.allowedSections(actor),
     ]);
-    return toOrderDetail(order, names, settings.requirePaymentBeforeCollection);
+    return toOrderDetail(order, names, settings.requirePaymentBeforeCollection, sections);
   }
 }

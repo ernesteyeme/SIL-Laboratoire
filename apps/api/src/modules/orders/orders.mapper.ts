@@ -12,13 +12,21 @@ import type { OrderDetailRow, OrderListRow, SampleContextRow, SampleRow } from '
 
 const money = (d: { toFixed(dp: number): string }) => d.toFixed(2);
 
-export function toSampleDto(s: SampleRow, names: Map<string, string>): SampleDto {
+/**
+ * Services visibles par l'utilisateur (null : tous). Un technicien ou un biologiste ne voit pas les examens
+ * des services où il n'est pas habilité (ex. la biochimie pour la biologie moléculaire).
+ */
+export type VisibleSections = Set<string> | null;
+
+const visible = (sections: VisibleSections) => (i: { exam: { sectionId: string } }) => !sections || sections.has(i.exam.sectionId);
+
+export function toSampleDto(s: SampleRow, names: Map<string, string>, sections: VisibleSections = null): SampleDto {
   return {
     id: s.id,
     number: s.number,
     status: s.status,
     sampleType: s.sampleType,
-    examCodes: s.items.map((i) => i.examCode),
+    examCodes: s.items.filter(visible(sections)).map((i) => i.examCode),
     collectedAt: s.collectedAt?.toISOString() ?? null,
     collectedBy: s.collectedById ? (names.get(s.collectedById) ?? null) : null,
     receivedAt: s.receivedAt?.toISOString() ?? null,
@@ -42,7 +50,7 @@ export function sampleUserIds(samples: SampleRow[]): (string | null)[] {
   return samples.flatMap((s) => [s.collectedById, s.receivedById, ...s.nonConformities.map((n) => n.recordedById)]);
 }
 
-export function toOrderListItem(o: OrderListRow): OrderListItemDto {
+export function toOrderListItem(o: OrderListRow, sections: VisibleSections = null): OrderListItemDto {
   return {
     id: o.id,
     number: o.number,
@@ -50,13 +58,19 @@ export function toOrderListItem(o: OrderListRow): OrderListItemDto {
     priority: o.priority,
     patient: toPatientSummary(o.patient),
     prescriberName: o.prescriber ? formatPrescriberName(o.prescriber) : null,
-    examCodes: o.items.map((i) => i.examCode),
+    examCodes: o.items.filter(visible(sections)).map((i) => i.examCode),
     createdAt: o.createdAt.toISOString(),
     invoiceStatus: o.invoice?.status ?? null,
   };
 }
 
-export function toOrderDetail(o: OrderDetailRow, names: Map<string, string>, paymentRequiredBeforeCollection: boolean): OrderDetailDto {
+export function toOrderDetail(
+  o: OrderDetailRow,
+  names: Map<string, string>,
+  paymentRequiredBeforeCollection: boolean,
+  sections: VisibleSections = null,
+): OrderDetailDto {
+  const items = o.items.filter(visible(sections));
   return {
     id: o.id,
     number: o.number,
@@ -64,14 +78,14 @@ export function toOrderDetail(o: OrderDetailRow, names: Map<string, string>, pay
     priority: o.priority,
     patient: toPatientSummary(o.patient),
     prescriberName: o.prescriber ? formatPrescriberName(o.prescriber) : null,
-    examCodes: o.items.map((i) => i.examCode),
+    examCodes: items.map((i) => i.examCode),
     createdAt: o.createdAt.toISOString(),
     invoiceStatus: o.invoice?.status ?? null,
     clinicalInfo: o.clinicalInfo,
     createdBy: names.get(o.createdById) ?? null,
     cancelledAt: o.cancelledAt?.toISOString() ?? null,
     cancellationReason: o.cancellationReason,
-    items: o.items.map((i) => ({
+    items: items.map((i) => ({
       id: i.id,
       examId: i.examId,
       examCode: i.examCode,
@@ -81,7 +95,8 @@ export function toOrderDetail(o: OrderDetailRow, names: Map<string, string>, pay
       turnaroundHours: i.exam.turnaroundHours,
       patientInstructions: i.exam.patientInstructions,
     })),
-    samples: o.samples.map((s) => toSampleDto(s, names)),
+    samples: o.samples.map((s) => toSampleDto(s, names, sections)),
+    hiddenItems: o.items.length - items.length,
     invoice: o.invoice
       ? {
           id: o.invoice.id,
@@ -98,9 +113,9 @@ export function toOrderDetail(o: OrderDetailRow, names: Map<string, string>, pay
   };
 }
 
-export function toSampleContext(s: SampleContextRow, names: Map<string, string>): SampleContextDto {
+export function toSampleContext(s: SampleContextRow, names: Map<string, string>, sections: VisibleSections = null): SampleContextDto {
   return {
-    ...toSampleDto(s, names),
+    ...toSampleDto(s, names, sections),
     order: {
       id: s.order.id,
       number: s.order.number,

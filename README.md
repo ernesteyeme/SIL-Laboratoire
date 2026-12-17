@@ -177,8 +177,8 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | Réception au labo, non-conformité (refus) | ✔ | — | — | ✔ | ✔ | — | — |
 | Dérogation (acceptation sous réserve) | ✔ | — | — | — | ✔ | — | — |
 | Nouveau prélèvement après refus | ✔ | ✔ | — | ✔ | ✔ | — | — |
-| Factures, reçus, rapports de caisse : lecture | ✔ | — | ✔ | — | — | — | ✔ |
-| Encaissement, remise ≤ 20 %, session de caisse | ✔ | — | ✔ | — | — | — | — |
+| Factures, reçus, rapports de caisse : lecture | ✔ | ✔ | ✔ | — | — | — | ✔ |
+| Encaissement, remise ≤ 20 %, session de caisse (caisse intégrée à la réception) | ✔ | ✔ | ✔ | — | — | — | — |
 | Remise > 20 %, annulation d'un paiement | ✔ | — | — | — | — | — | — |
 | Taux de change du jour : saisie | ✔ | — | — | — | — | — | ✔ |
 | Collaboration médecin : rétrocessions, relevés, versements | ✔ | — | ✔ | — | — | — | ✔ |
@@ -187,10 +187,9 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | Finance : opérations de caisse, journal de caisse | ✔ | — | ✔ | — | — | — | ✔ |
 | Comptabilité : écritures, rapport financier, états, plan comptable, clôture | ✔ | — | — | — | — | — | ✔ |
 | Comptabilité : annulation d’opération, réouverture d’un mois | ✔ | — | — | — | — | — | — |
-| Paillasses, saisie des résultats, validation technique | — | — | — | ✔ | ✔ | — | — |
+| Paillasses : saisie, validation (étape unique), renvoi en saisie, correction — dans ses services | — | — | — | ✔ | ✔ | — | — |
 | Communication d'une valeur critique | — | — | — | ✔ | ✔ | — | — |
-| Validation biologique, renvoi en saisie, correction, CR partiel | — | — | — | — | ✔ | — | — |
-| Résultats et comptes rendus PDF : lecture | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | — |
+| Résultats, « Imprimer les résultats » : lecture (techniciens et biologistes : leurs services seulement) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | — |
 | CIQ : consultation, Levey-Jennings | ✔ | — | — | ✔ | ✔ | ✔ | — |
 | CIQ : lots et cibles | ✔ | — | — | — | ✔ | ✔ | — |
 | CIQ : saisie d'une série | — | — | — | ✔ | ✔ | — | — |
@@ -334,11 +333,11 @@ Table `counters`, incrémentée par `INSERT … ON CONFLICT` **dans la transacti
 | POST | `/api/samples/:id/collect` | préleveurs |
 | POST | `/api/samples/:id/receive` · `/api/samples/:id/non-conformities` | TECHNICIEN, BIOLOGISTE, ADMIN |
 | POST | `/api/samples/:id/recollect` | RECEPTION, TECHNICIEN, BIOLOGISTE, ADMIN |
-| GET | `/api/invoices?q&status&outstanding` · `/api/invoices/:id` | CAISSE, COMPTABLE, ADMIN |
-| POST | `/api/invoices/:id/discount` · `/api/invoices/:id/payments` | CAISSE, ADMIN |
+| GET | `/api/invoices?q&status&outstanding` · `/api/invoices/:id` | RECEPTION, CAISSE, COMPTABLE, ADMIN |
+| POST | `/api/invoices/:id/discount` · `/api/invoices/:id/payments` | RECEPTION, CAISSE, ADMIN |
 | GET · POST | `/api/payments/:id/receipt` · `/api/payments/:id/cancel` | lecture / ADMIN |
 | GET | `/api/cash-sessions` · `/api/cash-sessions/current` · `/api/cash-sessions/:id` | lecture / caissier |
-| POST | `/api/cash-sessions/open` · `/api/cash-sessions/current/close` | CAISSE, ADMIN |
+| POST | `/api/cash-sessions/open` · `/api/cash-sessions/current/close` | RECEPTION, CAISSE, ADMIN |
 
 La caisse peut fonctionner en **CDF et USD** : voir la section 7.
 
@@ -430,7 +429,7 @@ Les capitaux, immobilisations et soldes de départ se saisissent une fois en éc
 ## 8. Étape 4 — Cœur analytique
 
 ### Cycle d’un examen
-`En attente d’échantillon` → (réception) `À saisir` → (tous paramètres renseignés) `Saisi` → `Validé techniquement` → `Validé biologiquement`.
+`En attente d’échantillon` → (réception) `À saisir` → (tous paramètres renseignés) `Saisi` → `Validé` (une seule validation, par le technicien ou le biologiste habilité au service ; la validation biologique distincte a été supprimée en v1.14.0).
 
 - **À la réception** de l’échantillon (ou à son acceptation sous réserve), une ligne de résultat est créée par paramètre de l’examen avec un **instantané** du paramètre (unité, type, décimales, choix) et de la **valeur de référence applicable** au sexe du patient et à son âge à la date du prélèvement. Si la date de naissance est inconnue, seules les plages valables à tout âge sont utilisées. Modifier ensuite le catalogue ne change pas les résultats en cours.
 - Un échantillon ne peut plus être refusé dès qu’un résultat a été saisi (`SAMPLE_HAS_RESULTS`).
@@ -443,7 +442,7 @@ Les capitaux, immobilisations et soldes de départ se saisissent une fois en éc
 
 ### Valeurs critiques (ISO 15189 §7.4.1.3)
 - Une valeur critique **ouvre automatiquement une alerte**. Corrigée avant communication, l’alerte devenue sans objet est retirée.
-- La **communication doit être tracée** (personne prévenue et moyen, note ; l’heure et l’auteur sont enregistrés) par le technicien ou le biologiste. **La validation biologique est bloquée** tant qu’une alerte de l’examen n’est pas communiquée (`CRITICAL_NOT_COMMUNICATED`).
+- La **communication doit être tracée** (personne prévenue et moyen, note ; l’heure et l’auteur sont enregistrés) par le technicien ou le biologiste. **La validation est bloquée** tant qu’une alerte de l’examen n’est pas communiquée (`CRITICAL_NOT_COMMUNICATED`).
 
 ### Validations
 - **Technique** (technicien ou biologiste) : exige tous les paramètres renseignés ; les résultats sont ensuite verrouillés.
@@ -452,7 +451,7 @@ Les capitaux, immobilisations et soldes de départ se saisissent une fois en éc
 - L’administrateur ne saisit ni ne valide de résultats : séparation des fonctions.
 
 ### Comptes rendus
-- **Émission automatique** du compte rendu définitif quand le dernier examen de la demande est validé biologiquement (dans la même transaction). Le biologiste peut émettre un **compte rendu partiel** quand une partie seulement des examens est validée.
+- **Émission automatique** du compte rendu définitif quand le dernier examen de la demande est validé (dans la même transaction). À l’écran, le bouton **Imprimer les résultats** produit à tout moment le PDF des examens validés que l’utilisateur est habilité à voir.
 - PDF A4 généré côté serveur (pdfkit, police DejaVu embarquée pour µ ≤ ≥ ↑ ↓) : identité du laboratoire et accréditation, patient (âge au prélèvement), demande, résultats par section avec interprétation, unité, valeurs de référence et antériorité, **réserves de dérogation**, commentaires, valideurs technique et biologique horodatés, légende, bandeaux « partiel » ou « annule et remplace », pagination et pied de page.
 - Numérotation sans trou `CR-AAAA-NNNNNN`, version par demande. Le PDF est **archivé à l’identique** avec son empreinte **SHA-256** (renvoyée dans l’en-tête `X-Content-SHA256`). La table est **immuable** : un trigger PostgreSQL interdit toute modification ou suppression.
 
@@ -460,7 +459,7 @@ Les capitaux, immobilisations et soldes de départ se saisissent une fois en éc
 Le biologiste ouvre une **correction** avec motif : les valeurs validées et leurs valideurs sont archivés (`result_amendments`), la version de l’examen est incrémentée et l’examen repasse en saisie. À la nouvelle validation, un **compte rendu rectificatif** est émis. Il annule et remplace le précédent, dont le PDF reste consultable, et mentionne le motif.
 
 ### Écrans
-- **Paillasses** (`/paillasses`) : liste de travail par section et par étape (à saisir, validation technique, validation biologique, validés 72 h), triée urgences d’abord puis par ancienneté de réception, avec échéance de rendu (retards en rouge), critiques à communiquer et réserves. Recherche par n° d’échantillon (douchette).
+- **Paillasses** (`/paillasses`) : liste de travail par section et par étape (à saisir, à valider, validés 72 h), triée urgences d’abord puis par ancienneté de réception, avec échéance de rendu (retards en rouge), critiques à communiquer et réserves. Recherche par n° d’échantillon (douchette).
 - **Résultats d’une demande** (`/resultats/:id`, aussi accessible depuis la fiche demande) : saisie au clavier (Entrée passe au champ suivant), interprétation en direct, alertes, validations, corrections, liste des comptes rendus et ouverture des PDF.
 
 ### API de l’étape 4
@@ -501,7 +500,7 @@ Le biologiste ouvre une **correction** avec motif : les valeurs validées et leu
   L’historique évalué exclut les séries rejetées et les séries exclues. Deux séries simultanées d’un même paramètre sont sérialisées (verrou consultatif PostgreSQL).
 - **Série rejetée** :
   1. une **fiche de non-conformité** est ouverte automatiquement (catégorie analytique, gravité majeure), dans la même transaction ;
-  2. la **validation technique et biologique** des résultats patients du paramètre est **bloquée** (`QC_REJECTED`) tant que la dernière série n’est pas acceptée ;
+  2. la **validation** des résultats patients du paramètre est **bloquée** (`QC_REJECTED`) tant que la dernière série n’est pas acceptée ;
   3. aucune nouvelle série n’est possible avant que l’**action corrective** soit documentée (`QC_ACTION_REQUIRED`) ;
   4. le détail de la série liste les **résultats patients à réévaluer**, saisis depuis le dernier CIQ acceptable.
 - **Exclusion** d’une série invalide (erreur de saisie, mauvais flacon) par le biologiste ou le responsable qualité, avec motif : la série reste visible, marquée exclue, et sort des statistiques.
@@ -518,7 +517,7 @@ Numérotation `NC-AAAA-NNNN`. Cycle de vie contrôlé par l’API **et** par une
 
 ### Indicateurs (ISO 15189 §8.8)
 Période de 1 à 366 jours locaux, filtre par section :
-- **Délais de rendu** réception → validation biologique par examen : médiane, 90e centile, % dans le délai cible du catalogue, examens en retard à l’instant présent, délai prélèvement → réception.
+- **Délais de rendu** réception → validation par examen : médiane, 90e centile, % dans le délai cible du catalogue, examens en retard à l’instant présent, délai prélèvement → réception.
 - **Échantillons** : taux de refus, dérogations, motifs.
 - **Valeurs critiques** : nombre, % communiquées en 30 min, délai médian.
 - **Comptes rendus rectificatifs**, **CIQ** (séries, avertissements, taux de rejet par paramètre), **non-conformités** (par catégorie et gravité, ouvertes, actions en retard, délai médian de clôture).
@@ -546,7 +545,7 @@ Période de 1 à 366 jours locaux, filtre par section :
 
 ## 10. Étape 6 — Interfaçage des automates
 
-Les résultats et les contrôles qualité arrivent des analyseurs sans ressaisie. **Une valeur d'automate n'écrase jamais une saisie et n'est jamais validée automatiquement** : la validation technique puis biologique restent humaines.
+Les résultats et les contrôles qualité arrivent des analyseurs sans ressaisie. **Une valeur d'automate n'écrase jamais une saisie et n'est jamais validée automatiquement** : la validation reste humaine.
 
 ### Chaîne de transmission
 `Automate` → (ASTM E1381/E1394 sur TCP, HL7 v2 MLLP, ou fichier d'export) → **connecteur de poste** (`apps/connector`, voir son README) → `POST /api/instrument-gateway/messages` (clé d'automate) → SIL.
@@ -574,7 +573,7 @@ Les horodatages des automates sont interprétés à l'heure locale du laboratoir
 | Échantillon reçu, paramètre demandé, rien de saisi | **Intégré** : interprétation et alerte critique calculées par le SIL, source « automate » |
 | Même valeur déjà enregistrée | Intégré (rien ne change) |
 | Une autre valeur est déjà saisie | **Conflit** : la saisie est conservée ; un technicien peut « retenir » la valeur de l'automate (décision tracée) |
-| Examen validé techniquement ou biologiquement | **Examen déjà validé** : rien n'est modifié ; le biologiste ouvre une correction, puis on relance |
+| Examen validé | **Examen déjà validé** : rien n'est modifié ; un technicien ou biologiste du service ouvre une correction, puis on relance |
 | Code test inconnu, échantillon inconnu, non réceptionné, refusé, demande annulée, paramètre non demandé, valeur hors des choix | **Non apparié**, avec le motif |
 | Statut X (non réalisé) ou valeur vide | **Non réalisé** |
 | Identifiant d'un contrôle | **CIQ intégré** : les niveaux d'un même paramètre forment une série évaluée par les règles de Westgard (étape 5) ; un rejet ouvre la non-conformité et bloque la validation |
@@ -634,7 +633,7 @@ Le LIMS alimente les deux systèmes nationaux du programme VIH : **DHIS2** reço
   
   On peut filtrer sur le sexe et une tranche d'âge (min inclus, max exclu), ce qui reproduit les ventilations du canevas CV : < 1000 copies/ml, adultes ≥ 15 ans / enfants < 15 ans, M/F. Une cellule n'est alimentée que par une règle (index unique).
 - **Limites de détection** : « < 40 » compte sous un seuil de 1000, et « > 10 000 000 » au-dessus. « < 2000 » face à un seuil de 1000 est **écarté et signalé** (indéterminé), jamais deviné. Un patient sans date de naissance est écarté des ventilations par âge, avec un avertissement.
-- Période AAAAMM : sont comptés les résultats ayant reçu leur **validation biologique** pendant le mois, en heure locale du laboratoire, hors demandes annulées. L'âge est calculé à la date de la demande.
+- Période AAAAMM : sont comptés les résultats **validés** pendant le mois, en heure locale du laboratoire, hors demandes annulées. L'âge est calculé à la date de la demande.
 - L'**aperçu** donne les valeurs, les exclusions, les avertissements (période en cours…) et l'empreinte SHA-256 de la charge. Il indique aussi si elle est identique au dernier envoi.
 - Actions possibles :
   - **CSV d'import** au format DHIS2, pour une saisie hors ligne ;
