@@ -53,9 +53,11 @@ export class SamplesService {
     private readonly sections: SectionAccessService,
   ) {}
 
+  /** Un technicien ou un biologiste ne voit que les échantillons destinés à ses services. */
   async list(query: ListSamplesQuery, actor: RequestUser): Promise<Paginated<SampleContextDto>> {
-    const [rows, total] = await this.repo.listSamples(query);
-    const [names, sections] = await Promise.all([this.lab.userNames(sampleUserIds(rows)), this.sections.allowedSections(actor)]);
+    const sections = await this.sections.allowedSections(actor);
+    const [rows, total] = await this.repo.listSamples(query, sections ? [...sections] : null);
+    const names = await this.lab.userNames(sampleUserIds(rows));
     return toPage(rows.map((r) => toSampleContext(r, names, sections)), total, query);
   }
 
@@ -63,12 +65,14 @@ export class SamplesService {
   async getByNumber(number: string, actor: RequestUser): Promise<SampleContextDto> {
     const sample = await this.repo.findSampleContext({ number: number.trim() });
     if (!sample) throw new NotFoundError('Échantillon', number);
+    await this.assertForActor(sample, actor);
     return this.toContext(sample, actor);
   }
 
   async collect(id: string, input: CollectSampleInput, actor: RequestUser): Promise<SampleContextDto> {
     await this.prisma.$transaction(async (tx) => {
       const sample = await this.lockAndLoad(id, tx);
+      await this.assertForActor(sample, actor, tx);
       this.assertOrderActive(sample);
       if (sample.status !== 'PENDING_COLLECTION') {
         throw new BusinessRuleError('SAMPLE_NOT_PENDING', 'Cet échantillon a déjà été prélevé.');
@@ -104,6 +108,7 @@ export class SamplesService {
   async receive(id: string, actor: RequestUser): Promise<SampleContextDto> {
     await this.prisma.$transaction(async (tx) => {
       const sample = await this.lockAndLoad(id, tx);
+      await this.assertForActor(sample, actor, tx);
       this.assertOrderActive(sample);
       if (sample.status === 'PENDING_COLLECTION') {
         throw new BusinessRuleError('SAMPLE_NOT_COLLECTED', 'Cet échantillon n’a pas encore été enregistré comme prélevé.');
@@ -142,6 +147,7 @@ export class SamplesService {
     }
     await this.prisma.$transaction(async (tx) => {
       const sample = await this.lockAndLoad(id, tx);
+      await this.assertForActor(sample, actor, tx);
       this.assertOrderActive(sample);
       if (sample.status !== 'COLLECTED' && sample.status !== 'RECEIVED') {
         throw new BusinessRuleError(
@@ -193,6 +199,7 @@ export class SamplesService {
   async recollect(id: string, input: RecollectInput, actor: RequestUser): Promise<SampleContextDto> {
     const newId = await this.prisma.$transaction(async (tx) => {
       const sample = await this.lockAndLoad(id, tx);
+      await this.assertForActor(sample, actor, tx);
       this.assertOrderActive(sample);
       if (sample.status !== 'REJECTED') {
         throw new BusinessRuleError('SAMPLE_NOT_REJECTED', 'Seul un échantillon refusé peut faire l’objet d’un nouveau prélèvement.');
@@ -228,6 +235,21 @@ export class SamplesService {
     const sample = await this.repo.findSampleContext({ id });
     if (!sample) throw new NotFoundError('Échantillon', id);
     return this.toContext(sample, actor);
+  }
+
+  /**
+   * Échantillon destiné à un autre service : ni visible ni modifiable par un technicien ou un biologiste
+   * qui n'y est pas habilité (lecture du code-barres, prélèvement, réception, non-conformité).
+   */
+  private async assertForActor(sample: SampleContextRow, actor: RequestUser, db: Db = this.prisma): Promise<void> {
+    const allowed = await this.sections.allowedSections(actor, db);
+    if (!allowed || sample.items.some((i) => allowed.has(i.exam.sectionId))) return;
+    throw new DomainException(
+      HttpStatus.FORBIDDEN,
+      ERROR_CODES.ACCESS_DENIED,
+      `L’échantillon ${sample.number} est destiné à un autre service : il n’est pas accessible depuis vos services.`,
+      { rule: 'SECTION_NOT_AUTHORIZED' },
+    );
   }
 
   private async lockAndLoad(id: string, tx: Db): Promise<SampleContextRow> {

@@ -132,12 +132,14 @@ export class OrdersRepository {
     return db.sample.findUnique({ where, include: sampleContextInclude });
   }
 
-  async listSamples(query: ListSamplesQuery): Promise<[SampleContextRow[], number]> {
+  /** @param sectionIds services visibles (null : tous) — un technicien ne voit que les échantillons destinés à ses services */
+  async listSamples(query: ListSamplesQuery, sectionIds: string[] | null = null): Promise<[SampleContextRow[], number]> {
     const q = query.q?.trim();
     const tokens = q ? normalizeText(q).split(' ').filter(Boolean) : [];
     const where: Prisma.SampleWhereInput = {
       status: query.status,
       order: { status: { not: 'CANCELLED' } },
+      ...(sectionIds ? { items: { some: { exam: { sectionId: { in: sectionIds } } } } } : {}),
       // Un échantillon refusé déjà remplacé n'est plus « à traiter ».
       ...(query.status === 'REJECTED' ? { replacedBy: { is: null } } : {}),
       OR: q
