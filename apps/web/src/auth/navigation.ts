@@ -43,11 +43,11 @@ export const DEROGATION_ROLES: Role[] = ['ADMIN', 'BIOLOGISTE'];
 export const BILLING_READ_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'CAISSE', 'COMPTABLE'];
 /** Encaissement : la caisse est intégrée à la réception. */
 export const CASHIER_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'CAISSE'];
-export const EXCHANGE_RATE_WRITE_ROLES: Role[] = ['ADMIN', 'COMPTABLE'];
+export const EXCHANGE_RATE_WRITE_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'COMPTABLE'];
 /** Collaboration médecin (rétrocessions) : consultation, versements, taux. */
-export const COMMISSION_READ_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];
+export const COMMISSION_READ_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'CAISSE', 'COMPTABLE'];
 export const COMMISSION_PAYOUT_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];
-export const COMMISSION_RATE_ROLES: Role[] = ['ADMIN', 'COMPTABLE'];
+export const COMMISSION_RATE_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'COMPTABLE'];
 export const COMMISSION_CANCEL_ROLES: Role[] = ['ADMIN'];
 /** Finance : opérations de caisse et journal de caisse ; comptabilité : écritures, états, paramétrage. */
 export const FINANCE_CASH_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];

@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { REPORT_CODES, REPORT_LABELS, type ReportCode } from '@lims/shared';
 import { reportQuery } from '@/features/finance';
 import { ReportDocumentView } from '@/pages/finance/ReportDocumentView';
+import { useLabPrintHeader } from '@/components/print/LabPrintHeader';
 import { PrintShell } from './PrintShell';
 
 /** Rapports larges (nombreuses colonnes) imprimés en paysage. */
@@ -23,17 +24,18 @@ export function FinanceReportPrintPage() {
   };
   const { data, isLoading, error } = useQuery({ ...reportQuery(reportCode, query), enabled: valid && !!query.from && !!query.to });
   const landscape = LANDSCAPE.includes(reportCode);
+  const lab = useLabPrintHeader();
 
   return (
     <PrintShell
       pageCss={`size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 10mm;`}
-      ready={!isLoading && !!data}
-      error={error ?? (!valid ? new Error('Rapport inconnu.') : undefined)}
+      ready={!isLoading && !!data && lab.ready}
+      error={error ?? lab.error ?? (!valid ? new Error('Rapport inconnu.') : undefined)}
       title={data ? `${data.title} ${data.from} – ${data.to}` : REPORT_LABELS[reportCode]}
     >
       {data && (
         <div className={`mx-auto bg-white p-6 text-black shadow print:p-0 print:shadow-none ${landscape ? 'max-w-[277mm]' : 'max-w-[190mm]'}`}>
-          <ReportDocumentView doc={data} print />
+          <ReportDocumentView doc={data} print header={lab.header} />
         </div>
       )}
     </PrintShell>

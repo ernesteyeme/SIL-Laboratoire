@@ -8,7 +8,10 @@ const BRAND = '#115e59';
  * En-tête commun des documents A4 imprimés (même présentation que le bon de résultats PDF) :
  * logo à gauche, nom du laboratoire en majuscules, sigle et coordonnées centrés.
  */
-export function useLabPrintHeader(): { ready: boolean; error: unknown; header: ReactNode } {
+export function useLabPrintHeader(opts: { compact?: boolean } = {}): { ready: boolean; error: unknown; header: ReactNode } {
+  /** Format A5 : logo et nom réduits. */
+  const logoSize = opts.compact ? '18mm' : '25mm';
+  const pad = opts.compact ? '20mm' : '28mm';
   const settings = useQuery(settingsQuery);
   const s = settings.data;
   const logo = useQuery(labLogoQuery(!!s?.hasLogo));
@@ -26,19 +29,19 @@ export function useLabPrintHeader(): { ready: boolean; error: unknown; header: R
   const showLogo = !!s?.hasLogo && !!logo.data;
 
   const header = s ? (
-    <div className="relative flex items-center justify-center" style={{ minHeight: showLogo ? '25mm' : undefined }}>
-      {showLogo && <img src={logo.data} alt="" className="absolute left-0 top-0 object-contain" style={{ width: '25mm', height: '25mm' }} />}
-      <div className="text-center" style={{ padding: showLogo ? '0 28mm' : undefined }}>
-        <p className="font-bold uppercase leading-tight" style={{ color: BRAND, fontSize: '15pt' }}>
+    <div className="relative flex items-center justify-center" style={{ minHeight: showLogo ? logoSize : undefined }}>
+      {showLogo && <img src={logo.data} alt="" className="absolute left-0 top-0 object-contain" style={{ width: logoSize, height: logoSize }} />}
+      <div className="text-center" style={{ padding: showLogo ? `0 ${pad}` : undefined }}>
+        <p className="font-bold uppercase leading-tight" style={{ color: BRAND, fontSize: opts.compact ? '11pt' : '15pt' }}>
           {s.name}
         </p>
         {s.shortName && (
-          <p className="font-bold" style={{ color: BRAND, fontSize: '12pt' }}>
+          <p className="font-bold" style={{ color: BRAND, fontSize: opts.compact ? '10pt' : '12pt' }}>
             {s.shortName}
           </p>
         )}
         {lines.map((l) => (
-          <p key={l} style={{ color: '#4b5563', fontSize: '8.5pt' }}>
+          <p key={l} style={{ color: '#4b5563', fontSize: opts.compact ? '7.5pt' : '8.5pt' }}>
             {l}
           </p>
         ))}
@@ -50,7 +53,19 @@ export function useLabPrintHeader(): { ready: boolean; error: unknown; header: R
 }
 
 /** Titre centré, souligné, avec la date d'édition à droite (comme « RÉSULTATS D'ANALYSES »). */
-export function PrintTitle({ title, date, subtitle }: { title: string; date: string; subtitle?: ReactNode }) {
+export function PrintTitle({ title, date, subtitle, compact }: { title: string; date: string; subtitle?: ReactNode; compact?: boolean }) {
+  if (compact) {
+    // Format A5 : la date passe sous le titre (pas de place à droite).
+    return (
+      <div className="mt-3 border-b-2 border-black pb-1 text-center">
+        <p className="font-bold" style={{ fontSize: '11pt' }}>
+          {title}
+        </p>
+        <p style={{ color: '#4b5563', fontSize: '8.5pt' }}>{date}</p>
+        {subtitle}
+      </div>
+    );
+  }
   return (
     <div className="mt-4 border-b-2 border-black pb-1">
       <div className="relative">

@@ -63,3 +63,11 @@ export function zonedDateTime(
   if (corrected !== t) t = corrected;
   return new Date(t);
 }
+
+/** Bornes facultatives [début, fin[ d'une période de jours locaux (filtres « du … au … » des listes). */
+export function localBounds(from: string | undefined, to: string | undefined, timeZone: string): { start?: Date; end?: Date } {
+  return {
+    start: from ? zonedStartOfDay(from, timeZone) : undefined,
+    end: to ? zonedStartOfDay(addDaysIso(to, 1), timeZone) : undefined,
+  };
+}

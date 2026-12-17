@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { PAYMENT_METHOD_LABELS, PRESCRIBER_PAYOUT_STATUS_LABELS } from '@lims/shared';
 import { commissionStatementQuery } from '@/features/prescriberCommissions';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/utils';
+import { PrintTitle, useLabPrintHeader } from '@/components/print/LabPrintHeader';
 import { PrintShell } from './PrintShell';
 
 /** Relevé de rétrocession d'un médecin (A4) : encaissements de la période, versements, solde, signatures. */
@@ -13,30 +14,28 @@ export function CommissionStatementPrintPage() {
   const to = params.get('au') ?? '';
   const { data, isLoading, error } = useQuery({ ...commissionStatementQuery(prescriberId, from, to), enabled: !!from && !!to });
   const cur = data?.lab.currency;
+  const lab = useLabPrintHeader();
 
   return (
     <PrintShell
       pageCss="size: A4; margin: 15mm;"
-      ready={!isLoading && !!data}
-      error={error ?? (!from || !to ? new Error('Période manquante.') : undefined)}
+      ready={!isLoading && !!data && lab.ready}
+      error={error ?? lab.error ?? (!from || !to ? new Error('Période manquante.') : undefined)}
       title={`Relevé de rétrocession ${data?.prescriber.fullName ?? ''}`}
     >
       {data && (
         <div className="mx-auto max-w-[180mm] bg-white p-8 text-sm text-black shadow print:p-0 print:shadow-none">
-          <div className="mb-5 flex justify-between border-b border-black pb-3">
-            <div>
-              <p className="text-lg font-bold">{data.lab.name}</p>
-              {data.lab.address && <p>{data.lab.address}</p>}
-              {(data.lab.city || data.lab.phone) && <p>{[data.lab.city, data.lab.phone].filter(Boolean).join(' · ')}</p>}
-            </div>
-            <div className="text-right">
-              <p className="text-base font-bold">RELEVÉ DE RÉTROCESSION</p>
-              <p>
+          {lab.header}
+          <PrintTitle
+            title="RELEVÉ DE RÉTROCESSION"
+            date={formatDateTime(data.generatedAt)}
+            subtitle={
+              <p className="text-center text-sm">
                 Période du {formatDate(data.from)} au {formatDate(data.to)}
               </p>
-              <p className="text-xs">Édité le {formatDateTime(data.generatedAt)}</p>
-            </div>
-          </div>
+            }
+          />
+          <div className="mb-4" />
 
           <p className="mb-4">
             <span className="font-bold">{data.prescriber.fullName}</span>

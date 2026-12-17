@@ -4,6 +4,7 @@ import { PAYMENT_METHOD_LABELS } from '@lims/shared';
 import { cashSessionReportQuery } from '@/features/billing';
 import { settingsQuery } from '@/features/settings';
 import { formatDateTime, formatMoney } from '@/lib/utils';
+import { PrintTitle, useLabPrintHeader } from '@/components/print/LabPrintHeader';
 import { PrintShell } from './PrintShell';
 
 /** Rapport de session de caisse (A4) : totaux par moyen, contrôle des espèces, détail des paiements, signatures. */
@@ -13,21 +14,23 @@ export function CashSessionPrintPage() {
   const settings = useQuery(settingsQuery);
   const cur = data?.baseCurrency ?? settings.data?.currency;
   const second = data?.secondaryCurrency ?? null;
+  const lab = useLabPrintHeader();
 
   return (
-    <PrintShell pageCss="size: A4; margin: 15mm;" ready={!isLoading && !!data && !!settings.data} error={error} title={`Rapport de caisse ${data?.number ?? ''}`}>
+    <PrintShell pageCss="size: A4; margin: 15mm;" ready={!isLoading && !!data && !!settings.data && lab.ready} error={error ?? lab.error} title={`Rapport de caisse ${data?.number ?? ''}`}>
       {data && (
         <div className="mx-auto max-w-[180mm] bg-white p-8 text-sm text-black shadow print:p-0 print:shadow-none">
-          <div className="mb-6 flex justify-between border-b border-black pb-3">
-            <div>
-              <p className="text-lg font-bold">{settings.data?.name}</p>
-              <p>Rapport de session de caisse</p>
-            </div>
-            <div className="text-right">
-              <p className="font-mono text-base font-bold">{data.number}</p>
-              <p>{data.status === 'OPEN' ? 'SESSION OUVERTE (rapport provisoire)' : 'Session clôturée'}</p>
-            </div>
-          </div>
+          {lab.header}
+          <PrintTitle
+            title="RAPPORT DE SESSION DE CAISSE"
+            date={formatDateTime(new Date().toISOString())}
+            subtitle={
+              <p className="text-center text-sm">
+                <span className="font-mono font-bold">{data.number}</span> · {data.status === 'OPEN' ? 'SESSION OUVERTE (rapport provisoire)' : 'Session clôturée'}
+              </p>
+            }
+          />
+          <div className="mb-4" />
 
           <table className="mb-6 w-full">
             <tbody>

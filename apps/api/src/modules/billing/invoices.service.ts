@@ -18,6 +18,7 @@ import { toPage } from '../../core/common/pagination';
 import type { RequestUser } from '../../core/context/request-context';
 import { BusinessRuleError, DomainException, NotFoundError } from '../../core/errors/domain.exception';
 import { NumberingService } from '../../core/numbering/numbering.service';
+import { localBounds } from '../../core/common/time';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 import { BillingRepository, type InvoiceDetailRow } from './billing.repository';
 import { toInvoiceDetail, toInvoiceListItem } from './billing.mapper';
@@ -56,7 +57,8 @@ export class InvoicesService {
   ) {}
 
   async list(query: ListInvoicesQuery): Promise<Paginated<InvoiceListItemDto>> {
-    const [rows, total] = await this.repo.listInvoices(query);
+    const { timezone } = await this.lab.settings();
+    const [rows, total] = await this.repo.listInvoices(query, localBounds(query.from, query.to, timezone));
     return toPage(rows.map(toInvoiceListItem), total, query);
   }
 
