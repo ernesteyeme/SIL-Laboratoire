@@ -26,3 +26,4 @@ export * from './schemas/instruments';
 export * from './interop';
 export * from './schemas/interop';
 export * from './schemas/setup';
+export * from './schemas/statistics';

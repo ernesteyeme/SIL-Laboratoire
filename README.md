@@ -194,6 +194,7 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | CIQ : lots et cibles | ✔ | — | — | — | ✔ | ✔ | — |
 | CIQ : saisie d'une série | — | — | — | ✔ | ✔ | — | — |
 | CIQ : action corrective / exclusion d'une série | — / — | — | — | ✔ / — | ✔ / ✔ | ✔ / ✔ | — |
+| Rapports et statistiques par service : consultation, export Excel, rapport PDF (techniciens et biologistes : leurs services) | ✔ | — | — | ✔ | ✔ | ✔ | — |
 | Non-conformités : déclaration | ✔ | ✔ | — | ✔ | ✔ | ✔ | — |
 | Non-conformités : voir toutes les fiches (sinon les siennes) | ✔ | — | — | ✔ | ✔ | ✔ | — |
 | Non-conformités : analyse et plan d'action | ✔ | — | — | — | ✔ | ✔ | — |

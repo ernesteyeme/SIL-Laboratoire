@@ -63,6 +63,8 @@ export const QUALITY_READ_ALL_ROLES: Role[] = ['ADMIN', 'TECHNICIEN', 'BIOLOGIST
 export const QUALITY_MANAGE_ROLES: Role[] = ['ADMIN', 'BIOLOGISTE', 'QUALITE'];
 export const QUALITY_CLOSE_ROLES: Role[] = ['QUALITE'];
 export const INDICATORS_ROLES: Role[] = ['ADMIN', 'BIOLOGISTE', 'QUALITE'];
+/** Rapports et statistiques par service (techniciens et biologistes : leurs services). */
+export const STATISTICS_ROLES: Role[] = ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'];
 export const INSTRUMENT_READ_ROLES: Role[] = ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'];
 export const INSTRUMENT_CONFIG_ROLES: Role[] = ['ADMIN', 'BIOLOGISTE'];
 export const INSTRUMENT_OPERATE_ROLES: Role[] = ['TECHNICIEN', 'BIOLOGISTE'];
@@ -148,6 +150,14 @@ const NAV_DEFINITIONS: Omit<NavItem, 'roles'>[] = [
     label: 'Indicateurs',
     icon: BarChart3,
     description: 'Délais de rendu, rejets, CIQ',
+    group: 'quality',
+  },
+  {
+    to: '/statistiques',
+    module: 'statistiques',
+    label: 'Rapports et statistiques',
+    icon: BarChart3,
+    description: 'Activité, résultats, délais et registre de chaque service',
     group: 'quality',
   },
   {
