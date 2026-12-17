@@ -1,86 +1,142 @@
 import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { PAYMENT_METHOD_LABELS } from '@lims/shared';
+import { PrintTitle, useLabPrintHeader } from '@/components/print/LabPrintHeader';
 import { receiptQuery } from '@/features/billing';
 import { formatDateTime, formatMoney } from '@/lib/utils';
 import { PrintShell } from './PrintShell';
 
-/** Reçu de paiement au format ticket (imprimante 80 mm). */
+const MUTED = '#4b5563';
+
+/** Reçu de paiement au format A4, avec le même en-tête que le bon de résultats. */
 export function ReceiptPrintPage() {
   const { paymentId = '' } = useParams();
   const { data, isLoading, error } = useQuery(receiptQuery(paymentId));
+  const lab = useLabPrintHeader();
   const cur = data?.lab.currency;
 
   return (
-    <PrintShell pageCss="size: 80mm auto; margin: 4mm;" ready={!isLoading && !!data} error={error} title={`Reçu ${data?.payment.number ?? ''}`}>
+    <PrintShell
+      pageCss="size: A4; margin: 14mm;"
+      ready={!isLoading && !!data && lab.ready}
+      error={error ?? lab.error}
+      title={`Reçu ${data?.payment.number ?? ''}`}
+    >
       {data && (
-        <div className="mx-auto bg-white p-3 text-black shadow print:p-0 print:shadow-none" style={{ width: '72mm', fontFamily: 'Arial, sans-serif', fontSize: '9pt' }}>
-          <div className="text-center">
-            <p className="font-bold" style={{ fontSize: '11pt' }}>
-              {data.lab.name}
-            </p>
-            {data.lab.address && <p>{data.lab.address}</p>}
-            {(data.lab.city || data.lab.phone) && <p>{[data.lab.city, data.lab.phone].filter(Boolean).join(' · ')}</p>}
+        <div
+          className="mx-auto w-[210mm] max-w-full bg-white p-[14mm] text-black shadow print:w-full print:p-0 print:shadow-none"
+          style={{ fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '10pt' }}
+        >
+          {lab.header}
+          <PrintTitle
+            title="REÇU DE PAIEMENT"
+            date={formatDateTime(data.payment.receivedAt)}
+            subtitle={
+              data.payment.cancelledAt ? (
+                <p className="text-center font-bold" style={{ color: '#b91c1c', fontSize: '10pt' }}>
+                  *** REÇU ANNULÉ ***
+                </p>
+              ) : null
+            }
+          />
+
+          {/* Patient / reçu */}
+          <div className="mt-4 grid grid-cols-[58%_42%] border border-slate-300 px-3 py-2">
+            <div>
+              <p style={{ fontSize: '10.5pt' }}>
+                Nom du patient : <strong>{data.invoice.patient.fullName}</strong>
+              </p>
+              <Kv label="Code patient :" value={data.invoice.patient.code} />
+            </div>
+            <div>
+              <Kv label="Reçu n° :" value={data.payment.number} />
+              <Kv label="Date :" value={formatDateTime(data.payment.receivedAt)} />
+            </div>
           </div>
-          <hr className="my-2 border-dashed border-black" />
-          <p className="text-center font-bold">REÇU N° {data.payment.number}</p>
-          {data.payment.cancelledAt && <p className="text-center font-bold">*** ANNULÉ ***</p>}
-          <p>Date : {formatDateTime(data.payment.receivedAt)}</p>
-          <p>Patient : {data.invoice.patient.fullName}</p>
-          <p>Code : {data.invoice.patient.code}</p>
-          <p>
-            Facture : {data.invoice.number} · Demande : {data.invoice.orderNumber}
-          </p>
-          <hr className="my-2 border-dashed border-black" />
-          <table className="w-full">
+
+          {/* Examens facturés */}
+          <table className="mt-5 w-full border-collapse">
+            <thead>
+              <tr className="border-b border-slate-300 text-left" style={{ color: MUTED, fontSize: '8.5pt' }}>
+                <th className="py-1 font-bold">Examen</th>
+                <th className="py-1 text-right font-bold">Montant</th>
+              </tr>
+            </thead>
             <tbody>
               {data.invoice.lines.map((l) => (
-                <tr key={l.id}>
-                  <td className="pr-2 align-top">{l.label}</td>
-                  <td className="whitespace-nowrap text-right align-top">{formatMoney(l.amount, cur)}</td>
+                <tr key={l.id} className="border-b border-slate-100">
+                  <td className="py-1 pr-4">{l.label}</td>
+                  <td className="whitespace-nowrap py-1 text-right tabular-nums">{formatMoney(l.amount, cur)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <hr className="my-2 border-dashed border-black" />
-          <Line label="Total" value={formatMoney(data.invoice.totalAmount, cur)} />
-          {data.invoice.discountAmount !== '0.00' && <Line label="Remise" value={`− ${formatMoney(data.invoice.discountAmount, cur)}`} />}
-          {data.invoice.coveragePercent > 0 && (
-            <Line label={`Pris en charge (${data.invoice.coveragePercent} %)`} value={`− ${formatMoney(data.invoice.thirdPartyAmount, cur)}`} />
-          )}
-          <Line label="Part patient" value={formatMoney(data.invoice.patientAmount, cur)} bold />
-          <hr className="my-2 border-dashed border-black" />
-          {data.payment.currency !== cur || data.payment.changeAmount !== '0.00' ? (
-            <>
-              <Line label={`Remis (${PAYMENT_METHOD_LABELS[data.payment.method]})`} value={formatMoney(data.payment.tenderedAmount, data.payment.currency)} />
-              {data.payment.currency !== cur && <p>Taux du jour : 1 USD = {Number(data.payment.exchangeRate).toLocaleString('fr-FR')} CDF</p>}
-              <Line label="Imputé sur la facture" value={formatMoney(data.payment.amount, cur)} bold />
-              {data.payment.changeAmount !== '0.00' && <Line label="Monnaie rendue" value={formatMoney(data.payment.changeAmount, cur)} />}
-            </>
-          ) : (
-            <Line label={`Ce paiement (${PAYMENT_METHOD_LABELS[data.payment.method]})`} value={formatMoney(data.payment.amount, cur)} bold />
-          )}
-          {data.payment.reference && <p>Réf. : {data.payment.reference}</p>}
-          <Line label="Total payé" value={formatMoney(data.invoice.paidAmount, cur)} />
-          <Line label="Reste à payer" value={formatMoney(data.invoice.balance, cur)} bold />
-          <hr className="my-2 border-dashed border-black" />
-          <p>Caissier : {data.payment.receivedBy ?? '—'}</p>
-          <p>Session : {data.payment.cashSessionNumber}</p>
-          {data.lab.reportFooter && <p className="mt-2 text-center" style={{ fontSize: '7.5pt' }}>{data.lab.reportFooter}</p>}
-          <p className="mt-2 text-center" style={{ fontSize: '8pt' }}>
+
+          <div className="ml-auto mt-3" style={{ width: '50%' }}>
+            <Line label="Total" value={formatMoney(data.invoice.totalAmount, cur)} />
+            {data.invoice.discountAmount !== '0.00' && <Line label="Remise" value={`− ${formatMoney(data.invoice.discountAmount, cur)}`} />}
+            {data.invoice.coveragePercent > 0 && (
+              <Line label={`Pris en charge (${data.invoice.coveragePercent} %)`} value={`− ${formatMoney(data.invoice.thirdPartyAmount, cur)}`} />
+            )}
+            <Line label="Part patient" value={formatMoney(data.invoice.patientAmount, cur)} bold border />
+          </div>
+
+          {/* Paiement */}
+          <div className="mt-5 border border-slate-300 px-3 py-2">
+            <p className="mb-1 font-bold" style={{ fontSize: '9pt', color: '#115e59' }}>
+              PAIEMENT
+            </p>
+            {data.payment.currency !== cur || data.payment.changeAmount !== '0.00' ? (
+              <>
+                <Line label={`Remis (${PAYMENT_METHOD_LABELS[data.payment.method]})`} value={formatMoney(data.payment.tenderedAmount, data.payment.currency)} />
+                {data.payment.currency !== cur && (
+                  <p style={{ color: MUTED, fontSize: '9pt' }}>Taux du jour : 1 USD = {Number(data.payment.exchangeRate).toLocaleString('fr-FR')} CDF</p>
+                )}
+                <Line label="Imputé" value={formatMoney(data.payment.amount, cur)} bold />
+                {data.payment.changeAmount !== '0.00' && <Line label="Monnaie rendue" value={formatMoney(data.payment.changeAmount, cur)} />}
+              </>
+            ) : (
+              <Line label={`Ce paiement (${PAYMENT_METHOD_LABELS[data.payment.method]})`} value={formatMoney(data.payment.amount, cur)} bold />
+            )}
+            {data.payment.reference && <Kv label="Référence :" value={data.payment.reference} />}
+            <Line label="Total payé" value={formatMoney(data.invoice.paidAmount, cur)} />
+            <Line label="Reste à payer" value={formatMoney(data.invoice.balance, cur)} bold />
+          </div>
+
+          <div className="mt-6 flex justify-between" style={{ fontSize: '9pt' }}>
+            <p>
+              Reçu par : <strong>{data.payment.receivedBy ?? '—'}</strong>
+            </p>
+            <p style={{ color: MUTED }}>Session de caisse {data.payment.cashSessionNumber}</p>
+          </div>
+          <p className="mt-4 text-center font-bold" style={{ fontSize: '9.5pt' }}>
             Conservez ce reçu pour le retrait de vos résultats.
           </p>
+          {data.lab.reportFooter && (
+            <p className="mt-6 border-t border-slate-300 pt-2 text-center" style={{ color: MUTED, fontSize: '7.5pt' }}>
+              {data.lab.reportFooter}
+            </p>
+          )}
         </div>
       )}
     </PrintShell>
   );
 }
 
-function Line({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+function Kv({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className={`flex justify-between ${bold ? 'font-bold' : ''}`}>
+    <p style={{ fontSize: '9pt' }}>
+      <span style={{ color: MUTED }}>{label}</span> <strong>{value}</strong>
+    </p>
+  );
+}
+
+function Line({ label, value, bold, border }: { label: string; value: string; bold?: boolean; border?: boolean }) {
+  return (
+    <div className={`flex justify-between py-0.5 ${bold ? 'font-bold' : ''} ${border ? 'mt-1 border-t border-black pt-1' : ''}`}>
       <span>{label}</span>
-      <span>{value}</span>
+      <span className="tabular-nums">{value}</span>
     </div>
   );
 }
