@@ -15,8 +15,7 @@ import { cn, errorMessage, formatDateTime } from '@/lib/utils';
 
 const TABS: { id: WorklistStatus; label: string; hint: string }[] = [
   { id: 'TO_ENTER', label: 'À saisir', hint: 'Échantillons reçus, résultats à saisir' },
-  { id: 'ENTERED', label: 'Validation technique', hint: 'Résultats saisis à contrôler' },
-  { id: 'TECHNICAL_VALIDATED', label: 'Validation biologique', hint: 'En attente du biologiste' },
+  { id: 'ENTERED', label: 'À valider', hint: 'Résultats saisis à contrôler et valider' },
   { id: 'VALIDATED', label: 'Validés (72 h)', hint: 'Validés au cours des trois derniers jours' },
 ];
 
@@ -51,7 +50,7 @@ export function WorklistPage() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Paillasses" description="Saisie des résultats, validation technique puis biologique. Les urgences et les échantillons les plus anciens apparaissent en premier." />
+      <PageHeader title="Paillasses" description="Saisie et validation des résultats (une seule validation), puis impression. Les urgences et les échantillons les plus anciens apparaissent en premier." />
 
       <div className="mb-4 flex flex-wrap gap-1 border-b border-slate-200" role="tablist">
         {TABS.map((t) => (

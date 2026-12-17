@@ -4,12 +4,11 @@ import {
   ArrowLeft,
   Cable,
   CheckCheck,
-  CheckCircle2,
-  FileDown,
-  FilePlus2,
+  EyeOff,
   History,
   PencilLine,
   PhoneCall,
+  Printer,
   RotateCcw,
   Save,
   ShieldAlert,
@@ -30,9 +29,9 @@ import {
   type ResultDto,
   type ResultFlag,
 } from '@lims/shared';
-import { ANALYSIS_ROLES, BIOLOGIST_ROLES } from '@/auth/navigation';
+import { ANALYSIS_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
-import { AnalysisStatusBadge, OrderStatusBadge, PriorityBadge, ReportKindBadge, ResultFlagMark } from '@/components/labels';
+import { AnalysisStatusBadge, OrderStatusBadge, PriorityBadge, ResultFlagMark } from '@/components/labels';
 import { Button } from '@/components/ui/Button';
 import { TextAreaField, TextField } from '@/components/ui/Field';
 import { Alert, Badge, LoadingBlock } from '@/components/ui/feedback';
@@ -40,15 +39,13 @@ import { Modal } from '@/components/ui/Modal';
 import { Card } from '@/components/ui/PageHeader';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import {
-  openReportPdf,
+  openResultsPrint,
   orderResultsQuery,
   useAcknowledgeAlert,
   useAmend,
-  useBiologicalValidation,
-  useIssuePartialReport,
   useReturnToEntry,
   useSaveResults,
-  useTechnicalValidation,
+  useValidateResults,
 } from '@/features/results';
 import { ApiError } from '@/lib/api';
 import { cn, errorMessage, formatDate, formatDateTime, zodFieldErrors } from '@/lib/utils';
@@ -58,27 +55,27 @@ export function ResultsEntryPage() {
   const { orderId = '' } = useParams();
   const [params] = useSearchParams();
   const focusItem = params.get('examen');
-  const { hasRole } = useAuth();
-  const isBiologist = hasRole(...BIOLOGIST_ROLES);
   const { data, isLoading, isError, error } = useQuery(orderResultsQuery(orderId));
-  const partial = useIssuePartialReport();
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [printing, setPrinting] = useState(false);
 
   if (isLoading) return <LoadingBlock />;
   if (isError) return (error as { status?: number })?.status === 404 ? <NotFoundPage /> : <Alert tone="error">{errorMessage(error)}</Alert>;
   if (!data) return null;
 
-  const { order, patient, items, reports } = data;
+  const { order, patient, items, hiddenItems } = data;
   const validatedCount = items.filter((i) => i.status === 'VALIDATED').length;
-  const canIssuePartial = isBiologist && validatedCount > 0 && validatedCount < items.length && order.status !== 'CANCELLED';
   const openAlerts = items.flatMap((i) => i.alerts.filter((a) => !a.acknowledgedAt));
   const sorted = [...items].sort((a, b) => (a.id === focusItem ? -1 : b.id === focusItem ? 1 : 0));
 
-  const openPdf = async (r: (typeof reports)[number]) => {
+  const print = async () => {
+    setPrinting(true);
     try {
-      await openReportPdf(r);
+      await openResultsPrint(order.id);
     } catch (err) {
       setNotice({ tone: 'error', text: errorMessage(err) });
+    } finally {
+      setPrinting(false);
     }
   };
 
@@ -109,10 +106,19 @@ export function ResultsEntryPage() {
             </p>
           )}
         </div>
-        <div className="text-right text-sm text-slate-600">
+        <div className="flex flex-col items-end gap-2 text-sm text-slate-600">
           <p>
             {validatedCount}/{items.length} examen{items.length > 1 ? 's' : ''} validé{validatedCount > 1 ? 's' : ''}
           </p>
+          <Button
+            icon={Printer}
+            loading={printing}
+            disabled={validatedCount === 0}
+            title={validatedCount === 0 ? 'Validez au moins un examen pour imprimer les résultats' : undefined}
+            onClick={() => void print()}
+          >
+            Imprimer les résultats
+          </Button>
         </div>
       </div>
 
@@ -121,70 +127,44 @@ export function ResultsEntryPage() {
           {notice.text}
         </Alert>
       )}
+      {hiddenItems > 0 && (
+        <Alert tone="info" className="mb-4">
+          <EyeOff className="mr-1 inline size-4" aria-hidden />
+          {hiddenItems} examen{hiddenItems > 1 ? 's' : ''} de cette demande relève{hiddenItems > 1 ? 'nt' : ''} d’autres services : vous ne voyez que les examens
+          de vos services.
+        </Alert>
+      )}
       {openAlerts.length > 0 && (
         <Alert tone="error" className="mb-4" title="Valeur(s) critique(s) à communiquer au prescripteur">
-          {openAlerts.map((a) => `${a.parameterName} ${a.valueText}`).join(' · ')} — la validation biologique est bloquée tant que la communication n’est pas tracée.
+          {openAlerts.map((a) => `${a.parameterName} ${a.valueText}`).join(' · ')} — la validation est bloquée tant que la communication n’est pas tracée.
         </Alert>
       )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-5">
+          {sorted.length === 0 && <Alert tone="info">Aucun examen de vos services dans cette demande.</Alert>}
           {sorted.map((item) => (
-            <ExamCard key={item.id} item={item} highlighted={item.id === focusItem} onNotice={(text, tone = 'success') => setNotice({ tone, text })} />
+            <ExamCard
+              key={item.id}
+              item={item}
+              highlighted={item.id === focusItem}
+              printing={printing}
+              onPrint={() => void print()}
+              onNotice={(text, tone = 'success') => setNotice({ tone, text })}
+            />
           ))}
         </div>
 
         <aside className="space-y-4">
           <Card className="p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Comptes rendus</h2>
-              {canIssuePartial && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={FilePlus2}
-                  loading={partial.isPending}
-                  onClick={async () => {
-                    try {
-                      const r = await partial.mutateAsync(order.id);
-                      setNotice({ tone: 'success', text: `Compte rendu partiel ${r.number} émis.` });
-                    } catch (err) {
-                      setNotice({ tone: 'error', text: errorMessage(err) });
-                    }
-                  }}
-                >
-                  Partiel
-                </Button>
-              )}
-            </div>
-            {reports.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                Le compte rendu définitif est émis automatiquement à la validation biologique du dernier examen.
-              </p>
-            ) : (
-              <ul className="space-y-3">
-                {reports.map((r, idx) => (
-                  <li key={r.id} className={cn('rounded-md border p-3 text-sm', idx === 0 ? 'border-brand-600/40 bg-brand-50/40' : 'border-slate-200 opacity-80')}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold">{r.number}</span>
-                      <ReportKindBadge kind={r.kind} />
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">
-                      v{r.version} · {formatDateTime(r.issuedAt)} · {r.issuedBy ?? '—'}
-                    </p>
-                    <p className="text-xs text-slate-500">Examens : {r.examCodes.join(', ')}</p>
-                    {r.supersedesNumber && <p className="text-xs text-slate-500">Remplace {r.supersedesNumber}</p>}
-                    {idx > 0 && <p className="text-xs font-medium text-slate-500">Remplacé par une version ultérieure</p>}
-                    <p className="mt-1 truncate font-mono text-[10px] text-slate-400" title={`SHA-256 ${r.sha256}`}>
-                      SHA-256 {r.sha256}
-                    </p>
-                    <Button size="sm" variant="secondary" icon={FileDown} className="mt-2" onClick={() => void openPdf(r)}>
-                      Ouvrir le PDF
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Résultats</h2>
+            <p className="mb-3 text-sm text-slate-600">
+              Après la saisie, validez chaque examen puis imprimez les résultats. Seuls les examens validés figurent sur l’impression.
+            </p>
+            <Button icon={Printer} className="w-full justify-center" loading={printing} disabled={validatedCount === 0} onClick={() => void print()}>
+              Imprimer les résultats
+            </Button>
+            {validatedCount === 0 && <p className="mt-2 text-xs text-slate-500">Aucun examen validé pour l’instant.</p>}
           </Card>
           <Card className="p-4 text-xs text-slate-600">
             <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Légende</h2>
@@ -240,15 +220,25 @@ function referenceLabel(r: ResultDto): string {
   return r.resultType === 'NUMERIC' ? formatNumericRange(r.reference.low, r.reference.high) : (r.reference.normalText ?? '—');
 }
 
-function ExamCard({ item, highlighted, onNotice }: { item: AnalysisItemDto; highlighted: boolean; onNotice: (m: string, tone?: 'success' | 'error') => void }) {
+function ExamCard({
+  item,
+  highlighted,
+  printing,
+  onPrint,
+  onNotice,
+}: {
+  item: AnalysisItemDto;
+  highlighted: boolean;
+  printing: boolean;
+  onPrint: () => void;
+  onNotice: (m: string, tone?: 'success' | 'error') => void;
+}) {
   const { hasRole, canActOnSection } = useAuth();
   const inScope = canActOnSection(item.section.id);
   const isAnalyst = inScope && hasRole(...ANALYSIS_ROLES);
-  const isBiologist = inScope && hasRole(...BIOLOGIST_ROLES);
   const editable = isAnalyst && (item.status === 'TO_ENTER' || item.status === 'ENTERED');
   const save = useSaveResults();
-  const technical = useTechnicalValidation();
-  const biological = useBiologicalValidation();
+  const validate = useValidateResults();
   const returnM = useReturnToEntry();
   const amend = useAmend();
   const ref = useRef<HTMLDivElement>(null);
@@ -257,7 +247,7 @@ function ExamCard({ item, highlighted, onNotice }: { item: AnalysisItemDto; high
   const [drafts, setDrafts] = useState<Record<string, Draft>>(initial);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const [bioComment, setBioComment] = useState('');
+  const [comment, setComment] = useState('');
   const [modal, setModal] = useState<'return' | 'amend' | null>(null);
   const [ackAlert, setAckAlert] = useState<CriticalAlertDto | null>(null);
 
@@ -483,21 +473,15 @@ function ExamCard({ item, highlighted, onNotice }: { item: AnalysisItemDto; high
           )}
 
           {/* Traçabilité */}
-          {(item.technicalValidatedAt || item.validatedAt || item.biologistComment || item.amendments.length > 0) && (
+          {(item.validatedAt || item.biologistComment || item.amendments.length > 0) && (
             <div className="space-y-1 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              {item.technicalValidatedAt && (
-                <p>
-                  <CheckCircle2 className="mr-1 inline size-3.5 text-brand-700" aria-hidden />
-                  Validation technique : {item.technicalValidatedBy ?? '—'}, {formatDateTime(item.technicalValidatedAt)}
-                </p>
-              )}
               {item.validatedAt && (
                 <p>
                   <CheckCheck className="mr-1 inline size-3.5 text-emerald-700" aria-hidden />
-                  Validation biologique : {item.validatedBy ?? '—'}, {formatDateTime(item.validatedAt)}
+                  Validé par {item.validatedBy ?? '—'}, {formatDateTime(item.validatedAt)}
                 </p>
               )}
-              {item.biologistComment && <p className="text-slate-800">Commentaire du biologiste : {item.biologistComment}</p>}
+              {item.biologistComment && <p className="text-slate-800">Commentaire : {item.biologistComment}</p>}
               {item.amendments.map((a) => (
                 <p key={a.fromVersion}>
                   <PencilLine className="mr-1 inline size-3.5 text-red-700" aria-hidden />
@@ -514,26 +498,41 @@ function ExamCard({ item, highlighted, onNotice }: { item: AnalysisItemDto; high
                 <Button variant="secondary" icon={Save} disabled={!dirty} loading={save.isPending} onClick={() => void submitSave()}>
                   Enregistrer
                 </Button>
+                {item.status === 'ENTERED' && !dirty && (
+                  <TextField
+                    label="Commentaire (imprimé avec les résultats)"
+                    value={comment}
+                    maxLength={1000}
+                    onChange={(e) => setComment(e.target.value)}
+                    containerClassName="min-w-72 flex-1"
+                  />
+                )}
                 <Button
-                  icon={CheckCircle2}
-                  disabled={dirty || item.status !== 'ENTERED'}
-                  title={dirty ? 'Enregistrez d’abord les modifications' : item.status !== 'ENTERED' ? 'Tous les paramètres doivent être renseignés' : undefined}
-                  loading={technical.isPending}
-                  onClick={() => void run(() => technical.mutateAsync(item.id), `${item.examCode} : validé techniquement.`)}
+                  icon={CheckCheck}
+                  disabled={dirty || item.status !== 'ENTERED' || openAlerts.length > 0}
+                  title={
+                    dirty
+                      ? 'Enregistrez d’abord les modifications'
+                      : item.status !== 'ENTERED'
+                        ? 'Tous les paramètres doivent être renseignés'
+                        : openAlerts.length > 0
+                          ? 'Valeur critique non communiquée'
+                          : undefined
+                  }
+                  loading={validate.isPending}
+                  onClick={() =>
+                    void run(async () => {
+                      await validate.mutateAsync({ itemId: item.id, body: { comment: comment || undefined } });
+                      setComment('');
+                    }, `${item.examCode} : résultats validés. Vous pouvez imprimer les résultats.`)
+                  }
                 >
-                  Valider techniquement
+                  Valider
                 </Button>
               </>
             )}
-            {item.status === 'TECHNICAL_VALIDATED' && isBiologist && (
+            {item.status === 'TECHNICAL_VALIDATED' && isAnalyst && (
               <>
-                <TextField
-                  label="Commentaire d’interprétation (compte rendu)"
-                  value={bioComment}
-                  maxLength={1000}
-                  onChange={(e) => setBioComment(e.target.value)}
-                  containerClassName="min-w-72 flex-1"
-                />
                 <Button variant="secondary" icon={RotateCcw} onClick={() => setModal('return')}>
                   Renvoyer en saisie
                 </Button>
@@ -541,23 +540,24 @@ function ExamCard({ item, highlighted, onNotice }: { item: AnalysisItemDto; high
                   icon={CheckCheck}
                   disabled={openAlerts.length > 0}
                   title={openAlerts.length > 0 ? 'Valeur critique non communiquée' : undefined}
-                  loading={biological.isPending}
-                  onClick={() =>
-                    void run(async () => {
-                      await biological.mutateAsync({ itemId: item.id, body: { comment: bioComment || undefined } });
-                      setBioComment('');
-                    }, `${item.examCode} : validé biologiquement.`)
-                  }
+                  loading={validate.isPending}
+                  onClick={() => void run(() => validate.mutateAsync({ itemId: item.id, body: {} }), `${item.examCode} : résultats validés.`)}
                 >
-                  Valider biologiquement
+                  Valider
                 </Button>
               </>
             )}
-            {item.status === 'TECHNICAL_VALIDATED' && !isBiologist && <p className="text-sm text-slate-500">En attente de validation biologique.</p>}
-            {item.status === 'VALIDATED' && isBiologist && (
-              <Button variant="secondary" icon={PencilLine} onClick={() => setModal('amend')}>
-                Corriger (compte rendu rectificatif)
-              </Button>
+            {item.status === 'VALIDATED' && (
+              <>
+                {isAnalyst && (
+                  <Button variant="secondary" icon={PencilLine} onClick={() => setModal('amend')}>
+                    Corriger
+                  </Button>
+                )}
+                <Button icon={Printer} loading={printing} onClick={onPrint}>
+                  Imprimer les résultats
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -566,7 +566,7 @@ function ExamCard({ item, highlighted, onNotice }: { item: AnalysisItemDto; high
       <ReasonModal
         open={modal === 'return'}
         title={`Renvoyer ${item.examCode} en saisie`}
-        description="Les résultats repassent en saisie ; la validation technique est annulée. Le motif est consigné dans la piste d’audit."
+        description="Les résultats repassent en saisie pour modification. Le motif est consigné dans la piste d’audit."
         confirmLabel="Renvoyer en saisie"
         onClose={() => setModal(null)}
         onConfirm={async (reason) => {
@@ -577,7 +577,7 @@ function ExamCard({ item, highlighted, onNotice }: { item: AnalysisItemDto; high
       <ReasonModal
         open={modal === 'amend'}
         title={`Corriger ${item.examCode} après validation`}
-        description="Les valeurs validées sont archivées (version conservée), l’examen repasse en saisie. À la nouvelle validation, un compte rendu rectificatif remplacera le précédent et mentionnera ce motif."
+        description="Les valeurs validées sont archivées (version conservée), l’examen repasse en saisie. Après la nouvelle validation, réimprimez les résultats ; le motif est consigné dans la piste d’audit."
         confirmLabel="Ouvrir la correction"
         danger
         onClose={() => setModal(null)}

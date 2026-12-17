@@ -21,7 +21,7 @@ import {
   type MethodTotalDto,
   type PaymentMethod,
 } from '@lims/shared';
-import { CASHIER_ROLES, EXCHANGE_RATE_WRITE_ROLES } from '@/auth/navigation';
+import { CASHIER_ROLES, COMMISSION_READ_ROLES, EXCHANGE_RATE_WRITE_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
 import { InvoiceStatusBadge } from '@/components/labels';
 import { Button } from '@/components/ui/Button';
@@ -100,12 +100,14 @@ export function CashierPage() {
             {label}
           </button>
         ))}
+        {hasRole(...COMMISSION_READ_ROLES) && (
         <Link
           to="/caisse/collaboration-medecins"
           className="-mb-px ml-auto inline-flex items-center gap-1.5 border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-500 hover:text-slate-700"
         >
           <Stethoscope className="size-4" aria-hidden /> Collaboration médecins
         </Link>
+        )}
       </div>
 
       {tab === 'sessions' ? (
@@ -574,7 +576,8 @@ function InvoicesList({ outstanding, currency, onOpen }: { outstanding: boolean;
   );
 }
 
-function InvoiceModal({
+/** Facture : détail, remise et encaissement. Réutilisée à la réception (fiche de la demande). */
+export function InvoiceModal({
   invoiceId,
   currency,
   secondary,
@@ -668,8 +671,10 @@ function InvoiceModal({
           {isCashier && invoice.status !== 'CANCELLED' && invoice.status !== 'PAID' && (
             session.data ? (
               <PaymentForm invoice={invoice} currency={currency} secondary={secondary} onPaid={(paymentId) => { onNotice(`Paiement enregistré sur ${invoice.number}.`); openPrint(`/impression/recu/${paymentId}`); }} />
+            ) : session.isLoading ? (
+              <LoadingBlock label="Session de caisse…" />
             ) : (
-              <Alert tone="warning">Ouvrez votre session de caisse pour encaisser.</Alert>
+              <SessionPanel currency={currency} secondary={secondary} onNotice={onNotice} />
             )
           )}
 

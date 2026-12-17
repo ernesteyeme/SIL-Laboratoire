@@ -17,6 +17,7 @@ import type { RequestUser } from '../../core/context/request-context';
 import { BusinessRuleError, DomainException, NotFoundError } from '../../core/errors/domain.exception';
 import { NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
+import { SectionAccessService } from '../../core/security/section-access.service';
 import { sampleUserIds, toSampleContext } from './orders.mapper';
 import { OrdersRepository, type SampleContextRow } from './orders.repository';
 import { ResultsService } from '../results/results.service';
@@ -49,19 +50,20 @@ export class SamplesService {
     private readonly lab: LabContextService,
     private readonly audit: AuditService,
     private readonly results: ResultsService,
+    private readonly sections: SectionAccessService,
   ) {}
 
-  async list(query: ListSamplesQuery): Promise<Paginated<SampleContextDto>> {
+  async list(query: ListSamplesQuery, actor: RequestUser): Promise<Paginated<SampleContextDto>> {
     const [rows, total] = await this.repo.listSamples(query);
-    const names = await this.lab.userNames(sampleUserIds(rows));
-    return toPage(rows.map((r) => toSampleContext(r, names)), total, query);
+    const [names, sections] = await Promise.all([this.lab.userNames(sampleUserIds(rows)), this.sections.allowedSections(actor)]);
+    return toPage(rows.map((r) => toSampleContext(r, names, sections)), total, query);
   }
 
   /** Lecture par code-barres (douchette) ou par identifiant. */
-  async getByNumber(number: string): Promise<SampleContextDto> {
+  async getByNumber(number: string, actor: RequestUser): Promise<SampleContextDto> {
     const sample = await this.repo.findSampleContext({ number: number.trim() });
     if (!sample) throw new NotFoundError('Échantillon', number);
-    return this.toContext(sample);
+    return this.toContext(sample, actor);
   }
 
   async collect(id: string, input: CollectSampleInput, actor: RequestUser): Promise<SampleContextDto> {
@@ -96,7 +98,7 @@ export class SamplesService {
         reason: 'Prélèvement',
       });
     });
-    return this.getById(id);
+    return this.getById(id, actor);
   }
 
   async receive(id: string, actor: RequestUser): Promise<SampleContextDto> {
@@ -121,7 +123,7 @@ export class SamplesService {
         reason: 'Réception conforme au laboratoire',
       });
     });
-    return this.getById(id);
+    return this.getById(id, actor);
   }
 
   /**
@@ -184,11 +186,11 @@ export class SamplesService {
         reason: input.decision === 'REJECTED' ? `Refus : ${label}` : `Dérogation : ${label} — ${input.comment}`,
       });
     });
-    return this.getById(id);
+    return this.getById(id, actor);
   }
 
   /** Nouveau prélèvement après refus : nouvel échantillon (nouveau code-barres), les examens y sont transférés. */
-  async recollect(id: string, input: RecollectInput): Promise<SampleContextDto> {
+  async recollect(id: string, input: RecollectInput, actor: RequestUser): Promise<SampleContextDto> {
     const newId = await this.prisma.$transaction(async (tx) => {
       const sample = await this.lockAndLoad(id, tx);
       this.assertOrderActive(sample);
@@ -219,13 +221,13 @@ export class SamplesService {
       });
       return replacement.id;
     });
-    return this.getById(newId);
+    return this.getById(newId, actor);
   }
 
-  private async getById(id: string): Promise<SampleContextDto> {
+  private async getById(id: string, actor: RequestUser): Promise<SampleContextDto> {
     const sample = await this.repo.findSampleContext({ id });
     if (!sample) throw new NotFoundError('Échantillon', id);
-    return this.toContext(sample);
+    return this.toContext(sample, actor);
   }
 
   private async lockAndLoad(id: string, tx: Db): Promise<SampleContextRow> {
@@ -241,7 +243,8 @@ export class SamplesService {
     }
   }
 
-  private async toContext(sample: SampleContextRow): Promise<SampleContextDto> {
-    return toSampleContext(sample, await this.lab.userNames(sampleUserIds([sample])));
+  private async toContext(sample: SampleContextRow, actor: RequestUser): Promise<SampleContextDto> {
+    const [names, sections] = await Promise.all([this.lab.userNames(sampleUserIds([sample])), this.sections.allowedSections(actor)]);
+    return toSampleContext(sample, names, sections);
   }
 }

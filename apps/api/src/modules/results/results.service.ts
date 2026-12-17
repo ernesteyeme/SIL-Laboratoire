@@ -10,13 +10,13 @@ import {
   resolveReferenceRange,
   type AcknowledgeAlertInput,
   type AnalysisItemDto,
-  type BiologicalValidationInput,
   type OrderResultsDto,
   type Paginated,
   type ParsedNumeric,
   type RangeSnapshot,
   type ResultReasonInput,
   type SaveResultsInput,
+  type ValidationInput,
   type ValidationIssue,
   type WorklistItemDto,
   type WorklistQuery,
@@ -134,11 +134,15 @@ export class ResultsService {
   // Consultation
   // ---------------------------------------------------------------------------
 
-  async getOrderResults(orderId: string): Promise<OrderResultsDto> {
-    const order = await this.repo.findOrder(orderId);
-    if (!order) throw new NotFoundError('Demande', orderId);
+  /** Un technicien ou un biologiste ne voit que les examens des services où il est habilité. */
+  async getOrderResults(orderId: string, actor: RequestUser): Promise<OrderResultsDto> {
+    const found = await this.repo.findOrder(orderId);
+    if (!found) throw new NotFoundError('Demande', orderId);
+    const allowed = await this.sections.allowedSections(actor);
+    const order = allowed ? { ...found, items: found.items.filter((i) => allowed.has(i.exam.section.id)) } : found;
+    const hiddenItems = found.items.length - order.items.length;
     const [reports, previous] = await Promise.all([
-      this.repo.listReports(orderId),
+      hiddenItems > 0 ? Promise.resolve([]) : this.repo.listReports(orderId),
       this.repo.previousResults(
         order.patientId,
         order.items.flatMap((i) => i.results.map((r) => r.parameterId)),
@@ -161,6 +165,7 @@ export class ResultsService {
       },
       patient: toPatientSummary(order.patient),
       items: sorted.map((i) => toAnalysisItemDto(i, names, previous as PreviousMap)),
+      hiddenItems,
       reports: reports.map((r) => toReportDto(r, names)),
     };
   }
@@ -213,10 +218,10 @@ export class ResultsService {
       const item = await this.lockAndLoad(itemId, tx);
       await this.sections.assertCanAct(tx, actor, item.exam.section, 'saisie des résultats');
       if (item.analysisStatus === 'TECHNICAL_VALIDATED') {
-        throw new BusinessRuleError('ITEM_TECHNICALLY_VALIDATED', 'Résultats validés techniquement : un biologiste doit les renvoyer en saisie pour modification.');
+        throw new BusinessRuleError('ITEM_TECHNICALLY_VALIDATED', 'Résultats en attente de validation (ancien circuit) : renvoyez-les en saisie pour les modifier.');
       }
       if (item.analysisStatus === 'VALIDATED') {
-        throw new BusinessRuleError('ITEM_VALIDATED', 'Résultats validés : utilisez « Corriger » (biologiste) pour émettre un compte rendu rectificatif.');
+        throw new BusinessRuleError('ITEM_VALIDATED', 'Résultats validés : utilisez « Corriger » pour les modifier (un compte rendu rectificatif sera émis).');
       }
       if (item.analysisStatus === 'AWAITING_SAMPLE') {
         throw new BusinessRuleError('SAMPLE_NOT_RECEIVED', 'L’échantillon n’a pas encore été reçu au laboratoire.');
@@ -358,48 +363,25 @@ export class ResultsService {
   // Validations
   // ---------------------------------------------------------------------------
 
-  async technicalValidate(itemId: string, actor: RequestUser): Promise<AnalysisItemDto> {
-    await this.prisma.$transaction(async (tx) => {
-      const item = await this.lockAndLoad(itemId, tx);
-      await this.sections.assertCanAct(tx, actor, item.exam.section, 'validation technique');
-      if (item.analysisStatus === 'TO_ENTER') {
-        const missing = item.results.filter((r) => !isFilled(r)).map((r) => r.parameterName);
-        throw new BusinessRuleError('RESULTS_INCOMPLETE', `Résultats incomplets : ${missing.join(', ')}.`);
-      }
-      if (item.analysisStatus !== 'ENTERED') {
-        throw new BusinessRuleError('INVALID_STATUS', 'Ces résultats ne sont pas en attente de validation technique.');
-      }
-      await this.qc.assertQcAllowsValidation(tx, item.results.map((r) => r.parameterId));
-      await tx.orderItem.update({
-        where: { id: itemId },
-        data: { analysisStatus: 'TECHNICAL_VALIDATED', technicalValidatedAt: new Date(), technicalValidatedById: actor.id },
-      });
-      await this.audit.record(tx, {
-        action: 'UPDATE',
-        entity: 'Result',
-        entityId: itemId,
-        before: { status: item.analysisStatus },
-        after: { status: 'TECHNICAL_VALIDATED', results: item.results.map(resultAuditView) },
-        reason: `Validation technique ${item.examCode} (échantillon ${item.sample.number})`,
-      });
-    });
-    return this.getItem(itemId);
-  }
-
   /**
-   * Validation biologique (biologiste) : exige la validation technique et la communication de toute valeur critique.
-   * Quand tous les examens de la demande sont validés, le compte rendu définitif (ou rectificatif) est émis automatiquement.
+   * Validation des résultats (étape unique : il n'y a plus de validation biologique distincte).
+   * Réservée au personnel habilité au service de l'examen. Exige des résultats complets, un CIQ conforme
+   * et la communication de toute valeur critique. Quand tous les examens de la demande sont validés,
+   * le compte rendu définitif (ou rectificatif) est archivé automatiquement.
    */
-  async biologicalValidate(itemId: string, input: BiologicalValidationInput, actor: RequestUser): Promise<AnalysisItemDto> {
+  async validate(itemId: string, input: ValidationInput, actor: RequestUser): Promise<AnalysisItemDto> {
     await this.prisma.$transaction(
       async (tx) => {
         const item = await this.lockAndLoad(itemId, tx);
-        await this.sections.assertCanAct(tx, actor, item.exam.section, 'validation biologique');
-        if (item.analysisStatus !== 'TECHNICAL_VALIDATED') {
-          throw new BusinessRuleError(
-            'TECHNICAL_VALIDATION_REQUIRED',
-            item.analysisStatus === 'VALIDATED' ? 'Ces résultats sont déjà validés.' : 'La validation technique doit précéder la validation biologique.',
-          );
+        await this.sections.assertCanAct(tx, actor, item.exam.section, 'validation des résultats');
+        if (item.analysisStatus === 'VALIDATED') throw new BusinessRuleError('ALREADY_VALIDATED', 'Ces résultats sont déjà validés.');
+        if (item.analysisStatus === 'TO_ENTER') {
+          const missing = item.results.filter((r) => !isFilled(r)).map((r) => r.parameterName);
+          throw new BusinessRuleError('RESULTS_INCOMPLETE', `Résultats incomplets : ${missing.join(', ')}.`);
+        }
+        // TECHNICAL_VALIDATED : examens restés en attente de l'ancienne validation biologique.
+        if (item.analysisStatus !== 'ENTERED' && item.analysisStatus !== 'TECHNICAL_VALIDATED') {
+          throw new BusinessRuleError('INVALID_STATUS', 'Ces résultats ne sont pas en attente de validation.');
         }
         await this.qc.assertQcAllowsValidation(tx, item.results.map((r) => r.parameterId));
         const pending = item.alerts.filter((a) => !a.acknowledgedAt);
@@ -409,9 +391,17 @@ export class ResultsService {
             `Valeur(s) critique(s) non communiquée(s) : ${pending.map((a) => `${a.result.parameterName} ${a.valueText}`).join(', ')}. Tracez la communication avant de valider.`,
           );
         }
+        const now = new Date();
         await tx.orderItem.update({
           where: { id: itemId },
-          data: { analysisStatus: 'VALIDATED', validatedAt: new Date(), validatedById: actor.id, biologistComment: input.comment ?? null },
+          data: {
+            analysisStatus: 'VALIDATED',
+            technicalValidatedAt: item.technicalValidatedAt ?? now,
+            technicalValidatedById: item.technicalValidatedById ?? actor.id,
+            validatedAt: now,
+            validatedById: actor.id,
+            biologistComment: input.comment ?? null,
+          },
         });
         await this.orders.refreshStatus(tx, item.orderId);
         await this.audit.record(tx, {
@@ -420,7 +410,7 @@ export class ResultsService {
           entityId: itemId,
           before: { status: item.analysisStatus },
           after: { status: 'VALIDATED', version: item.version, results: item.results.map(resultAuditView), comment: input.comment ?? null },
-          reason: `Validation biologique ${item.examCode} v${item.version}`,
+          reason: `Validation ${item.examCode} v${item.version} (échantillon ${item.sample.number})`,
         });
 
         const siblings = await tx.orderItem.findMany({ where: { orderId: item.orderId }, select: { analysisStatus: true } });
@@ -435,7 +425,7 @@ export class ResultsService {
     return this.getItem(itemId);
   }
 
-  /** Le biologiste renvoie des résultats validés techniquement en saisie (avant validation biologique). */
+  /** Renvoi en saisie d'un examen resté « validé techniquement » dans l'ancien circuit à deux validations. */
   async returnToEntry(itemId: string, input: ResultReasonInput, actor: RequestUser): Promise<AnalysisItemDto> {
     await this.prisma.$transaction(async (tx) => {
       const item = await this.lockAndLoad(itemId, tx);
@@ -460,7 +450,7 @@ export class ResultsService {
   }
 
   /**
-   * Correction après validation biologique : les valeurs validées sont archivées, la version est incrémentée
+   * Correction après validation : les valeurs validées sont archivées, la version est incrémentée
    * et l'examen repasse en saisie. La nouvelle validation donnera un compte rendu rectificatif.
    */
   async amend(itemId: string, input: ResultReasonInput, actor: RequestUser): Promise<AnalysisItemDto> {
@@ -468,7 +458,7 @@ export class ResultsService {
       const item = await this.lockAndLoad(itemId, tx);
       await this.sections.assertCanAct(tx, actor, item.exam.section, 'correction après validation');
       if (item.analysisStatus !== 'VALIDATED') {
-        throw new BusinessRuleError('INVALID_STATUS', 'Seuls des résultats validés biologiquement peuvent faire l’objet d’une correction.');
+        throw new BusinessRuleError('INVALID_STATUS', 'Seuls des résultats validés peuvent faire l’objet d’une correction.');
       }
       await tx.resultAmendment.create({
         data: {

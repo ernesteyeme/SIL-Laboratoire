@@ -34,14 +34,14 @@ export class OrdersController {
 
   @Get()
   @Roles(...rolesOf(ROLE_GROUPS.PATIENT_READ))
-  list(@Query(new ZodValidationPipe(listOrdersQuerySchema)) query: ListOrdersQuery): Promise<Paginated<OrderListItemDto>> {
-    return this.orders.list(query);
+  list(@Query(new ZodValidationPipe(listOrdersQuerySchema)) query: ListOrdersQuery, @CurrentUser() actor: RequestUser): Promise<Paginated<OrderListItemDto>> {
+    return this.orders.list(query, actor);
   }
 
   @Get(':id')
   @Roles(...rolesOf(ROLE_GROUPS.PATIENT_READ))
-  get(@Param('id', uuidPipe) id: string): Promise<OrderDetailDto> {
-    return this.orders.get(id);
+  get(@Param('id', uuidPipe) id: string, @CurrentUser() actor: RequestUser): Promise<OrderDetailDto> {
+    return this.orders.get(id, actor);
   }
 
   @Post()
@@ -71,15 +71,15 @@ export class SamplesController {
 
   @Get()
   @Roles(...rolesOf(ROLE_GROUPS.PATIENT_READ))
-  list(@Query(new ZodValidationPipe(listSamplesQuerySchema)) query: ListSamplesQuery): Promise<Paginated<SampleContextDto>> {
-    return this.samples.list(query);
+  list(@Query(new ZodValidationPipe(listSamplesQuerySchema)) query: ListSamplesQuery, @CurrentUser() actor: RequestUser): Promise<Paginated<SampleContextDto>> {
+    return this.samples.list(query, actor);
   }
 
   /** Lecture d'un code-barres. */
   @Get('by-number/:number')
   @Roles(...rolesOf(ROLE_GROUPS.PATIENT_READ))
-  byNumber(@Param('number') number: string): Promise<SampleContextDto> {
-    return this.samples.getByNumber(number);
+  byNumber(@Param('number') number: string, @CurrentUser() actor: RequestUser): Promise<SampleContextDto> {
+    return this.samples.getByNumber(number, actor);
   }
 
   @Post(':id/collect')
@@ -115,7 +115,8 @@ export class SamplesController {
   recollect(
     @Param('id', uuidPipe) id: string,
     @Body(new ZodValidationPipe(recollectSchema)) body: RecollectInput,
+    @CurrentUser() actor: RequestUser,
   ): Promise<SampleContextDto> {
-    return this.samples.recollect(id, body);
+    return this.samples.recollect(id, body, actor);
   }
 }

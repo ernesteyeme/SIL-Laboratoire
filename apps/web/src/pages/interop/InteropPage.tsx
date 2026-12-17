@@ -358,7 +358,7 @@ function Dhis2Tab({ onOpenRun }: { onOpenRun: (id: string) => void }) {
           <div>
             <h2 className="font-semibold text-slate-800">Valeurs de {periodLabel(period)}</h2>
             <p className="text-xs text-slate-500">
-              Résultats ayant reçu leur validation biologique pendant le mois (heure du laboratoire), hors demandes annulées
+              Résultats validés pendant le mois (heure du laboratoire), hors demandes annulées
               {preview.data ? ` — ${preview.data.resultCount} résultat(s) pris en compte.` : '.'}
             </p>
           </div>
@@ -520,7 +520,7 @@ function VlsmTab({ onOpenRun }: { onOpenRun: (id: string) => void }) {
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <div>
             <h2 className="font-semibold text-slate-800">Paramètres transmis</h2>
-            <p className="text-xs text-slate-500">Seuls les résultats de ces paramètres sont envoyés à VLSM, après validation biologique.</p>
+            <p className="text-xs text-slate-500">Seuls les résultats de ces paramètres sont envoyés à VLSM, après validation.</p>
           </div>
           {canMap && endpointId && (
             <Button size="sm" icon={Plus} onClick={() => setEditing('new')}>

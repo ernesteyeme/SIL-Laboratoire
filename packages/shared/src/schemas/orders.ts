@@ -173,6 +173,8 @@ export interface OrderListItemDto {
 }
 
 export interface OrderDetailDto extends OrderListItemDto {
+  /** Examens masqués car relevant de services où l'utilisateur n'est pas habilité */
+  hiddenItems: number;
   clinicalInfo: string | null;
   createdBy: string | null;
   cancelledAt: string | null;

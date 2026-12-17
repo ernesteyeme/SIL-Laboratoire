@@ -27,6 +27,11 @@ export interface ReportContent {
   number: string;
   version: number;
   kind: ReportKind;
+  /**
+   * Impression des résultats à la demande (bouton « Imprimer les résultats ») : document non archivé,
+   * limité aux examens validés que l'utilisateur est habilité à voir.
+   */
+  printout?: boolean;
   supersedes: { number: string; issuedAt: string } | null;
   amendmentReasons: string[];
   pendingExams: string[];
@@ -98,10 +103,16 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     for (const line of labLines) doc.text(line, { width: width * 0.6 });
     const headerBottom = doc.y;
 
-    doc.font('B').fontSize(12).fillColor(COLORS.text).text("COMPTE RENDU D'ANALYSES", M + width * 0.55, M, { width: width * 0.45, align: 'right' });
-    doc.font('R').fontSize(9).fillColor(c.kind === 'FINAL' ? COLORS.muted : COLORS.alert).text(REPORT_KIND_LABELS[c.kind], { width: width * 0.45, align: 'right' });
-    doc.fillColor(COLORS.muted).text(`N° ${c.number} · version ${c.version}`, { width: width * 0.45, align: 'right' });
-    doc.text(`Édité le ${c.issuedAt}`, { width: width * 0.45, align: 'right' });
+    if (c.printout) {
+      doc.font('B').fontSize(12).fillColor(COLORS.text).text("RÉSULTATS D'ANALYSES", M + width * 0.55, M, { width: width * 0.45, align: 'right' });
+      doc.font('R').fontSize(9).fillColor(COLORS.muted).text(`Demande ${c.order.number}`, { width: width * 0.45, align: 'right' });
+      doc.text(`Imprimé le ${c.issuedAt}`, { width: width * 0.45, align: 'right' });
+    } else {
+      doc.font('B').fontSize(12).fillColor(COLORS.text).text("COMPTE RENDU D'ANALYSES", M + width * 0.55, M, { width: width * 0.45, align: 'right' });
+      doc.font('R').fontSize(9).fillColor(c.kind === 'FINAL' ? COLORS.muted : COLORS.alert).text(REPORT_KIND_LABELS[c.kind], { width: width * 0.45, align: 'right' });
+      doc.fillColor(COLORS.muted).text(`N° ${c.number} · version ${c.version}`, { width: width * 0.45, align: 'right' });
+      doc.text(`Édité le ${c.issuedAt}`, { width: width * 0.45, align: 'right' });
+    }
     doc.y = Math.max(headerBottom, doc.y) + 8;
     doc.moveTo(M, doc.y).lineTo(M + width, doc.y).strokeColor(COLORS.brand).lineWidth(1).stroke();
     doc.moveDown(0.6);
@@ -145,7 +156,10 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
           (c.amendmentReasons.length > 0 ? ` Motif : ${c.amendmentReasons.join(' ; ')}` : ''),
       );
     }
-    if (c.kind === 'PARTIAL' && c.pendingExams.length > 0) {
+    if (c.printout && c.pendingExams.length > 0) {
+      banner(`Résultats partiels — examens non encore validés : ${c.pendingExams.join(', ')}.`);
+    }
+    if (!c.printout && c.kind === 'PARTIAL' && c.pendingExams.length > 0) {
       banner(`Compte rendu partiel — examens en cours : ${c.pendingExams.join(', ')}. Un compte rendu définitif suivra.`);
     }
 
@@ -225,7 +239,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     doc.moveDown(0.4);
     doc.font('R').fontSize(7.5).fillColor(COLORS.muted).text('↑ / ↓ : valeur hors intervalle de référence · ↑↑ / ↓↓ : valeur critique (communiquée au prescripteur) · * : résultat qualitatif anormal.', M, doc.y, { width });
     doc.moveDown(0.8);
-    doc.font('B').fontSize(9).fillColor(COLORS.text).text(`Validé biologiquement par : ${c.validators.join(', ')}`, M, doc.y, { width });
+    doc.font('B').fontSize(9).fillColor(COLORS.text).text(`Validé par : ${c.validators.join(', ')}`, M, doc.y, { width });
     if (c.lab.directorName) doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`Biologiste responsable du laboratoire : ${c.lab.directorName}`, { width });
     doc.font('R').fontSize(7.5).fillColor(COLORS.muted).text('Document validé et signé électroniquement. Toute modification ultérieure donne lieu à un compte rendu rectificatif.', { width });
 

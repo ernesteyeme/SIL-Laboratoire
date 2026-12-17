@@ -40,8 +40,9 @@ export const SAMPLE_COLLECT_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'TECHNICIEN',
 export const SAMPLE_RECEIVE_ROLES: Role[] = ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE'];
 export const SAMPLE_RECOLLECT_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE'];
 export const DEROGATION_ROLES: Role[] = ['ADMIN', 'BIOLOGISTE'];
-export const BILLING_READ_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];
-export const CASHIER_ROLES: Role[] = ['ADMIN', 'CAISSE'];
+export const BILLING_READ_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'CAISSE', 'COMPTABLE'];
+/** Encaissement : la caisse est intégrée à la réception. */
+export const CASHIER_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'CAISSE'];
 export const EXCHANGE_RATE_WRITE_ROLES: Role[] = ['ADMIN', 'COMPTABLE'];
 /** Collaboration médecin (rétrocessions) : consultation, versements, taux. */
 export const COMMISSION_READ_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];
@@ -52,10 +53,8 @@ export const COMMISSION_CANCEL_ROLES: Role[] = ['ADMIN'];
 export const FINANCE_CASH_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];
 export const ACCOUNTING_READ_ROLES: Role[] = ['ADMIN', 'COMPTABLE'];
 export const ACCOUNTING_WRITE_ROLES: Role[] = ['ADMIN', 'COMPTABLE'];
-/** Saisie des résultats, validation technique, communication des valeurs critiques. */
+/** Saisie et validation des résultats (étape unique), corrections, communication des valeurs critiques. */
 export const ANALYSIS_ROLES: Role[] = ['TECHNICIEN', 'BIOLOGISTE'];
-/** Validation biologique, renvoi en saisie, correction, compte rendu partiel. */
-export const BIOLOGIST_ROLES: Role[] = ['BIOLOGISTE'];
 export const QC_READ_ROLES: Role[] = ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'];
 export const QC_CONFIG_ROLES: Role[] = ['ADMIN', 'BIOLOGISTE', 'QUALITE'];
 export const QC_CORRECTIVE_ROLES: Role[] = ['TECHNICIEN', 'BIOLOGISTE', 'QUALITE'];

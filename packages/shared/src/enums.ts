@@ -291,8 +291,9 @@ export const ANALYSIS_STATUS_LABELS: Record<AnalysisStatus, string> = {
   AWAITING_SAMPLE: 'En attente d’échantillon',
   TO_ENTER: 'À saisir',
   ENTERED: 'Saisi',
-  TECHNICAL_VALIDATED: 'Validé techniquement',
-  VALIDATED: 'Validé biologiquement',
+  /** Ancien circuit à deux validations : reste à valider (la validation biologique a été supprimée). */
+  TECHNICAL_VALIDATED: 'À valider',
+  VALIDATED: 'Validé',
 };
 
 export const RESULT_FLAGS = ['CRITICAL_LOW', 'LOW', 'NORMAL', 'HIGH', 'CRITICAL_HIGH', 'ABNORMAL'] as const;

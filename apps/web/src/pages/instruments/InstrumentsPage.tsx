@@ -52,7 +52,7 @@ export function InstrumentsPage() {
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Automates"
-        description="Résultats transmis par les analyseurs. Une valeur d’automate n’écrase jamais une saisie et n’est jamais validée automatiquement : la validation technique et biologique restent humaines."
+        description="Résultats transmis par les analyseurs. Une valeur d’automate n’écrase jamais une saisie et n’est jamais validée automatiquement : la validation reste humaine."
       />
       <div className="mb-4 flex gap-1 border-b border-slate-200" role="tablist">
         {(

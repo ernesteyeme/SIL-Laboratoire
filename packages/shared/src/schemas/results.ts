@@ -22,13 +22,14 @@ export const saveResultsSchema = z
   .strict();
 export type SaveResultsInput = z.infer<typeof saveResultsSchema>;
 
-export const biologicalValidationSchema = z
+/** Validation unique des résultats (il n'y a plus de validation biologique distincte). */
+export const validationSchema = z
   .object({
-    /** Commentaire d'interprétation du biologiste (imprimé sur le compte rendu) */
+    /** Commentaire d'interprétation (imprimé sur les résultats) */
     comment: optionalText(1000),
   })
   .strict();
-export type BiologicalValidationInput = z.infer<typeof biologicalValidationSchema>;
+export type ValidationInput = z.infer<typeof validationSchema>;
 
 export const resultReasonSchema = z.object({ reason: reasonSchema }).strict();
 export type ResultReasonInput = z.infer<typeof resultReasonSchema>;
@@ -42,7 +43,8 @@ export const acknowledgeAlertSchema = z
   .strict();
 export type AcknowledgeAlertInput = z.infer<typeof acknowledgeAlertSchema>;
 
-export const WORKLIST_STATUSES = ['TO_ENTER', 'ENTERED', 'TECHNICAL_VALIDATED', 'VALIDATED'] as const;
+/** « ENTERED » inclut les examens validés techniquement avec l'ancien circuit à deux validations. */
+export const WORKLIST_STATUSES = ['TO_ENTER', 'ENTERED', 'VALIDATED'] as const;
 
 export const worklistQuerySchema = paginationQuerySchema.extend({
   sectionId: z.string().uuid().optional(),
@@ -150,6 +152,8 @@ export interface OrderResultsDto {
   };
   patient: PatientSummaryDto;
   items: AnalysisItemDto[];
+  /** Examens de la demande masqués car relevant de services où l'utilisateur n'est pas habilité */
+  hiddenItems: number;
   reports: ReportDto[];
 }
 

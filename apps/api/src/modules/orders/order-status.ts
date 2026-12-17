@@ -8,7 +8,7 @@ export interface SampleState {
 
 /**
  * Statut d'une demande :
- *  - tous les examens validés biologiquement → Validée ; au moins un → Validée partiellement ;
+ *  - tous les examens validés → Validée ; au moins un → Validée partiellement ;
  *  - sinon, déduit des échantillons « courants » (ceux qui portent des examens) :
  *    un échantillon refusé non remplacé empêche la demande d'être complète.
  */
