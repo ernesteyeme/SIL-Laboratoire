@@ -60,7 +60,6 @@ export interface ReportContent {
       }[];
       reservation: string | null;
       biologistComment: string | null;
-      validation: string;
     }[];
   }[];
   validators: string[];
@@ -215,8 +214,8 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
           ensureSpace(20);
           doc.font('R').fontSize(8).fillColor(COLORS.text).text(`Commentaire : ${exam.biologistComment}`, M, doc.y + 2, { width });
         }
-        doc.font('R').fontSize(7).fillColor(COLORS.muted).text(exam.validation, M, doc.y + 2, { width });
-        doc.moveDown(0.8);
+        // « Validé par » n'est imprimé qu'une fois, en fin de document (pas sous chaque examen).
+        doc.moveDown(1.2);
       }
     }
 
