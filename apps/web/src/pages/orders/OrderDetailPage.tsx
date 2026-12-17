@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Ban, EyeOff, FlaskConical, Info, Printer, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { computeAge, SEX_LABELS } from '@lims/shared';
+import { computeAge, RESULTS_PRINT_ROLES, SEX_LABELS } from '@lims/shared';
 import { CASHIER_ROLES, REGISTRATION_WRITE_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
 import { InvoiceStatusBadge, OrderStatusBadge, PriorityBadge } from '@/components/labels';
@@ -12,6 +12,7 @@ import { Alert, LoadingBlock } from '@/components/ui/feedback';
 import { Card } from '@/components/ui/PageHeader';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import { openPrint } from '@/features/billing';
+import { openResultsPrint } from '@/features/results';
 import { orderQuery, useCancelOrder } from '@/features/orders';
 import { settingsQuery } from '@/features/settings';
 import { errorMessage, formatDateTime, formatMoney, formatTurnaround } from '@/lib/utils';
@@ -28,6 +29,8 @@ export function OrderDetailPage() {
   const justCreated = !!(location.state as { justCreated?: boolean } | null)?.justCreated;
   const [notice, setNotice] = useState<string | null>(justCreated ? 'Demande enregistrée. Encaissez puis imprimez les étiquettes des échantillons.' : null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
   const isCashier = hasRole(...CASHIER_ROLES) && hasModule('caisse');
   /** Caisse intégrée à la réception : la facture s'ouvre pour encaissement dès l'enregistrement de la demande. */
   const [payOpen, setPayOpen] = useState(justCreated);
@@ -37,6 +40,19 @@ export function OrderDetailPage() {
   if (!order) return null;
 
   const cancelled = order.status === 'CANCELLED';
+  /** Impression des résultats : réception (toute la demande) et personnel du service (ses examens). */
+  const canPrintResults = hasRole(...RESULTS_PRINT_ROLES) && (order.status === 'PARTIALLY_VALIDATED' || order.status === 'VALIDATED');
+  const printResults = async () => {
+    setPrinting(true);
+    setPrintError(null);
+    try {
+      await openResultsPrint(order.id);
+    } catch (err) {
+      setPrintError(errorMessage(err));
+    } finally {
+      setPrinting(false);
+    }
+  };
   const currency = settings.data?.currency;
   const instructions = [...new Set(order.items.map((i) => i.patientInstructions).filter((v): v is string => !!v))];
   const canCancel = !cancelled && hasRole(...REGISTRATION_WRITE_ROLES) && !order.samples.some((s) => s.status === 'RECEIVED');
@@ -79,6 +95,11 @@ export function OrderDetailPage() {
               <FlaskConical className="size-4" aria-hidden /> Résultats
             </Link>
           )}
+          {canPrintResults && (
+            <Button icon={Printer} loading={printing} onClick={() => void printResults()}>
+              Imprimer les résultats
+            </Button>
+          )}
           {isCashier && invoicePayable && (
             <Button variant="secondary" icon={Wallet} onClick={() => setPayOpen(true)}>
               Encaisser ({formatMoney(order.invoice!.balance, currency)})
@@ -95,6 +116,11 @@ export function OrderDetailPage() {
       {notice && (
         <Alert tone="success" className="mb-4">
           {notice}
+        </Alert>
+      )}
+      {printError && (
+        <Alert tone="error" className="mb-4">
+          {printError}
         </Alert>
       )}
       {cancelled && (
@@ -154,7 +180,7 @@ export function OrderDetailPage() {
                       Éch. {i.sampleNumber} · résultat sous {formatTurnaround(i.turnaroundHours)}
                     </span>
                   </span>
-                  <span className="whitespace-nowrap tabular-nums">{formatMoney(i.unitPrice, currency)}</span>
+                  {i.unitPrice !== null && <span className="whitespace-nowrap tabular-nums">{formatMoney(i.unitPrice, currency)}</span>}
                 </li>
               ))}
             </ul>

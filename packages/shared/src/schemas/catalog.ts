@@ -274,8 +274,8 @@ export interface ExamListItemDto {
   shortName: string | null;
   section: { id: string; code: string; name: string };
   sampleType: { id: string; code: string; name: string; container: string | null };
-  /** Montant en chaîne décimale (« 15000.00 ») pour éviter les erreurs d'arrondi */
-  price: string;
+  /** Montant en chaîne décimale (« 15000.00 ») ; null pour les rôles qui ne voient pas les tarifs (services d'analyse) */
+  price: string | null;
   turnaroundHours: number;
   isActive: boolean;
   activeParameterCount: number;

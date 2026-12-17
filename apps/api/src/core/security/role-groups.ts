@@ -21,6 +21,11 @@ export const ROLE_GROUPS = {
   BILLING_READ: ['ADMIN', 'RECEPTION', 'CAISSE', 'COMPTABLE'],
   /** Encaissement, remises, sessions de caisse (la caisse est intégrée à la réception). */
   CASHIER: ['ADMIN', 'RECEPTION', 'CAISSE'],
+  /**
+   * Impression des résultats (PDF) : personnel du service qui a réalisé l'examen (ses services seulement)
+   * et réception (toute la demande).
+   */
+  RESULTS_PRINT: ['RECEPTION', 'TECHNICIEN', 'BIOLOGISTE'],
   /** Saisie et validation des résultats (étape unique), corrections, communication des valeurs critiques. */
   ANALYSIS: ['TECHNICIEN', 'BIOLOGISTE'],
   /** Collaboration médecin : consultation des rétrocessions, relevés et versements. */
