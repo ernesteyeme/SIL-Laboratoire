@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { FlaskConical, KeyRound, LogOut, Menu, X } from 'lucide-react';
+import { FlaskConical, KeyRound, LogOut, Menu, RefreshCw, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatVersion, versionQuery } from '@/features/setup';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
@@ -122,6 +122,7 @@ export function AppLayout() {
           </div>
         </header>
         <main className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
+          <NewVersionBanner />
           <Outlet />
         </main>
       </div>
@@ -132,7 +133,38 @@ export function AppLayout() {
 /** Version et commit déployés (comme le pied de page d'InteLIS), utile pour le support après une mise à jour. */
 function VersionTag() {
   const { data } = useQuery(versionQuery);
-  return data ? <p className="mt-auto px-5 py-3 text-xs text-brand-100/50">{formatVersion(data)}</p> : null;
+  if (!data) return null;
+  const outdated = data.version !== __APP_VERSION__;
+  return (
+    <p className="mt-auto px-5 py-3 text-xs text-brand-100/50">
+      {formatVersion(data)}
+      {outdated && <span className="block text-amber-300">Écran en v{__APP_VERSION__} : rechargez la page</span>}
+    </p>
+  );
+}
+
+/**
+ * Après « lims update », le serveur sert la nouvelle version mais l'onglet ouvert garde l'ancienne interface
+ * en mémoire (nouveaux écrans invisibles). On compare la version de l'interface à celle de l'API.
+ */
+function NewVersionBanner() {
+  const { data } = useQuery(versionQuery);
+  if (!data || data.version === __APP_VERSION__) return null;
+  return (
+    <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <span>
+        <RefreshCw className="mr-1.5 inline size-4" aria-hidden />
+        Une nouvelle version du logiciel est installée (v{data.version}). Cet écran utilise encore la v{__APP_VERSION__} : rechargez la page pour en profiter.
+      </span>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="rounded-md bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700"
+      >
+        Recharger maintenant
+      </button>
+    </div>
+  );
 }
 
 function Brand() {
