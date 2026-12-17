@@ -15,7 +15,8 @@ const SIX_MONTHS = ageToDays(6, 'MONTHS');
 const SECTIONS = [
   { code: 'HEMATO', name: 'Hématologie', displayOrder: 10 },
   { code: 'BIOCH', name: 'Biochimie', displayOrder: 20 },
-  { code: 'IMMUNO', name: 'Immunologie – Sérologie', displayOrder: 30 },
+  { code: 'IMMUNO', name: 'Immunologie', displayOrder: 30 },
+  { code: 'SERO', name: 'Sérologie', displayOrder: 35 },
   { code: 'PARASITO', name: 'Parasitologie', displayOrder: 40 },
   { code: 'MICRO', name: 'Microbiologie', displayOrder: 50 },
   { code: 'BIOMOL', name: 'Biologie moléculaire', displayOrder: 60 },
@@ -168,7 +169,7 @@ const EXAMS: ExamSeed[] = [
   {
     code: 'TDR-VIH',
     name: 'Dépistage VIH (test rapide)',
-    section: 'IMMUNO',
+    section: 'SERO',
     sampleType: 'SG-CAP',
     price: '0.00',
     turnaroundHours: 1,
