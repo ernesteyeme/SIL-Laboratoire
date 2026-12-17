@@ -18,6 +18,7 @@ import { toPage } from '../../core/common/pagination';
 import type { RequestUser } from '../../core/context/request-context';
 import { BusinessRuleError, DomainException, NotFoundError } from '../../core/errors/domain.exception';
 import { NumberingService } from '../../core/numbering/numbering.service';
+import { localBounds } from '../../core/common/time';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { BillingRepository } from './billing.repository';
@@ -170,7 +171,8 @@ export class CashSessionsService {
   }
 
   async list(query: ListCashSessionsQuery, actor: RequestUser): Promise<Paginated<CashSessionDto>> {
-    const [rows, total] = await this.repo.listSessions(query, canSeeAllSessions(actor) ? undefined : actor.id);
+    const { timezone } = await this.lab.settings();
+    const [rows, total] = await this.repo.listSessions(query, canSeeAllSessions(actor) ? undefined : actor.id, localBounds(query.from, query.to, timezone));
     const items = await Promise.all(rows.map((s) => this.toDto(s)));
     return toPage(items, total, query);
   }

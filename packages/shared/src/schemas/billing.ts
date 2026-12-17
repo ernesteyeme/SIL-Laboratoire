@@ -20,6 +20,9 @@ export const listInvoicesQuerySchema = paginationQuerySchema.extend({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => v === 'true'),
+  /** Période de création de la facture (jours locaux du laboratoire, bornes incluses) */
+  from: isoDateSchema.optional(),
+  to: isoDateSchema.optional(),
 });
 export type ListInvoicesQuery = z.infer<typeof listInvoicesQuerySchema>;
 

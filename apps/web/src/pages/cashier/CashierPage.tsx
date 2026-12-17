@@ -51,6 +51,103 @@ import {
 import { settingsQuery } from '@/features/settings';
 import { cn, errorMessage, formatDate, formatDateTime, formatMoney, zodFieldErrors } from '@/lib/utils';
 
+// ---------------------------------------------------------------------------
+// Filtre de période (factures et sessions de caisse)
+// ---------------------------------------------------------------------------
+
+interface Period {
+  from?: string;
+  to?: string;
+}
+type PeriodPreset = 'all' | 'today' | '7' | 'month' | 'lastMonth' | 'custom';
+
+const isoLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function presetPeriod(preset: PeriodPreset): Period {
+  const now = new Date();
+  const today = isoLocal(now);
+  switch (preset) {
+    case 'today':
+      return { from: today, to: today };
+    case '7':
+      return { from: isoLocal(new Date(now.getTime() - 6 * 86_400_000)), to: today };
+    case 'month':
+      return { from: `${today.slice(0, 8)}01`, to: today };
+    case 'lastMonth':
+      return { from: isoLocal(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: isoLocal(new Date(now.getFullYear(), now.getMonth(), 0)) };
+    default:
+      return {};
+  }
+}
+
+function PeriodFilter({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
+  const [preset, setPreset] = useState<PeriodPreset>('all');
+  const [custom, setCustom] = useState<Period>({ from: isoLocal(new Date()), to: isoLocal(new Date()) });
+  const pick = (p: PeriodPreset) => {
+    setPreset(p);
+    onChange(p === 'custom' ? custom : presetPeriod(p));
+  };
+  const invalid = preset === 'custom' && !!value.from && !!value.to && value.from > value.to;
+  return (
+    <div className="mb-4 flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap rounded-md border border-slate-300 bg-white p-0.5" role="group" aria-label="Période">
+        {(
+          [
+            ['all', 'Toutes les dates'],
+            ['today', 'Aujourd’hui'],
+            ['7', '7 jours'],
+            ['month', 'Mois en cours'],
+            ['lastMonth', 'Mois précédent'],
+            ['custom', 'Période…'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={preset === id}
+            onClick={() => pick(id)}
+            className={cn('rounded px-3 py-1.5 text-sm font-medium', preset === id ? 'bg-brand-700 text-white' : 'text-slate-600 hover:bg-slate-100')}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {preset === 'custom' && (
+        <>
+          <TextField
+            label="Du"
+            type="date"
+            value={custom.from ?? ''}
+            onChange={(e) => {
+              const next = { ...custom, from: e.target.value || undefined };
+              setCustom(next);
+              onChange(next);
+            }}
+            containerClassName="w-40"
+          />
+          <TextField
+            label="Au"
+            type="date"
+            value={custom.to ?? ''}
+            error={invalid ? 'Avant la date de début' : undefined}
+            onChange={(e) => {
+              const next = { ...custom, to: e.target.value || undefined };
+              setCustom(next);
+              onChange(next);
+            }}
+            containerClassName="w-40"
+          />
+        </>
+      )}
+      {value.from && value.to && preset !== 'custom' && (
+        <p className="pb-2 text-sm text-slate-500">
+          du {formatDate(value.from)} au {formatDate(value.to)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Montant saisi → centimes (null si invalide). */
 function parseCents(value: string): number | null {
   try {
@@ -66,6 +163,7 @@ export function CashierPage() {
   const [params, setParams] = useSearchParams();
   const openInvoiceId = params.get('facture');
   const [tab, setTab] = useState<'outstanding' | 'all' | 'sessions'>('outstanding');
+  const [period, setPeriod] = useState<Period>({});
   const [notice, setNotice] = useState<string | null>(null);
   const settings = useQuery(settingsQuery);
   const currency = settings.data?.currency;
@@ -110,10 +208,12 @@ export function CashierPage() {
         )}
       </div>
 
+      <PeriodFilter value={period} onChange={setPeriod} />
+
       {tab === 'sessions' ? (
-        <SessionsHistory currency={currency} />
+        <SessionsHistory currency={currency} period={period} />
       ) : (
-        <InvoicesList key={tab} outstanding={tab === 'outstanding'} currency={currency} onOpen={(id) => setParams({ facture: id })} />
+        <InvoicesList key={tab} outstanding={tab === 'outstanding'} currency={currency} period={period} onOpen={(id) => setParams({ facture: id })} />
       )}
 
       <InvoiceModal
@@ -508,8 +608,9 @@ function CloseSessionModal({ open, session, onClose, onNotice }: { open: boolean
 // Factures
 // ---------------------------------------------------------------------------
 
-function InvoicesList({ outstanding, currency, onOpen }: { outstanding: boolean; currency?: string; onOpen: (id: string) => void }) {
-  const [filter, setFilter] = useState<InvoicesFilter>({ page: 1, pageSize: 20, q: '', outstanding: outstanding ? 'true' : 'false' });
+function InvoicesList({ outstanding, currency, period, onOpen }: { outstanding: boolean; currency?: string; period: Period; onOpen: (id: string) => void }) {
+  const [filter, setFilter] = useState<InvoicesFilter>({ page: 1, pageSize: 20, q: '', outstanding: outstanding ? 'true' : 'false', ...period });
+  useEffect(() => setFilter((f) => ({ ...f, from: period.from, to: period.to, page: 1 })), [period.from, period.to]);
   const [searchInput, setSearchInput] = useState('');
   useEffect(() => {
     const t = setTimeout(() => setFilter((f) => (f.q === searchInput ? f : { ...f, q: searchInput, page: 1 })), 300);
@@ -911,9 +1012,10 @@ function DiscountModal({
 // Historique des sessions
 // ---------------------------------------------------------------------------
 
-function SessionsHistory({ currency }: { currency?: string }) {
+function SessionsHistory({ currency, period }: { currency?: string; period: Period }) {
   const [page, setPage] = useState(1);
-  const { data, isLoading, isError, error } = useCashSessions(page);
+  useEffect(() => setPage(1), [period.from, period.to]);
+  const { data, isLoading, isError, error } = useCashSessions(page, period);
   if (isLoading) return <LoadingBlock />;
   if (isError) return <Alert tone="error">{errorMessage(error)}</Alert>;
   if (!data || data.items.length === 0) return <Card><EmptyState icon={Wallet} title="Aucune session de caisse" /></Card>;

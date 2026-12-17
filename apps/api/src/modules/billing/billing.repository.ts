@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { normalizeText, toCents, type ListCashSessionsQuery, type ListInvoicesQuery } from '@lims/shared';
 import type { PaymentMethod, Prisma } from '../../generated/prisma/client';
 import { skipTake } from '../../core/common/pagination';
-import { parseIsoDate } from '@lims/shared';
 import { patientCodeWhere } from '../../core/common/patient-search';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 
@@ -38,10 +37,12 @@ export class BillingRepository {
     return db.invoice.findUnique({ where: { orderId } });
   }
 
-  async listInvoices(query: ListInvoicesQuery): Promise<[InvoiceListRow[], number]> {
+  /** @param period bornes [début, fin[ (instants UTC des jours locaux) */
+  async listInvoices(query: ListInvoicesQuery, period?: { start?: Date; end?: Date }): Promise<[InvoiceListRow[], number]> {
     const tokens = query.q ? normalizeText(query.q).split(' ').filter(Boolean) : [];
     const where: Prisma.InvoiceWhereInput = {
       status: query.outstanding ? { in: ['UNPAID', 'PARTIALLY_PAID'] } : query.status,
+      createdAt: period?.start || period?.end ? { gte: period.start, lt: period.end } : undefined,
       OR: query.q
         ? [
             { number: { contains: query.q.trim(), mode: 'insensitive' } },
@@ -116,16 +117,11 @@ export class BillingRepository {
     return db.cashSession.update({ where: { id }, data });
   }
 
-  async listSessions(query: ListCashSessionsQuery, cashierId?: string) {
+  /** @param period bornes [début, fin[ (instants UTC des jours locaux) */
+  async listSessions(query: ListCashSessionsQuery, cashierId?: string, period?: { start?: Date; end?: Date }) {
     const where: Prisma.CashSessionWhereInput = {
       cashierId,
-      openedAt:
-        query.from || query.to
-          ? {
-              gte: query.from ? parseIsoDate(query.from) : undefined,
-              lt: query.to ? new Date(parseIsoDate(query.to).getTime() + 24 * 3600_000) : undefined,
-            }
-          : undefined,
+      openedAt: period?.start || period?.end ? { gte: period.start, lt: period.end } : undefined,
     };
     return this.prisma.$transaction([
       this.prisma.cashSession.findMany({ where, orderBy: { openedAt: 'desc' }, ...skipTake(query) }),

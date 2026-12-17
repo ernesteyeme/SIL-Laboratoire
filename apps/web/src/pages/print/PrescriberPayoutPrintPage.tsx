@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { PAYMENT_METHOD_LABELS } from '@lims/shared';
 import { payoutReceiptQuery } from '@/features/prescriberCommissions';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/utils';
+import { PrintTitle, useLabPrintHeader } from '@/components/print/LabPrintHeader';
 import { PrintShell } from './PrintShell';
 
 /** Reçu de versement de rétrocession (A5), signé par le médecin et l'agent de caisse. */
@@ -11,17 +12,14 @@ export function PrescriberPayoutPrintPage() {
   const { data, isLoading, error } = useQuery(payoutReceiptQuery(payoutId));
   const cur = data?.lab.currency;
   const p = data?.payout;
+  const lab = useLabPrintHeader({ compact: true });
 
   return (
-    <PrintShell pageCss="size: A5; margin: 10mm;" ready={!isLoading && !!data} error={error} title={`Reçu de rétrocession ${p?.number ?? ''}`}>
+    <PrintShell pageCss="size: A5; margin: 10mm;" ready={!isLoading && !!data && lab.ready} error={error ?? lab.error} title={`Reçu de rétrocession ${p?.number ?? ''}`}>
       {data && p && (
         <div className="mx-auto max-w-[128mm] bg-white p-6 text-sm text-black shadow print:p-0 print:shadow-none">
-          <div className="mb-4 border-b border-black pb-2 text-center">
-            <p className="text-base font-bold">{data.lab.name}</p>
-            {data.lab.address && <p className="text-xs">{data.lab.address}</p>}
-            {(data.lab.city || data.lab.phone) && <p className="text-xs">{[data.lab.city, data.lab.phone].filter(Boolean).join(' · ')}</p>}
-          </div>
-          <p className="text-center font-bold">REÇU DE RÉTROCESSION N° {p.number}</p>
+          {lab.header}
+          <PrintTitle title={`REÇU DE RÉTROCESSION N° ${p.number}`} date={formatDateTime(p.paidAt)} compact />
           {p.status === 'CANCELLED' && <p className="text-center font-bold">*** ANNULÉ — {p.cancellationReason} ***</p>}
           <table className="mt-4 w-full">
             <tbody>

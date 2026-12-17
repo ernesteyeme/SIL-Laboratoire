@@ -180,9 +180,10 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | Factures, reçus, rapports de caisse : lecture | ✔ | ✔ | ✔ | — | — | — | ✔ |
 | Encaissement, remise ≤ 20 %, session de caisse (caisse intégrée à la réception) | ✔ | ✔ | ✔ | — | — | — | — |
 | Remise > 20 %, annulation d'un paiement | ✔ | — | — | — | — | — | — |
-| Taux de change du jour : saisie | ✔ | — | — | — | — | — | ✔ |
-| Collaboration médecin : rétrocessions, relevés, versements | ✔ | — | ✔ | — | — | — | ✔ |
-| Collaboration médecin : taux de rétrocession | ✔ | — | — | — | — | — | ✔ |
+| Taux de change du jour : saisie | ✔ | ✔ | — | — | — | — | ✔ |
+| Collaboration médecin : rétrocessions, relevés (consultation) | ✔ | ✔ | ✔ | — | — | — | ✔ |
+| Collaboration médecin : versements | ✔ | — | ✔ | — | — | — | ✔ |
+| Collaboration médecin : taux de rétrocession | ✔ | ✔ | — | — | — | — | ✔ |
 | Collaboration médecin : annulation d’un versement | ✔ | — | — | — | — | — | — |
 | Finance : opérations de caisse, journal de caisse | ✔ | — | ✔ | — | — | — | ✔ |
 | Comptabilité : écritures, rapport financier, états, plan comptable, clôture | ✔ | — | — | — | — | — | ✔ |

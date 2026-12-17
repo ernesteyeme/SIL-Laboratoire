@@ -20,6 +20,9 @@ export interface InvoicesFilter {
   pageSize: number;
   q?: string;
   outstanding?: 'true' | 'false';
+  /** Période de création (AAAA-MM-JJ, bornes incluses) */
+  from?: string;
+  to?: string;
 }
 
 export function useInvoices(filter: InvoicesFilter) {
@@ -38,10 +41,10 @@ export const currentSessionQuery = queryOptions({
   queryFn: ({ signal }) => api<CashSessionDto | null>('/cash-sessions/current', { signal }),
 });
 
-export function useCashSessions(page: number) {
+export function useCashSessions(page: number, period: { from?: string; to?: string } = {}) {
   return useQuery({
-    queryKey: ['cash-session', 'list', page],
-    queryFn: ({ signal }) => api<Paginated<CashSessionDto>>('/cash-sessions', { query: { page, pageSize: 15 }, signal }),
+    queryKey: ['cash-session', 'list', page, period],
+    queryFn: ({ signal }) => api<Paginated<CashSessionDto>>('/cash-sessions', { query: { page, pageSize: 15, ...period }, signal }),
     placeholderData: keepPreviousData,
   });
 }

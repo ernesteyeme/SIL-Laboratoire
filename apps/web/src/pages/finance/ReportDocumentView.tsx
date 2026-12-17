@@ -1,6 +1,8 @@
+import type { ReactNode } from 'react';
 import { CheckCircle2, TriangleAlert } from 'lucide-react';
 import type { ReportCell, ReportColumn, ReportDocumentDto, ReportKpi, ReportRow } from '@lims/shared';
 import { cn, formatDate, formatDateTime, formatMoney } from '@/lib/utils';
+import { PrintTitle } from '@/components/print/LabPrintHeader';
 
 const NUMBER = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -51,10 +53,24 @@ const TONE: Record<NonNullable<ReportKpi['tone']>, string> = {
  * Rendu d'un rapport (même document que l'export Excel) : indicateurs, contrôles de cohérence, tableaux.
  * `print` : présentation compacte pour l'impression A4.
  */
-export function ReportDocumentView({ doc, print = false }: { doc: ReportDocumentDto; print?: boolean }) {
+export function ReportDocumentView({ doc, print = false, header }: { doc: ReportDocumentDto; print?: boolean; header?: ReactNode }) {
   return (
     <div className={cn('space-y-5', print && 'space-y-4 text-[9.5pt]')}>
-      {print && (
+      {print && header && (
+        <div>
+          {header}
+          <PrintTitle
+            title={doc.title.toUpperCase()}
+            date={formatDateTime(doc.generatedAt)}
+            subtitle={
+              <p className="text-center text-xs">
+                {doc.subtitle ? `${doc.subtitle} · ` : ''}montants en {doc.currency}
+              </p>
+            }
+          />
+        </div>
+      )}
+      {print && !header && (
         <div className="flex justify-between border-b border-black pb-2">
           <div>
             <p className="text-base font-bold">{doc.lab.name}</p>

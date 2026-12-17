@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { CASH_FLOW_DIRECTION_LABELS, PAYMENT_METHOD_LABELS } from '@lims/shared';
 import { operationReceiptQuery } from '@/features/finance';
 import { formatDateTime, formatMoney } from '@/lib/utils';
+import { PrintTitle, useLabPrintHeader } from '@/components/print/LabPrintHeader';
 import { PrintShell } from './PrintShell';
 
 /** Bon de caisse (A5) : pièce justificative d'une dépense ou d'une entrée de fonds, à signer. */
@@ -12,16 +13,14 @@ export function CashOperationPrintPage() {
   const o = data?.operation;
   const cur = data?.lab.currency;
   const out = o?.direction === 'OUT';
+  const lab = useLabPrintHeader({ compact: true });
 
   return (
-    <PrintShell pageCss="size: A5; margin: 10mm;" ready={!isLoading && !!data} error={error} title={`Bon de caisse ${o?.number ?? ''}`}>
+    <PrintShell pageCss="size: A5; margin: 10mm;" ready={!isLoading && !!data && lab.ready} error={error ?? lab.error} title={`Bon de caisse ${o?.number ?? ''}`}>
       {data && o && (
         <div className="mx-auto max-w-[128mm] bg-white p-6 text-sm text-black shadow print:p-0 print:shadow-none">
-          <div className="mb-3 border-b border-black pb-2 text-center">
-            <p className="text-base font-bold">{data.lab.name}</p>
-            {(data.lab.address || data.lab.phone) && <p className="text-xs">{[data.lab.address, data.lab.city, data.lab.phone].filter(Boolean).join(' · ')}</p>}
-          </div>
-          <p className="text-center font-bold uppercase">{out ? 'Bon de sortie de caisse' : 'Bon d’entrée de caisse'} N° {o.number}</p>
+          {lab.header}
+          <PrintTitle title={`${out ? 'BON DE SORTIE DE CAISSE' : 'BON D’ENTRÉE DE CAISSE'} N° ${o.number}`} date={formatDateTime(o.performedAt)} compact />
           {o.status === 'CANCELLED' && <p className="text-center font-bold">*** ANNULÉ — {o.cancellationReason} ***</p>}
           <table className="mt-4 w-full">
             <tbody>
