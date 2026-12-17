@@ -20,6 +20,7 @@ import { Alert, LoadingBlock } from '@/components/ui/feedback';
 import { Card, PageHeader } from '@/components/ui/PageHeader';
 import { settingsQuery, useUpdateSettings } from '@/features/settings';
 import { applyApiFieldErrors, errorMessage, formatDateTime } from '@/lib/utils';
+import { LabLogoCard } from './LabLogoCard';
 
 const FIELDS = [
   'name',
@@ -109,8 +110,11 @@ export function LabSettingsPage() {
     <div className="mx-auto max-w-4xl">
       <PageHeader
         title="Paramètres du laboratoire"
-        description={`Ces informations figurent sur les comptes rendus et les factures. Dernière modification : ${formatDateTime(data.updatedAt)}.`}
+        description={`Ces informations figurent sur les résultats d’analyses et les factures. Dernière modification : ${formatDateTime(data.updatedAt)}.`}
       />
+      <div className="mb-6">
+        <LabLogoCard settings={data} />
+      </div>
       <form onSubmit={onSubmit} noValidate className="space-y-6">
         <Card className="p-6">
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">Identité</h2>

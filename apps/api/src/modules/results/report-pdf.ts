@@ -15,6 +15,10 @@ import {
 export interface ReportContent {
   lab: {
     name: string;
+    /** Sigle (ex. LNRS), imprimé sous le nom */
+    shortName: string | null;
+    /** Logo PNG ou JPEG (Paramètres → Logo du laboratoire) */
+    logo: Buffer | null;
     address: string | null;
     city: string | null;
     country: string | null;
@@ -36,7 +40,7 @@ export interface ReportContent {
   amendmentReasons: string[];
   pendingExams: string[];
   patient: { fullName: string; code: string; sex: Sex; age: string | null; birthDate: string | null; externalId: string | null };
-  order: { number: string; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; clinicalInfo: string | null };
+  order: { number: string; requestedAt: string | null; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; clinicalInfo: string | null };
   issuedAt: string;
   sections: {
     name: string;
@@ -79,7 +83,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
       size: 'A4',
       margins: { top: M, bottom: 60, left: M, right: M },
       bufferPages: true,
-      info: { Title: `Compte rendu ${c.number}`, Author: c.lab.name, Subject: `Demande ${c.order.number}`, Creator: 'SIL Laboratoire' },
+      info: { Title: `Résultats d'analyses ${c.order.number}`, Author: c.lab.name, Subject: `Demande ${c.order.number}`, Creator: 'SIL Laboratoire' },
     });
     doc.registerFont('R', join(dir, 'DejaVuSans.ttf'));
     doc.registerFont('B', join(dir, 'DejaVuSans-Bold.ttf'));
@@ -91,56 +95,81 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     const width = doc.page.width - 2 * M;
     const bottomLimit = () => doc.page.height - 80;
 
-    // ---------------------------------------------------------------- En-tête
-    doc.font('B').fontSize(14).fillColor(COLORS.brand).text(c.lab.name, M, M, { width: width * 0.6 });
+    // ---------------------------------------------------------------- En-tête (centré, logo à gauche)
+    const LOGO = 72;
+    let logoBottom = M;
+    let logoDrawn = false;
+    if (c.lab.logo) {
+      try {
+        doc.image(c.lab.logo, M, M, { fit: [LOGO, LOGO], align: 'center', valign: 'center' });
+        logoBottom = M + LOGO;
+        logoDrawn = true;
+      } catch {
+        // Image illisible : l'en-tête est imprimé sans logo plutôt que de bloquer le document.
+      }
+    }
+    // Zone de texte symétrique pour rester centrée sur la page même avec le logo.
+    const inset = logoDrawn ? LOGO + 10 : 0;
+    const textX = M + inset;
+    const textW = width - 2 * inset;
+    // Le nom tient sur une ligne : la taille est réduite si besoin (15 pt → 11 pt), au-delà il passe à la ligne.
+    const labName = c.lab.name.toUpperCase();
+    let nameSize = 15;
+    doc.font('B');
+    while (nameSize > 11 && doc.fontSize(nameSize).widthOfString(labName) > textW) nameSize -= 0.5;
+    doc.fontSize(nameSize).fillColor(COLORS.brand).text(labName, textX, M, { width: textW, align: 'center' });
+    if (c.lab.shortName) doc.font('B').fontSize(12).fillColor(COLORS.brand).text(c.lab.shortName, { width: textW, align: 'center' });
     doc.font('R').fontSize(8.5).fillColor(COLORS.muted);
     const labLines = [
-      c.lab.address,
       [c.lab.city, c.lab.country].filter(Boolean).join(', '),
-      [c.lab.phone, c.lab.email].filter(Boolean).join(' · '),
+      [c.lab.phone ? `Tél : ${c.lab.phone}` : null, c.lab.email ? `E-mail : ${c.lab.email}` : null].filter(Boolean).join(' · '),
+      c.lab.address ? `Adresse : ${c.lab.address}` : null,
       c.lab.accreditation,
     ].filter((l): l is string => !!l);
-    for (const line of labLines) doc.text(line, { width: width * 0.6 });
-    const headerBottom = doc.y;
+    for (const line of labLines) doc.text(line, textX, doc.y, { width: textW, align: 'center' });
+    doc.y = Math.max(doc.y, logoBottom) + 12;
 
-    if (c.printout) {
-      doc.font('B').fontSize(12).fillColor(COLORS.text).text("RÉSULTATS D'ANALYSES", M + width * 0.55, M, { width: width * 0.45, align: 'right' });
-      doc.font('R').fontSize(9).fillColor(COLORS.muted).text(`Demande ${c.order.number}`, { width: width * 0.45, align: 'right' });
-      doc.text(`Imprimé le ${c.issuedAt}`, { width: width * 0.45, align: 'right' });
-    } else {
-      doc.font('B').fontSize(12).fillColor(COLORS.text).text("COMPTE RENDU D'ANALYSES", M + width * 0.55, M, { width: width * 0.45, align: 'right' });
-      doc.font('R').fontSize(9).fillColor(c.kind === 'FINAL' ? COLORS.muted : COLORS.alert).text(REPORT_KIND_LABELS[c.kind], { width: width * 0.45, align: 'right' });
-      doc.fillColor(COLORS.muted).text(`N° ${c.number} · version ${c.version}`, { width: width * 0.45, align: 'right' });
-      doc.text(`Édité le ${c.issuedAt}`, { width: width * 0.45, align: 'right' });
+    // ---------------------------------------------------------------- Titre et date d'édition
+    const titleY = doc.y;
+    doc.font('B').fontSize(13).fillColor(COLORS.text).text("RÉSULTATS D'ANALYSES", M, titleY, { width, align: 'center' });
+    const titleBottom = doc.y;
+    doc.font('R').fontSize(9).fillColor(COLORS.muted).text(c.issuedAt, M, titleY + 3, { width, align: 'right' });
+    doc.y = titleBottom;
+    if (!c.printout && c.kind !== 'FINAL') {
+      doc.font('B').fontSize(8.5).fillColor(COLORS.alert).text(REPORT_KIND_LABELS[c.kind], M, doc.y, { width, align: 'center' });
     }
-    doc.y = Math.max(headerBottom, doc.y) + 8;
-    doc.moveTo(M, doc.y).lineTo(M + width, doc.y).strokeColor(COLORS.brand).lineWidth(1).stroke();
-    doc.moveDown(0.6);
+    doc.y += 3;
+    doc.moveTo(M, doc.y).lineTo(M + width, doc.y).strokeColor(COLORS.text).lineWidth(1).stroke();
+    doc.moveDown(0.7);
 
     // ---------------------------------------------------------------- Patient / demande
     const boxTop = doc.y;
-    const col = width / 2;
+    const col = width * 0.58;
+    const right = M + col;
+    const rightW = width - col;
     const kv = (label: string, value: string | null, x: number, w: number) => {
-      doc.font('R').fontSize(8).fillColor(COLORS.muted).text(label, x, doc.y, { continued: true, width: w });
-      doc.font('B').fillColor(COLORS.text).text(` ${value ?? '—'}`, { width: w });
+      doc.font('R').fontSize(8.5).fillColor(COLORS.muted).text(`${label} `, x, doc.y, { continued: true, width: w });
+      doc.font('B').fillColor(COLORS.text).text(value ?? '—', { width: w });
     };
     doc.y = boxTop;
-    doc.font('B').fontSize(11).fillColor(COLORS.text).text(c.patient.fullName, M, doc.y, { width: col - 10 });
+    doc.font('R').fontSize(9.5).fillColor(COLORS.text).text('Nom du patient : ', M, doc.y, { continued: true, width: col - 10 });
+    doc.font('B').text(c.patient.fullName, { width: col - 10 });
     kv('Code patient :', c.patient.code, M, col - 10);
     kv('Sexe :', SEX_LABELS[c.patient.sex], M, col - 10);
-    kv('Âge au prélèvement :', c.patient.age, M, col - 10);
-    if (c.patient.birthDate) kv('Né(e) le :', c.patient.birthDate, M, col - 10);
+    if (c.patient.birthDate) kv('Date de naissance :', c.patient.birthDate, M, col - 10);
+    kv('Âge :', c.patient.age, M, col - 10);
     if (c.patient.externalId) kv('Réf. externe :', c.patient.externalId, M, col - 10);
     const leftBottom = doc.y;
     doc.y = boxTop;
-    kv('Demande :', c.order.number, M + col, col);
-    kv('Prescripteur :', c.order.prescriber, M + col, col);
-    kv('Prélevé le :', c.order.collectedAt, M + col, col);
-    kv('Reçu le :', c.order.receivedAt, M + col, col);
-    if (c.order.clinicalInfo) kv('Renseignements :', c.order.clinicalInfo, M + col, col);
+    kv('Date de demande :', c.order.requestedAt, right, rightW);
+    kv('N° de demande :', c.order.number, right, rightW);
+    kv('Prescripteur :', c.order.prescriber, right, rightW);
+    kv('Prélevé le :', c.order.collectedAt, right, rightW);
+    kv('Reçu le :', c.order.receivedAt, right, rightW);
+    if (c.order.clinicalInfo) kv('Renseignements :', c.order.clinicalInfo, right, rightW);
     doc.y = Math.max(leftBottom, doc.y) + 6;
     doc.rect(M - 6, boxTop - 6, width + 12, doc.y - boxTop + 4).strokeColor(COLORS.line).lineWidth(0.5).stroke();
-    doc.moveDown(0.8);
+    doc.moveDown(1);
 
     // ---------------------------------------------------------------- Bandeaux
     const banner = (text: string) => {
@@ -241,7 +270,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     doc.moveDown(0.8);
     doc.font('B').fontSize(9).fillColor(COLORS.text).text(`Validé par : ${c.validators.join(', ')}`, M, doc.y, { width });
     if (c.lab.directorName) doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`Biologiste responsable du laboratoire : ${c.lab.directorName}`, { width });
-    doc.font('R').fontSize(7.5).fillColor(COLORS.muted).text('Document validé et signé électroniquement. Toute modification ultérieure donne lieu à un compte rendu rectificatif.', { width });
+    doc.font('R').fontSize(7.5).fillColor(COLORS.muted).text('Document validé et signé. Toute modification ultérieure donne lieu à un compte rendu rectificatif.', { width });
 
     // ---------------------------------------------------------------- Pied de page
     const range = doc.bufferedPageRange();

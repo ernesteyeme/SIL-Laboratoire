@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { secondaryCurrencyFor, type LabSettingsDto, type LabSettingsInput, type PatientCodeReset } from '@lims/shared';
+import { LAB_LOGO_MAX_BYTES, secondaryCurrencyFor, type LabLogoInput, type LabSettingsDto, type LabSettingsInput, type PatientCodeReset } from '@lims/shared';
 import type { LabSettings } from '../../generated/prisma/client';
 import { AuditService } from '../../core/audit/audit.service';
 import { changedFields } from '../../core/audit/audit-serializer';
@@ -78,8 +78,74 @@ export class SettingsService {
   }
 
   private async toDto(s: LabSettings): Promise<LabSettingsDto> {
-    return { ...toDto(s), nextPatientCode: await this.numbering.peekPatientCode(this.prisma, s) };
+    const [nextPatientCode, logo] = await Promise.all([
+      this.numbering.peekPatientCode(this.prisma, s),
+      this.prisma.labLogo.findUnique({ where: { id: LAB_LOGO_ID }, select: { id: true } }),
+    ]);
+    return { ...toDto(s), nextPatientCode, hasLogo: !!logo };
   }
+
+  // ---------------------------------------------------------------------------
+  // Logo du laboratoire (en-tête des résultats imprimés)
+  // ---------------------------------------------------------------------------
+
+  async getLogo(): Promise<{ data: Buffer; mimeType: string; updatedAt: Date }> {
+    const logo = await this.prisma.labLogo.findUnique({ where: { id: LAB_LOGO_ID } });
+    if (!logo) throw new NotFoundError('Logo du laboratoire');
+    return { data: Buffer.from(logo.data), mimeType: logo.mimeType, updatedAt: logo.updatedAt };
+  }
+
+  async setLogo(input: LabLogoInput, actor: RequestUser): Promise<LabSettingsDto> {
+    const data = Buffer.from(input.contentBase64, 'base64');
+    if (data.length === 0) throw new BusinessRuleError('LOGO_EMPTY', 'Le fichier du logo est vide.');
+    if (data.length > LAB_LOGO_MAX_BYTES) throw new BusinessRuleError('LOGO_TOO_LARGE', 'Le logo ne doit pas dépasser 1 Mo.');
+    const detected = detectImageType(data);
+    if (!detected) throw new BusinessRuleError('LOGO_FORMAT', 'Le fichier n’est pas une image PNG ou JPEG valide.');
+    if (detected !== input.mimeType) throw new BusinessRuleError('LOGO_FORMAT', 'Le type du fichier ne correspond pas à son contenu.');
+
+    await this.prisma.$transaction(async (tx) => {
+      const previous = await tx.labLogo.findUnique({ where: { id: LAB_LOGO_ID }, select: { mimeType: true, data: true } });
+      await tx.labLogo.upsert({
+        where: { id: LAB_LOGO_ID },
+        create: { id: LAB_LOGO_ID, data: new Uint8Array(data), mimeType: detected, updatedById: actor.id },
+        update: { data: new Uint8Array(data), mimeType: detected, updatedById: actor.id },
+      });
+      await this.audit.record(tx, {
+        action: previous ? 'UPDATE' : 'CREATE',
+        entity: 'LabSettings',
+        entityId: 'logo',
+        before: previous ? { logo: `${previous.mimeType}, ${previous.data.length} octets` } : undefined,
+        after: { logo: `${detected}, ${data.length} octets` },
+        reason: previous ? 'Remplacement du logo du laboratoire' : 'Ajout du logo du laboratoire',
+      });
+    });
+    return this.get();
+  }
+
+  async deleteLogo(actor: RequestUser): Promise<LabSettingsDto> {
+    await this.prisma.$transaction(async (tx) => {
+      const previous = await tx.labLogo.findUnique({ where: { id: LAB_LOGO_ID }, select: { mimeType: true, data: true } });
+      if (!previous) return;
+      await tx.labLogo.delete({ where: { id: LAB_LOGO_ID } });
+      await this.audit.record(tx, {
+        action: 'DELETE',
+        entity: 'LabSettings',
+        entityId: 'logo',
+        before: { logo: `${previous.mimeType}, ${previous.data.length} octets` },
+        reason: `Suppression du logo du laboratoire (par ${actor.fullName})`,
+      });
+    });
+    return this.get();
+  }
+}
+
+const LAB_LOGO_ID = 1;
+
+/** Type réel de l'image d'après sa signature (PNG ou JPEG), null sinon. */
+export function detectImageType(data: Buffer): 'image/png' | 'image/jpeg' | null {
+  if (data.length >= 8 && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'image/jpeg';
+  return null;
 }
 
 function isValidTimezone(tz: string): boolean {
@@ -96,7 +162,7 @@ function auditView(s: LabSettings) {
   return rest;
 }
 
-function toDto(s: LabSettings): Omit<LabSettingsDto, 'nextPatientCode'> {
+function toDto(s: LabSettings): Omit<LabSettingsDto, 'nextPatientCode' | 'hasLogo'> {
   return {
     name: s.name,
     shortName: s.shortName,
