@@ -23,6 +23,7 @@ cd ~ && wget -O install.sh "https://raw.githubusercontent.com/ernesteyeme/SIL-La
 | Remplacer le serveur | [Changer de serveur](guides/changer-de-serveur.md) |
 | Le site ne s'ouvre pas, une alerte s'affiche | [Dépannage et entretien](guides/depannage.md) |
 | Préparer et diffuser une version (équipe technique) | [Publier une version](guides/publier-une-version.md) |
+| Décrire les champs des écrans de saisie (Nouveau patient…) | [Formulaires de saisie](formulaires/README.md) |
 
 ## La commande `lims`
 
