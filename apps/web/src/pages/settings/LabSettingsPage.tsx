@@ -4,6 +4,7 @@ import { Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
+  DRC_PROVINCES,
   formatPatientCode,
   labSettingsSchema,
   PATIENT_CODE_RESET_LABELS,
@@ -43,6 +44,7 @@ const FIELDS = [
   'professionOptions',
   'samplingPlaceOptions',
   'patientCategoryOptions',
+  'healthZoneOptions',
 ] as const;
 
 function toFormValues(s: LabSettingsDto): LabSettingsInput {
@@ -67,6 +69,7 @@ function toFormValues(s: LabSettingsDto): LabSettingsInput {
     professionOptions: s.professionOptions,
     samplingPlaceOptions: s.samplingPlaceOptions,
     patientCategoryOptions: s.patientCategoryOptions,
+    healthZoneOptions: s.healthZoneOptions as Record<string, string[]>,
   };
 }
 
@@ -191,6 +194,21 @@ export function LabSettingsPage() {
           </div>
         </Card>
 
+        <Card className="p-6">
+          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Zones de santé</h2>
+          <p className="mb-4 text-sm text-slate-500">
+            Zones de santé proposées dans la fiche patient après le choix de la province (une zone par ligne). Seules les provinces
+            renseignées proposent une liste.
+          </p>
+          <Controller
+            control={control}
+            name="healthZoneOptions"
+            render={({ field }) => (
+              <HealthZonesEditor value={(field.value ?? {}) as Record<string, string[]>} onChange={field.onChange} error={(errors.healthZoneOptions as { message?: string } | undefined)?.message} />
+            )}
+          />
+        </Card>
+
         {formError && <Alert tone="error">{formError}</Alert>}
         <Card className="p-6">
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">Accueil et caisse</h2>
@@ -257,6 +275,32 @@ export function LabSettingsPage() {
           </Button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** Zones de santé par province : choix de la province, puis une zone par ligne. */
+function HealthZonesEditor({ value, onChange, error }: { value: Record<string, string[]>; onChange: (v: Record<string, string[]>) => void; error?: string }) {
+  const [province, setProvince] = useState<string>(() => DRC_PROVINCES.find((p) => value[p]?.length) ?? 'Kinshasa');
+  const count = (p: string) => (value[p] ?? []).filter((z) => z.trim() !== '').length;
+  return (
+    <div className="grid gap-4 md:grid-cols-[18rem_1fr]">
+      <SelectField label="Province" value={province} onChange={(e) => setProvince(e.target.value)}>
+        {DRC_PROVINCES.map((p) => (
+          <option key={p} value={p}>
+            {p}
+            {count(p) > 0 ? ` (${count(p)})` : ''}
+          </option>
+        ))}
+      </SelectField>
+      <TextAreaField
+        label={`Zones de santé — ${province}`}
+        rows={10}
+        error={error}
+        hint={`${count(province)} zone(s) · provinces renseignées : ${DRC_PROVINCES.filter((p) => count(p) > 0).length} / ${DRC_PROVINCES.length}`}
+        value={(value[province] ?? []).join('\n')}
+        onChange={(e) => onChange({ ...value, [province]: e.target.value.split('\n') })}
+      />
     </div>
   );
 }

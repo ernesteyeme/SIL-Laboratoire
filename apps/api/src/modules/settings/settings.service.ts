@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  DRC_PROVINCES,
+  type HealthZoneOptions,
   DEFAULT_PATIENT_CATEGORY_OPTIONS,
   DEFAULT_PROFESSION_OPTIONS,
   DEFAULT_SAMPLING_PLACE_OPTIONS,
@@ -57,6 +59,7 @@ export class SettingsService {
           ...(input.professionOptions !== undefined ? { professionOptions: input.professionOptions } : {}),
           ...(input.samplingPlaceOptions !== undefined ? { samplingPlaceOptions: input.samplingPlaceOptions } : {}),
           ...(input.patientCategoryOptions !== undefined ? { patientCategoryOptions: input.patientCategoryOptions } : {}),
+          ...(input.healthZoneOptions !== undefined ? { healthZoneOptions: cleanHealthZones(input.healthZoneOptions) } : {}),
           ...(input.patientCodePattern !== undefined && input.patientCodeReset !== undefined
             ? { patientCodePattern: input.patientCodePattern, patientCodeReset: input.patientCodeReset }
             : {}),
@@ -178,6 +181,26 @@ export function patientOptionLists(s: Pick<LabSettings, 'professionOptions' | 's
   };
 }
 
+/** Zones de santé par province, lues depuis le JSON des paramètres (valeurs inattendues ignorées). */
+export function healthZonesOf(s: Pick<LabSettings, 'healthZoneOptions'> | null): HealthZoneOptions {
+  const raw = s?.healthZoneOptions;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: HealthZoneOptions = {};
+  for (const p of DRC_PROVINCES) {
+    const list = (raw as Record<string, unknown>)[p];
+    if (Array.isArray(list)) {
+      const zones = list.filter((z): z is string => typeof z === 'string' && z.trim() !== '');
+      if (zones.length) out[p] = zones;
+    }
+  }
+  return out;
+}
+
+/** N'enregistre que les provinces qui ont au moins une zone. */
+function cleanHealthZones(input: Record<string, string[]>): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(input).filter(([, zones]) => zones.length > 0));
+}
+
 function toDto(s: LabSettings): Omit<LabSettingsDto, 'nextPatientCode' | 'hasLogo'> {
   return {
     name: s.name,
@@ -199,6 +222,7 @@ function toDto(s: LabSettings): Omit<LabSettingsDto, 'nextPatientCode' | 'hasLog
     patientCodePattern: s.patientCodePattern,
     patientCodeReset: s.patientCodeReset as PatientCodeReset,
     ...patientOptionLists(s),
+    healthZoneOptions: healthZonesOf(s),
     updatedAt: s.updatedAt.toISOString(),
   };
 }

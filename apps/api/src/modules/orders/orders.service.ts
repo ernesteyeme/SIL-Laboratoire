@@ -32,16 +32,22 @@ export class OrdersService {
     return toPage(rows.map((r) => toOrderListItem(r, sections, canSeePrices(actor.roles as Role[]))), total, query);
   }
 
+  /** ESS déjà saisis (demandes et fiches patients), les plus fréquents d'abord. */
   async facilities(q?: string): Promise<string[]> {
     const term = q?.trim();
-    const rows = await this.prisma.labOrder.groupBy({
-      by: ['facilityName'],
-      where: { facilityName: term ? { contains: term, mode: 'insensitive' } : { not: null } },
-      _count: { _all: true },
-      orderBy: { _count: { facilityName: 'desc' } },
-      take: 20,
-    });
-    return rows.map((r) => r.facilityName).filter((n): n is string => !!n);
+    const where = { facilityName: term ? { contains: term, mode: 'insensitive' as const } : { not: null } };
+    const [fromOrders, fromPatients] = await Promise.all([
+      this.prisma.labOrder.groupBy({ by: ['facilityName'], where, _count: { _all: true }, orderBy: { _count: { facilityName: 'desc' } }, take: 20 }),
+      this.prisma.patient.groupBy({ by: ['facilityName'], where, _count: { _all: true }, orderBy: { _count: { facilityName: 'desc' } }, take: 20 }),
+    ]);
+    const counts = new Map<string, number>();
+    for (const r of [...fromOrders, ...fromPatients]) {
+      if (r.facilityName) counts.set(r.facilityName, (counts.get(r.facilityName) ?? 0) + r._count._all);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr'))
+      .slice(0, 20)
+      .map(([name]) => name);
   }
 
   async get(id: string, actor: RequestUser): Promise<OrderDetailDto> {

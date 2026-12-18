@@ -568,3 +568,40 @@ export const DEFAULT_PROFESSION_OPTIONS = [
 ];
 export const DEFAULT_SAMPLING_PLACE_OPTIONS = ['Laboratoire (sur place)', 'Consultation externe', 'Hospitalisation', 'À domicile', 'Autre structure de santé'];
 export const DEFAULT_PATIENT_CATEGORY_OPTIONS = ['Particulier (payant)', 'Assuré / conventionné', 'Programme (pris en charge)', 'Personnel', 'Indigent / gratuit'];
+
+// ---------------------------------------------------------------------------
+// Provenance du patient : province et zone de santé (v1.29.0)
+// ---------------------------------------------------------------------------
+
+/** Les 26 provinces de la RDC (Constitution de 2006, découpage effectif depuis 2015). */
+export const DRC_PROVINCES = [
+  'Bas-Uele',
+  'Équateur',
+  'Haut-Katanga',
+  'Haut-Lomami',
+  'Haut-Uele',
+  'Ituri',
+  'Kasaï',
+  'Kasaï-Central',
+  'Kasaï-Oriental',
+  'Kinshasa',
+  'Kongo-Central',
+  'Kwango',
+  'Kwilu',
+  'Lomami',
+  'Lualaba',
+  'Mai-Ndombe',
+  'Maniema',
+  'Mongala',
+  'Nord-Kivu',
+  'Nord-Ubangi',
+  'Sankuru',
+  'Sud-Kivu',
+  'Sud-Ubangi',
+  'Tanganyika',
+  'Tshopo',
+  'Tshuapa',
+] as const;
+export type DrcProvince = (typeof DRC_PROVINCES)[number];
+/** Zones de santé par province (paramètres du laboratoire). */
+export type HealthZoneOptions = Partial<Record<DrcProvince, string[]>>;

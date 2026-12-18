@@ -118,7 +118,15 @@ export function NewOrderPage() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="space-y-6">
-          <PatientPicker patient={patient} onChange={setPatient} error={errors.patientId} />
+          <PatientPicker
+            patient={patient}
+            onChange={(p) => {
+              setPatient(p);
+              // ESS habituel du patient proposé par défaut (modifiable pour cette demande).
+              if (p?.facilityName && !facilityName.trim()) setFacilityName(p.facilityName);
+            }}
+            error={errors.patientId}
+          />
           <Card className="space-y-4 p-5">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Demande</h2>
             <PrescriberPicker prescriber={prescriber} onChange={setPrescriber} />

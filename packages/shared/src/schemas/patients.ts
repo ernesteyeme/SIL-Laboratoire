@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MARITAL_STATUSES, SEXES, type MaritalStatus, type Sex } from '../enums';
+import { DRC_PROVINCES, MARITAL_STATUSES, SEXES, type MaritalStatus, type Sex } from '../enums';
 import { isValidIsoDate, parseIsoDate, todayIso } from '../clinical';
 import { optionalText, paginationQuerySchema, reasonSchema } from './common';
 
@@ -53,6 +53,10 @@ const patientFields = {
   profession: optionalText(100),
   samplingPlace: optionalText(100),
   category: optionalText(100),
+  /** Provenance : province (liste fixe), zone de santé (liste des paramètres, contrôlée par l'API), ESS (texte libre) */
+  province: z.preprocess((v) => (v === '' ? null : v), z.enum(DRC_PROVINCES, { message: 'Province invalide.' }).nullish()),
+  healthZone: optionalText(100),
+  facilityName: optionalText(150),
 };
 
 export const createPatientSchema = z
@@ -88,6 +92,9 @@ export const updatePatientSchema = z
     profession: patientFields.profession,
     samplingPlace: patientFields.samplingPlace,
     category: patientFields.category,
+    province: patientFields.province,
+    healthZone: patientFields.healthZone,
+    facilityName: patientFields.facilityName,
   })
   .strict()
   .refine((d) => Object.values(d).some((v) => v !== undefined), 'Aucune modification fournie.');
@@ -140,6 +147,9 @@ export interface PatientDto {
   profession: string | null;
   samplingPlace: string | null;
   category: string | null;
+  province: string | null;
+  healthZone: string | null;
+  facilityName: string | null;
   notes: string | null;
   isActive: boolean;
   deactivationReason: string | null;

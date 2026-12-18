@@ -22,7 +22,7 @@ import { BusinessRuleError, DomainException, NotFoundError } from '../../core/er
 import { LabContextService } from '../../core/common/lab-context.service';
 import { NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
-import { patientOptionLists } from '../settings/settings.service';
+import { healthZonesOf, patientOptionLists } from '../settings/settings.service';
 import { DUPLICATE_THRESHOLD, scoreDuplicate } from './duplicate-scoring';
 import { toPatientAuditView, toPatientDto } from './patients.mapper';
 import { PatientsRepository } from './patients.repository';
@@ -107,6 +107,9 @@ export class PatientsService {
           profession: input.profession ?? null,
           samplingPlace: input.samplingPlace ?? null,
           category: input.category ?? null,
+          province: input.province ?? null,
+          healthZone: input.healthZone ?? null,
+          facilityName: input.facilityName ?? null,
           createdById: actor.id,
           updatedById: actor.id,
         },
@@ -135,11 +138,12 @@ export class PatientsService {
    * Une valeur déjà enregistrée sur le patient reste acceptée même si elle a été retirée de la liste.
    */
   private async assertListedValues(
-    input: { profession?: string | null; samplingPlace?: string | null; category?: string | null },
+    input: { profession?: string | null; samplingPlace?: string | null; category?: string | null; province?: string | null; healthZone?: string | null },
     db: Db,
     current?: Patient,
   ): Promise<void> {
-    const lists = patientOptionLists(await db.labSettings.findUnique({ where: { id: 1 } }));
+    const settings = await db.labSettings.findUnique({ where: { id: 1 } });
+    const lists = patientOptionLists(settings);
     const checks: { value: string | null | undefined; list: string[]; previous: string | null | undefined; label: string }[] = [
       { value: input.profession, list: lists.professionOptions, previous: current?.profession, label: 'Profession' },
       { value: input.samplingPlace, list: lists.samplingPlaceOptions, previous: current?.samplingPlace, label: 'Lieu de prélèvement' },
@@ -151,6 +155,18 @@ export class PatientsService {
         'VALUE_NOT_IN_LIST',
         `${c.label} : « ${c.value} » ne figure pas dans la liste (Paramètres du laboratoire).`,
       );
+    }
+
+    // Zone de santé : doit appartenir aux zones de la province (une valeur déjà enregistrée reste acceptée).
+    const province = input.province !== undefined ? input.province : (current?.province ?? null);
+    const zone = input.healthZone !== undefined ? input.healthZone : (current?.healthZone ?? null);
+    const zoneChanged = input.healthZone !== undefined || input.province !== undefined;
+    if (zone && zoneChanged && !(zone === current?.healthZone && province === current?.province)) {
+      if (!province) throw new BusinessRuleError('VALUE_NOT_IN_LIST', 'Zone de santé : choisissez d’abord la province.');
+      const zones = healthZonesOf(settings)[province as keyof ReturnType<typeof healthZonesOf>] ?? [];
+      if (!zones.includes(zone)) {
+        throw new BusinessRuleError('VALUE_NOT_IN_LIST', `Zone de santé : « ${zone} » ne figure pas parmi les zones de ${province} (Paramètres du laboratoire).`);
+      }
     }
   }
 
@@ -199,6 +215,9 @@ export class PatientsService {
           profession: input.profession,
           samplingPlace: input.samplingPlace,
           category: input.category,
+          province: input.province,
+          healthZone: input.healthZone,
+          facilityName: input.facilityName,
           updatedById: actor.id,
         },
         tx,

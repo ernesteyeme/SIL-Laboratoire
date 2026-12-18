@@ -152,6 +152,8 @@ model LabSettings {
   professionOptions              String[] @default([]) @map("profession_options")
   samplingPlaceOptions           String[] @default([]) @map("sampling_place_options")
   patientCategoryOptions         String[] @default([]) @map("patient_category_options")
+  /// Zones de santé par province : { "<province>": ["<zone>", …] }
+  healthZoneOptions              Json     @default("{}") @map("health_zone_options")
   /// Rétrocession par défaut des prescripteurs, en % du montant encaissé (surchargeable par prescripteur).
   prescriberCommissionPercent    Decimal @default(10) @map("prescriber_commission_percent") @db.Decimal(5, 2)
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -221,6 +223,12 @@ model Patient {
   samplingPlace      String?   @map("sampling_place") @db.VarChar(100)
   /// Catégorie ou type de patient (liste des paramètres)
   category           String?   @db.VarChar(100)
+  /// Province de provenance (liste fixe des 26 provinces de la RDC)
+  province           String?   @db.VarChar(60)
+  /// Zone de santé (liste des paramètres, par province)
+  healthZone         String?   @map("health_zone") @db.VarChar(100)
+  /// ESS habituel du patient (proposé par défaut sur la nouvelle demande)
+  facilityName       String?   @map("facility_name") @db.VarChar(150)
   notes              String?   @db.VarChar(1000)
   isActive           Boolean   @default(true) @map("is_active")
   deactivatedAt      DateTime? @map("deactivated_at") @db.Timestamptz(6)
