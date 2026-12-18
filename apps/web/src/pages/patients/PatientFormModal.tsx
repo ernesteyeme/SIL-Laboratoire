@@ -7,6 +7,7 @@ import {
   birthDateFromAge,
   computeAge,
   createPatientSchema,
+  DRC_PROVINCES,
   ERROR_CODES,
   MARITAL_STATUS_LABELS,
   MARITAL_STATUSES,
@@ -22,6 +23,7 @@ import { Button } from '@/components/ui/Button';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Alert, Badge, Spinner } from '@/components/ui/feedback';
 import { Modal } from '@/components/ui/Modal';
+import { useFacilitySuggestions } from '@/features/orders';
 import { checkDuplicates, useCreatePatient, useUpdatePatient } from '@/features/patients';
 import { settingsQuery } from '@/features/settings';
 import { ApiError } from '@/lib/api';
@@ -37,7 +39,7 @@ interface Props {
 
 type FormValues = Omit<CreatePatientInput, 'confirmNotDuplicate'>;
 
-const FIELDS = ['lastName', 'middleName', 'firstName', 'sex', 'birthDate', 'phone', 'email', 'address', 'city', 'externalId', 'notes', 'maritalStatus', 'profession', 'samplingPlace', 'category'] as const;
+const FIELDS = ['lastName', 'middleName', 'firstName', 'sex', 'birthDate', 'phone', 'email', 'address', 'city', 'externalId', 'notes', 'maritalStatus', 'profession', 'samplingPlace', 'category', 'province', 'healthZone', 'facilityName'] as const;
 
 function emptyValues(p: PatientDto | null): FormValues {
   return {
@@ -57,6 +59,9 @@ function emptyValues(p: PatientDto | null): FormValues {
     profession: p?.profession ?? '',
     samplingPlace: p?.samplingPlace ?? '',
     category: p?.category ?? '',
+    province: (p?.province ?? '') as unknown as null,
+    healthZone: p?.healthZone ?? '',
+    facilityName: p?.facilityName ?? '',
   };
 }
 
@@ -101,6 +106,14 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
     }
   }, [ageMode, ageYears, setValue]);
 
+  // Provenance : les zones de santé dépendent de la province choisie.
+  const province = useWatch({ control, name: 'province' }) as string | null | undefined;
+  const zoneOptions = (province && (lists?.healthZoneOptions as Record<string, string[]> | undefined)?.[province]) || [];
+  const facilityTyped = (useWatch({ control, name: 'facilityName' }) as string | null | undefined) ?? '';
+  const facilities = useFacilitySuggestions(facilityTyped.trim());
+  const provinceField = register('province', {
+    onChange: () => setValue('healthZone', ''),
+  });
   const watched = useWatch({ control, name: ['lastName', 'middleName', 'firstName', 'sex', 'birthDate', 'phone', 'externalId'] });
   const [lastName, middleName, firstName, sex, birthDate, phone, externalId] = watched;
   const checkKey = JSON.stringify(watched);
@@ -258,6 +271,39 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
               />
             )}
           </div>
+
+          <SelectField label="Province" error={errors.province?.message} {...provinceField}>
+            <option value="">— Choisir —</option>
+            {DRC_PROVINCES.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </SelectField>
+          <ListSelect
+            label="Zone de santé"
+            options={zoneOptions}
+            current={patient?.province === province ? patient?.healthZone : null}
+            disabled={!province}
+            hint={!province ? 'Choisissez d’abord la province.' : zoneOptions.length === 0 ? 'Aucune zone de santé définie pour cette province (Paramètres du laboratoire).' : undefined}
+            error={errors.healthZone?.message}
+            {...register('healthZone')}
+          />
+          <TextField
+            label="ESS"
+            placeholder="Ex. : HGR Mama Yemo, CS Bumbu…"
+            hint="Établissement de soins de santé d’où vient le patient"
+            list="patient-ess-suggestions"
+            autoComplete="off"
+            maxLength={150}
+            error={errors.facilityName?.message}
+            {...register('facilityName')}
+          />
+          <datalist id="patient-ess-suggestions">
+            {(facilities.data ?? []).map((f) => (
+              <option key={f} value={f} />
+            ))}
+          </datalist>
         </fieldset>
 
         {!isEdit && (checking || candidates.length > 0) && (
