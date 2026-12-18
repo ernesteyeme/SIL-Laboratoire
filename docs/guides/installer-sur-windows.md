@@ -1,4 +1,4 @@
-# Installer le LIMS sur Windows (WSL 2)
+# Installer SmartLIS sur Windows (WSL 2)
 
 Le LIMS tourne sous Ubuntu. Sur un PC Windows, il s'installe dans **Ubuntu pour Windows (WSL 2)**, avec le même installateur et la même commande `lims` que sur un vrai serveur Ubuntu.
 

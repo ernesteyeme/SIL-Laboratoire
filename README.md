@@ -1,4 +1,4 @@
-# SIL — Système d'information de laboratoire (ISO 15189)
+# SmartLIS — Système d'information de laboratoire (ISO 15189)
 
 Monorepo du logiciel de gestion de laboratoire médical.
 | Étape | Contenu | État |

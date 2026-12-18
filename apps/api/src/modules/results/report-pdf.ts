@@ -83,7 +83,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
       size: 'A4',
       margins: { top: M, bottom: 60, left: M, right: M },
       bufferPages: true,
-      info: { Title: `Résultats d'analyses ${c.order.number}`, Author: c.lab.name, Subject: `Demande ${c.order.number}`, Creator: 'SIL Laboratoire' },
+      info: { Title: `Résultats d'analyses ${c.order.number}`, Author: c.lab.name, Subject: `Demande ${c.order.number}`, Creator: 'SmartLIS' },
     });
     doc.registerFont('R', join(dir, 'DejaVuSans.ttf'));
     doc.registerFont('B', join(dir, 'DejaVuSans-Bold.ttf'));

@@ -1,4 +1,4 @@
-# Installer le LIMS avec Docker
+# Installer SmartLIS avec Docker
 
 Docker démarre le LIMS en quelques minutes. Il convient à l'évaluation, à la formation et aux petits sites qui ont déjà Docker.
 
