@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SEXES, type Sex } from '../enums';
+import { MARITAL_STATUSES, SEXES, type MaritalStatus, type Sex } from '../enums';
 import { isValidIsoDate, parseIsoDate, todayIso } from '../clinical';
 import { optionalText, paginationQuerySchema, reasonSchema } from './common';
 
@@ -47,6 +47,12 @@ const patientFields = {
   /** Identifiant externe (n° de dossier hospitalier, code TARV…) */
   externalId: optionalText(50),
   notes: optionalText(1000),
+  /** État civil (liste fixe) */
+  maritalStatus: z.preprocess((v) => (v === '' ? null : v), z.enum(MARITAL_STATUSES, { message: 'État civil invalide.' }).nullish()),
+  /** Profession, lieu de prélèvement, catégorie : valeurs des listes des paramètres (contrôlées par l'API) */
+  profession: optionalText(100),
+  samplingPlace: optionalText(100),
+  category: optionalText(100),
 };
 
 export const createPatientSchema = z
@@ -78,6 +84,10 @@ export const updatePatientSchema = z
     city: patientFields.city,
     externalId: patientFields.externalId,
     notes: patientFields.notes,
+    maritalStatus: patientFields.maritalStatus,
+    profession: patientFields.profession,
+    samplingPlace: patientFields.samplingPlace,
+    category: patientFields.category,
   })
   .strict()
   .refine((d) => Object.values(d).some((v) => v !== undefined), 'Aucune modification fournie.');
@@ -126,6 +136,10 @@ export interface PatientDto {
   address: string | null;
   city: string | null;
   externalId: string | null;
+  maritalStatus: MaritalStatus | null;
+  profession: string | null;
+  samplingPlace: string | null;
+  category: string | null;
   notes: string | null;
   isActive: boolean;
   deactivationReason: string | null;

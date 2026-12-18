@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
 import { Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import {
   formatPatientCode,
   labSettingsSchema,
@@ -40,6 +40,9 @@ const FIELDS = [
   'secondaryCurrencyEnabled',
   'patientCodePattern',
   'patientCodeReset',
+  'professionOptions',
+  'samplingPlaceOptions',
+  'patientCategoryOptions',
 ] as const;
 
 function toFormValues(s: LabSettingsDto): LabSettingsInput {
@@ -61,6 +64,9 @@ function toFormValues(s: LabSettingsDto): LabSettingsInput {
     secondaryCurrencyEnabled: s.secondaryCurrencyEnabled,
     patientCodePattern: s.patientCodePattern,
     patientCodeReset: s.patientCodeReset,
+    professionOptions: s.professionOptions,
+    samplingPlaceOptions: s.samplingPlaceOptions,
+    patientCategoryOptions: s.patientCategoryOptions,
   };
 }
 
@@ -84,6 +90,7 @@ export function LabSettingsPage() {
     reset,
     watch,
     setError,
+    control,
     formState: { errors, isDirty },
   } = useForm<LabSettingsInput>({ resolver: zodResolver(labSettingsSchema) });
 
@@ -149,6 +156,38 @@ export function LabSettingsPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField label="Devise (ISO 4217)" required maxLength={3} hint="Ex. CDF, USD. Changer la devise ne convertit pas les tarifs existants du catalogue." error={errors.currency?.message} {...register('currency')} />
             <TextField label="Fuseau horaire (IANA)" required hint="Ex. Africa/Kinshasa, Africa/Lubumbashi" error={errors.timezone?.message} {...register('timezone')} />
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Listes de la fiche patient</h2>
+          <p className="mb-4 text-sm text-slate-500">
+            Valeurs proposées dans les menus déroulants de la fiche patient (une valeur par ligne). L’état civil est une liste fixe.
+          </p>
+          <div className="grid gap-4 md:grid-cols-3">
+            {(
+              [
+                ['professionOptions', 'Professions'],
+                ['samplingPlaceOptions', 'Lieux de prélèvement'],
+                ['patientCategoryOptions', 'Catégories / types de patient'],
+              ] as const
+            ).map(([name, label]) => (
+              <Controller
+                key={name}
+                control={control}
+                name={name}
+                render={({ field }) => (
+                  <TextAreaField
+                    label={label}
+                    rows={9}
+                    error={(errors[name] as { message?: string } | undefined)?.message}
+                    value={(field.value ?? []).join('\n')}
+                    onChange={(e) => field.onChange(e.target.value.split('\n'))}
+                    onBlur={field.onBlur}
+                  />
+                )}
+              />
+            ))}
           </div>
         </Card>
 

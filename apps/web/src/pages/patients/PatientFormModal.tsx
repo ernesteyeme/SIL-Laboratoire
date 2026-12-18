@@ -1,12 +1,15 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarDays, Hash, UserRoundSearch } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { forwardRef, useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useForm, useWatch } from 'react-hook-form';
 import {
   birthDateFromAge,
   computeAge,
   createPatientSchema,
   ERROR_CODES,
+  MARITAL_STATUS_LABELS,
+  MARITAL_STATUSES,
   SEX_LABELS,
   SEXES,
   todayIso,
@@ -20,6 +23,7 @@ import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Alert, Badge, Spinner } from '@/components/ui/feedback';
 import { Modal } from '@/components/ui/Modal';
 import { checkDuplicates, useCreatePatient, useUpdatePatient } from '@/features/patients';
+import { settingsQuery } from '@/features/settings';
 import { ApiError } from '@/lib/api';
 import { applyApiFieldErrors, cn, errorMessage, formatDate } from '@/lib/utils';
 
@@ -33,7 +37,7 @@ interface Props {
 
 type FormValues = Omit<CreatePatientInput, 'confirmNotDuplicate'>;
 
-const FIELDS = ['lastName', 'middleName', 'firstName', 'sex', 'birthDate', 'phone', 'email', 'address', 'city', 'externalId', 'notes'] as const;
+const FIELDS = ['lastName', 'middleName', 'firstName', 'sex', 'birthDate', 'phone', 'email', 'address', 'city', 'externalId', 'notes', 'maritalStatus', 'profession', 'samplingPlace', 'category'] as const;
 
 function emptyValues(p: PatientDto | null): FormValues {
   return {
@@ -49,10 +53,15 @@ function emptyValues(p: PatientDto | null): FormValues {
     city: p?.city ?? '',
     externalId: p?.externalId ?? '',
     notes: p?.notes ?? '',
+    maritalStatus: p?.maritalStatus ?? ('' as unknown as null),
+    profession: p?.profession ?? '',
+    samplingPlace: p?.samplingPlace ?? '',
+    category: p?.category ?? '',
   };
 }
 
 export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisting }: Props) {
+  const { data: lists } = useQuery(settingsQuery);
   const isEdit = !!patient;
   const create = useCreatePatient();
   const update = useUpdatePatient();
@@ -265,6 +274,33 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
         )}
 
         <fieldset className="grid gap-4 sm:grid-cols-2">
+          <legend className="mb-2 text-sm font-semibold text-slate-700">Situation du patient</legend>
+          <SelectField label="État civil" error={errors.maritalStatus?.message} {...register('maritalStatus')}>
+            <option value="">— Choisir —</option>
+            {MARITAL_STATUSES.map((m) => (
+              <option key={m} value={m}>
+                {MARITAL_STATUS_LABELS[m]}
+              </option>
+            ))}
+          </SelectField>
+          <ListSelect label="Profession" options={lists?.professionOptions} current={patient?.profession} error={errors.profession?.message} {...register('profession')} />
+          <ListSelect
+            label="Lieu de prélèvement"
+            options={lists?.samplingPlaceOptions}
+            current={patient?.samplingPlace}
+            error={errors.samplingPlace?.message}
+            {...register('samplingPlace')}
+          />
+          <ListSelect
+            label="Catégorie / type de patient"
+            options={lists?.patientCategoryOptions}
+            current={patient?.category}
+            error={errors.category?.message}
+            {...register('category')}
+          />
+        </fieldset>
+
+        <fieldset className="grid gap-4 sm:grid-cols-2">
           <legend className="mb-2 text-sm font-semibold text-slate-700">Contact</legend>
           <TextField label="Téléphone" type="tel" placeholder="+243 …" error={errors.phone?.message} {...register('phone')} />
           <TextField label="E-mail" type="email" error={errors.email?.message} {...register('email')} />
@@ -286,6 +322,24 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
     </Modal>
   );
 }
+
+/** Liste déroulante alimentée par les paramètres ; une valeur déjà enregistrée mais retirée de la liste reste affichée. */
+const ListSelect = forwardRef<HTMLSelectElement, ComponentProps<typeof SelectField> & { options?: string[]; current?: string | null }>(
+  function ListSelect({ options, current, ...props }, ref) {
+    const values = options ?? [];
+    return (
+      <SelectField ref={ref} {...props}>
+        <option value="">— Choisir —</option>
+        {current && !values.includes(current) && <option value={current}>{current}</option>}
+        {values.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </SelectField>
+    );
+  },
+);
 
 function DuplicatePanel({
   candidates,

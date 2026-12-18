@@ -121,6 +121,7 @@ export function PatientsPage() {
                         <p className="font-medium text-slate-900">{p.fullName}</p>
                         <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
                           {p.externalId && <span>Réf. {p.externalId}</span>}
+                          {p.category && <Badge tone="neutral">{p.category}</Badge>}
                           {!p.isActive && <Badge tone="danger">Désactivé</Badge>}
                           {!p.isActive && p.deactivationReason && <span title={p.deactivationReason}>· {p.deactivationReason}</span>}
                         </div>

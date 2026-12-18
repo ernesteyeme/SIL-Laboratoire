@@ -22,6 +22,7 @@ import { BusinessRuleError, DomainException, NotFoundError } from '../../core/er
 import { LabContextService } from '../../core/common/lab-context.service';
 import { NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
+import { patientOptionLists } from '../settings/settings.service';
 import { DUPLICATE_THRESHOLD, scoreDuplicate } from './duplicate-scoring';
 import { toPatientAuditView, toPatientDto } from './patients.mapper';
 import { PatientsRepository } from './patients.repository';
@@ -81,6 +82,8 @@ export class PatientsService {
       );
     }
 
+    await this.assertListedValues(input, this.prisma);
+
     const created = await this.prisma.$transaction(async (tx) => {
       const patient = await this.patients.create(
         {
@@ -100,6 +103,10 @@ export class PatientsService {
           city: input.city ?? null,
           externalId: input.externalId ?? null,
           notes: input.notes ?? null,
+          maritalStatus: input.maritalStatus ?? null,
+          profession: input.profession ?? null,
+          samplingPlace: input.samplingPlace ?? null,
+          category: input.category ?? null,
           createdById: actor.id,
           updatedById: actor.id,
         },
@@ -123,6 +130,30 @@ export class PatientsService {
     return toPatientDto(created);
   }
 
+  /**
+   * Profession, lieu de prélèvement et catégorie doivent figurer dans les listes des paramètres.
+   * Une valeur déjà enregistrée sur le patient reste acceptée même si elle a été retirée de la liste.
+   */
+  private async assertListedValues(
+    input: { profession?: string | null; samplingPlace?: string | null; category?: string | null },
+    db: Db,
+    current?: Patient,
+  ): Promise<void> {
+    const lists = patientOptionLists(await db.labSettings.findUnique({ where: { id: 1 } }));
+    const checks: { value: string | null | undefined; list: string[]; previous: string | null | undefined; label: string }[] = [
+      { value: input.profession, list: lists.professionOptions, previous: current?.profession, label: 'Profession' },
+      { value: input.samplingPlace, list: lists.samplingPlaceOptions, previous: current?.samplingPlace, label: 'Lieu de prélèvement' },
+      { value: input.category, list: lists.patientCategoryOptions, previous: current?.category, label: 'Catégorie de patient' },
+    ];
+    for (const c of checks) {
+      if (c.value == null || c.value === c.previous || c.list.includes(c.value)) continue;
+      throw new BusinessRuleError(
+        'VALUE_NOT_IN_LIST',
+        `${c.label} : « ${c.value} » ne figure pas dans la liste (Paramètres du laboratoire).`,
+      );
+    }
+  }
+
   async update(id: string, input: UpdatePatientInput, actor: RequestUser): Promise<PatientDto> {
     const updated = await this.prisma.$transaction(async (tx) => {
       await this.patients.lockForUpdate(id, tx);
@@ -130,6 +161,8 @@ export class PatientsService {
       if (!current.isActive) {
         throw new BusinessRuleError('PATIENT_INACTIVE', 'Ce dossier est désactivé : réactivez-le avant de le modifier.');
       }
+
+      await this.assertListedValues(input, tx, current);
 
       const lastName = input.lastName ?? current.lastName;
       const middleName = input.middleName === undefined ? current.middleName : input.middleName;
@@ -162,6 +195,10 @@ export class PatientsService {
           city: input.city,
           externalId: input.externalId,
           notes: input.notes,
+          maritalStatus: input.maritalStatus,
+          profession: input.profession,
+          samplingPlace: input.samplingPlace,
+          category: input.category,
           updatedById: actor.id,
         },
         tx,

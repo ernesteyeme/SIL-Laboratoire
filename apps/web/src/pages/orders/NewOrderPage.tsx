@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Search, Siren, UserPlus, X } from 'lucide-react';
+import { ArrowLeft, FileText, Search, Siren, UserPlus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -26,6 +26,8 @@ import { settingsQuery } from '@/features/settings';
 import { ApiError } from '@/lib/api';
 import { cn, errorMessage, formatMoney, formatTurnaround, zodFieldErrors } from '@/lib/utils';
 import { PatientFormModal } from '../patients/PatientFormModal';
+import { openProformaPrint } from '../print/ProformaPrintPage';
+import { useAuth } from '@/auth/useAuth';
 
 export function NewOrderPage() {
   const navigate = useNavigate();
@@ -54,6 +56,22 @@ export function NewOrderPage() {
       paidCents: 0,
     });
   }, [selected, coverage]);
+
+  const { user } = useAuth();
+  const printProforma = () =>
+    openProformaPrint({
+      createdAt: new Date().toISOString(),
+      currency,
+      patient: patient ? { fullName: patient.fullName, code: patient.code } : null,
+      facilityName: facilityName.trim(),
+      payerName: payerName.trim(),
+      coveragePercent: Math.min(100, Math.max(0, Math.trunc(Number(coverage) || 0))),
+      lines: selected.map((e) => ({ code: e.code, name: e.name, amount: fromCents(toCents(e.price ?? '0')) })),
+      totalAmount: fromCents(totals.totalCents),
+      thirdPartyAmount: fromCents(totals.thirdPartyCents),
+      patientAmount: fromCents(totals.patientCents),
+      preparedBy: user?.fullName ?? null,
+    });
 
   const sampleCount = new Set(selected.map((e) => e.sampleType.id)).size;
 
@@ -187,6 +205,9 @@ export function NewOrderPage() {
             )}
             <Button className="mt-4 w-full" onClick={submit} loading={create.isPending} disabled={!patient || selected.length === 0}>
               Enregistrer la demande
+            </Button>
+            <Button className="mt-2 w-full" variant="secondary" icon={FileText} onClick={printProforma} disabled={selected.length === 0}>
+              Imprimer une facture proforma
             </Button>
           </Card>
         </div>
