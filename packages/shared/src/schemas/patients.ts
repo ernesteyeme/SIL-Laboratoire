@@ -57,6 +57,8 @@ const patientFields = {
   province: z.preprocess((v) => (v === '' ? null : v), z.enum(DRC_PROVINCES, { message: 'Province invalide.' }).nullish()),
   healthZone: optionalText(100),
   facilityName: optionalText(150),
+  /** Prescripteur habituel (repris sur chaque nouvelle demande) */
+  prescriberId: z.preprocess((v) => (v === '' ? null : v), z.string().uuid('Prescripteur invalide.').nullish()),
 };
 
 export const createPatientSchema = z
@@ -95,6 +97,7 @@ export const updatePatientSchema = z
     province: patientFields.province,
     healthZone: patientFields.healthZone,
     facilityName: patientFields.facilityName,
+    prescriberId: patientFields.prescriberId,
   })
   .strict()
   .refine((d) => Object.values(d).some((v) => v !== undefined), 'Aucune modification fournie.');
@@ -150,6 +153,7 @@ export interface PatientDto {
   province: string | null;
   healthZone: string | null;
   facilityName: string | null;
+  prescriber: { id: string; displayName: string; facility: string | null } | null;
   notes: string | null;
   isActive: boolean;
   deactivationReason: string | null;

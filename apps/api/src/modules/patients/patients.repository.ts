@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { nameSearchKey, normalizeText, phoneKey, type ListPatientsQuery } from '@lims/shared';
-import type { Patient, Prisma } from '../../generated/prisma/client';
+import type { Prisma } from '../../generated/prisma/client';
 import { skipTake, statusFilter } from '../../core/common/pagination';
 import { exactCodeFirst, patientCodeWhere } from '../../core/common/patient-search';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
@@ -12,35 +12,39 @@ export interface DuplicateRow {
   external_match: boolean;
 }
 
+/** Prescripteur habituel, lu avec chaque fiche patient. */
+export const PATIENT_INCLUDE = { prescriber: { select: { id: true, title: true, lastName: true, firstName: true, facility: true } } } as const;
+export type PatientRow = Prisma.PatientGetPayload<{ include: typeof PATIENT_INCLUDE }>;
+
 @Injectable()
 export class PatientsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  findById(id: string, db: Db = this.prisma): Promise<Patient | null> {
-    return db.patient.findUnique({ where: { id } });
+  findById(id: string, db: Db = this.prisma): Promise<PatientRow | null> {
+    return db.patient.findUnique({ where: { id }, include: PATIENT_INCLUDE });
   }
 
-  findByIds(ids: string[]): Promise<Patient[]> {
-    return this.prisma.patient.findMany({ where: { id: { in: ids } } });
+  findByIds(ids: string[]): Promise<PatientRow[]> {
+    return this.prisma.patient.findMany({ where: { id: { in: ids } }, include: PATIENT_INCLUDE });
   }
 
   async lockForUpdate(id: string, db: Db): Promise<void> {
     await db.$queryRaw`SELECT 1 FROM "patients" WHERE "id" = ${id}::uuid FOR UPDATE`;
   }
 
-  create(data: Prisma.PatientUncheckedCreateInput, db: Db): Promise<Patient> {
-    return db.patient.create({ data });
+  create(data: Prisma.PatientUncheckedCreateInput, db: Db): Promise<PatientRow> {
+    return db.patient.create({ data, include: PATIENT_INCLUDE });
   }
 
-  update(id: string, data: Prisma.PatientUncheckedUpdateInput, db: Db): Promise<Patient> {
-    return db.patient.update({ where: { id }, data });
+  update(id: string, data: Prisma.PatientUncheckedUpdateInput, db: Db): Promise<PatientRow> {
+    return db.patient.update({ where: { id }, data, include: PATIENT_INCLUDE });
   }
 
   /**
    * Recherche multi-critères : code patient (complet ou partiel), jetons du nom (ordre indifférent, sans accents),
    * téléphone (n'importe quel format) ou identifiant externe.
    */
-  async findMany(query: ListPatientsQuery): Promise<[Patient[], number]> {
+  async findMany(query: ListPatientsQuery): Promise<[PatientRow[], number]> {
     const or: Prisma.PatientWhereInput[] = [];
     if (query.q) {
       const tokens = normalizeText(query.q).split(' ').filter(Boolean);
@@ -59,7 +63,7 @@ export class PatientsRepository {
       OR: or.length > 0 ? or : undefined,
     };
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.patient.findMany({ where, orderBy: [{ createdAt: 'desc' }], ...skipTake(query) }),
+      this.prisma.patient.findMany({ where, include: PATIENT_INCLUDE, orderBy: [{ createdAt: 'desc' }], ...skipTake(query) }),
       this.prisma.patient.count({ where }),
     ]);
     return [exactCodeFirst(rows, query.q ?? undefined), total];

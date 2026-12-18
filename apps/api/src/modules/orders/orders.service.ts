@@ -71,11 +71,20 @@ export class OrdersService {
         if (!patient) throw new NotFoundError('Patient', input.patientId);
         if (!patient.isActive) throw new BusinessRuleError('PATIENT_INACTIVE', 'Ce dossier patient est désactivé.');
 
+        // Prescripteur et ESS : ceux de la fiche patient, sauf s'ils sont fournis explicitement pour la demande.
+        // La demande en garde sa propre copie (reçu, bon de résultats, statistiques, rétrocession).
+        let prescriberId: string | null = null;
         if (input.prescriberId) {
           const prescriber = await tx.prescriber.findUnique({ where: { id: input.prescriberId } });
           if (!prescriber) throw new NotFoundError('Prescripteur', input.prescriberId);
           if (!prescriber.isActive) throw new BusinessRuleError('PRESCRIBER_INACTIVE', 'Ce prescripteur est désactivé.');
+          prescriberId = prescriber.id;
+        } else if (input.prescriberId === undefined && patient.prescriberId) {
+          const prescriber = await tx.prescriber.findUnique({ where: { id: patient.prescriberId }, select: { isActive: true } });
+          // Prescripteur désactivé depuis : la demande est enregistrée sans prescripteur.
+          if (prescriber?.isActive) prescriberId = patient.prescriberId;
         }
+        const facilityName = input.facilityName !== undefined ? input.facilityName : patient.facilityName;
 
         const exams = await tx.exam.findMany({
           where: { id: { in: input.examIds } },
@@ -93,10 +102,10 @@ export class OrdersService {
           {
             number: await this.numbering.orderNumber(tx, settings.timezone),
             patientId: patient.id,
-            prescriberId: input.prescriberId ?? null,
+            prescriberId,
             priority: input.priority,
             clinicalInfo: input.clinicalInfo ?? null,
-            facilityName: input.facilityName ?? null,
+            facilityName: facilityName ?? null,
             createdById: actor.id,
           },
           tx,

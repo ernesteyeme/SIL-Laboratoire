@@ -1,8 +1,11 @@
-import { formatPatientName, type MaritalStatus, type PatientDto } from '@lims/shared';
+import { formatPatientName, formatPrescriberName, type MaritalStatus, type PatientDto } from '@lims/shared';
 import type { Patient } from '../../generated/prisma/client';
 import { dateToIso } from '../../core/common/values';
 
-export function toPatientDto(p: Patient): PatientDto {
+type PrescriberRef = { id: string; title: string | null; lastName: string; firstName: string | null; facility: string | null } | null;
+
+/** `prescriber` est lu avec la fiche (PATIENT_INCLUDE) ; absent, seul l'identifiant est connu. */
+export function toPatientDto(p: Patient & { prescriber?: PrescriberRef }): PatientDto {
   return {
     id: p.id,
     code: p.code,
@@ -25,6 +28,11 @@ export function toPatientDto(p: Patient): PatientDto {
     province: p.province,
     healthZone: p.healthZone,
     facilityName: p.facilityName,
+    prescriber: p.prescriber
+      ? { id: p.prescriber.id, displayName: formatPrescriberName(p.prescriber), facility: p.prescriber.facility }
+      : p.prescriberId
+        ? { id: p.prescriberId, displayName: '—', facility: null }
+        : null,
     notes: p.notes,
     isActive: p.isActive,
     deactivationReason: p.deactivationReason,
