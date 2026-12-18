@@ -152,8 +152,6 @@ model LabSettings {
   professionOptions              String[] @default([]) @map("profession_options")
   samplingPlaceOptions           String[] @default([]) @map("sampling_place_options")
   patientCategoryOptions         String[] @default([]) @map("patient_category_options")
-  /// Zones de santé par province : { "<province>": ["<zone>", …] }
-  healthZoneOptions              Json     @default("{}") @map("health_zone_options")
   /// Rétrocession par défaut des prescripteurs, en % du montant encaissé (surchargeable par prescripteur).
   prescriberCommissionPercent    Decimal @default(10) @map("prescriber_commission_percent") @db.Decimal(5, 2)
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1592,4 +1590,28 @@ model NotificationRead {
   @@id([notificationId, userId])
   @@index([userId])
   @@map("notification_reads")
+}
+
+/// Zone de santé d'une province (référentiel importable depuis DHIS2).
+model HealthZone {
+  id         String           @id @default(uuid()) @db.Uuid
+  province   String           @db.VarChar(60)
+  name       String           @db.VarChar(100)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  facilities HealthFacility[]
+
+  @@unique([province, name])
+  @@map("health_zones")
+}
+
+/// Établissement de soins de santé (ESS) d'une zone de santé.
+model HealthFacility {
+  id           String     @id @default(uuid()) @db.Uuid
+  healthZoneId String     @map("health_zone_id") @db.Uuid
+  healthZone   HealthZone @relation(fields: [healthZoneId], references: [id], onDelete: Cascade)
+  name         String     @db.VarChar(150)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([healthZoneId, name])
+  @@map("health_facilities")
 }

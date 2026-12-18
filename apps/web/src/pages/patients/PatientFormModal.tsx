@@ -9,6 +9,7 @@ import {
   createPatientSchema,
   DRC_PROVINCES,
   ERROR_CODES,
+  OTHER_FACILITY,
   MARITAL_STATUS_LABELS,
   MARITAL_STATUSES,
   SEX_LABELS,
@@ -25,6 +26,7 @@ import { Alert, Badge, Spinner } from '@/components/ui/feedback';
 import { Modal } from '@/components/ui/Modal';
 import { PrescriberPicker, type PrescriberRef } from '@/components/prescribers/PrescriberPicker';
 import { useFacilitySuggestions } from '@/features/orders';
+import { useHealthFacilities, useHealthZones } from '@/features/geo';
 import { checkDuplicates, useCreatePatient, useUpdatePatient } from '@/features/patients';
 import { settingsQuery } from '@/features/settings';
 import { ApiError } from '@/lib/api';
@@ -89,6 +91,7 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
   useEffect(() => {
     if (!open) return;
     reset(emptyValues(patient));
+    setOtherFacility(false);
     setPrescriber(patient?.prescriber ?? null);
     setAgeMode(patient?.birthDateEstimated ? 'age' : 'date');
     setAgeYears(patient?.birthDate && patient.birthDateEstimated ? String(computeAge(patient.birthDate).years) : '');
@@ -112,11 +115,28 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
 
   // Provenance : les zones de santé dépendent de la province choisie.
   const province = useWatch({ control, name: 'province' }) as string | null | undefined;
-  const zoneOptions = (province && (lists?.healthZoneOptions as Record<string, string[]> | undefined)?.[province]) || [];
+  const zone = useWatch({ control, name: 'healthZone' }) as string | null | undefined;
+  const zonesQuery = useHealthZones(province);
+  const zoneOptions = zonesQuery.data ?? [];
+  const facilitiesQuery = useHealthFacilities(province, zone);
+  const facilityList = facilitiesQuery.data ?? [];
   const facilityTyped = (useWatch({ control, name: 'facilityName' }) as string | null | undefined) ?? '';
-  const facilities = useFacilitySuggestions(facilityTyped.trim());
+  const facilities = useFacilitySuggestions(facilityList.length > 0 ? '' : facilityTyped.trim());
+  // ESS : liste de la zone de santé, ou « Autre » (saisie libre) si l'ESS n'y figure pas.
+  const [otherFacility, setOtherFacility] = useState(false);
+  const facilityChoice = otherFacility || (facilityTyped && !facilityList.includes(facilityTyped)) ? OTHER_FACILITY : facilityTyped;
   const provinceField = register('province', {
-    onChange: () => setValue('healthZone', ''),
+    onChange: () => {
+      setValue('healthZone', '');
+      setValue('facilityName', '');
+      setOtherFacility(false);
+    },
+  });
+  const zoneField = register('healthZone', {
+    onChange: () => {
+      setValue('facilityName', '');
+      setOtherFacility(false);
+    },
   });
   const watched = useWatch({ control, name: ['lastName', 'middleName', 'firstName', 'sex', 'birthDate', 'phone', 'externalId'] });
   const [lastName, middleName, firstName, sex, birthDate, phone, externalId] = watched;
@@ -169,6 +189,10 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
+    if (facilityChoice === OTHER_FACILITY && !String(values.facilityName ?? '').trim()) {
+      setError('facilityName', { message: 'Indiquez le nom de l’ESS.' });
+      return;
+    }
     if (!isEdit && candidates.length > 0 && !confirmNotDuplicate) {
       setFormError('Des dossiers ressemblants existent : ouvrez le bon dossier ou confirmez qu’il s’agit d’un nouveau patient.');
       return;
@@ -289,25 +313,65 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
             options={zoneOptions}
             current={patient?.province === province ? patient?.healthZone : null}
             disabled={!province}
-            hint={!province ? 'Choisissez d’abord la province.' : zoneOptions.length === 0 ? 'Aucune zone de santé définie pour cette province (Paramètres du laboratoire).' : undefined}
+            hint={
+              !province
+                ? 'Choisissez d’abord la province.'
+                : !zonesQuery.isLoading && zoneOptions.length === 0
+                  ? 'Aucune zone de santé importée pour cette province (Paramètres du laboratoire).'
+                  : undefined
+            }
             error={errors.healthZone?.message}
-            {...register('healthZone')}
+            {...zoneField}
           />
-          <TextField
-            label="ESS"
-            placeholder="Ex. : HGR Mama Yemo, CS Bumbu…"
-            hint="Établissement de soins de santé d’où vient le patient"
-            list="patient-ess-suggestions"
-            autoComplete="off"
-            maxLength={150}
-            error={errors.facilityName?.message}
-            {...register('facilityName')}
-          />
+          {facilityList.length > 0 ? (
+            <SelectField
+              label="ESS"
+              value={facilityChoice}
+              hint={`${facilityList.length} ESS dans la zone de santé ${zone}`}
+              error={facilityChoice !== OTHER_FACILITY ? errors.facilityName?.message : undefined}
+              onChange={(e) => {
+                const v = e.target.value;
+                setOtherFacility(v === OTHER_FACILITY);
+                setValue('facilityName', v === OTHER_FACILITY ? '' : v, { shouldDirty: true });
+              }}
+            >
+              <option value="">— Choisir —</option>
+              {facilityList.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+              <option value={OTHER_FACILITY}>Autre (ESS non listé)</option>
+            </SelectField>
+          ) : (
+            <TextField
+              label="ESS"
+              placeholder="Ex. : HGR Mama Yemo, CS Bumbu…"
+              hint={zone && !facilitiesQuery.isLoading ? 'Aucun ESS importé pour cette zone de santé : saisissez le nom.' : 'Établissement de soins de santé d’où vient le patient'}
+              list="patient-ess-suggestions"
+              autoComplete="off"
+              maxLength={150}
+              error={errors.facilityName?.message}
+              {...register('facilityName')}
+            />
+          )}
           <datalist id="patient-ess-suggestions">
             {(facilities.data ?? []).map((f) => (
               <option key={f} value={f} />
             ))}
           </datalist>
+          {facilityList.length > 0 && facilityChoice === OTHER_FACILITY && (
+            <TextField
+              label="Nom de l’ESS (autre)"
+              required
+              placeholder="ESS qui ne figure pas dans la liste de la zone de santé"
+              autoComplete="off"
+              maxLength={150}
+              containerClassName="sm:col-span-3"
+              error={errors.facilityName?.message}
+              {...register('facilityName')}
+            />
+          )}
           <div className="sm:col-span-3">
             <PrescriberPicker
               prescriber={prescriber}

@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { DRC_PROVINCES, type HealthZoneOptions } from '../enums';
 import { optionalText } from './common';
 import { PATIENT_CODE_RESETS, patientCodePatternError, type PatientCodeReset } from '../patient-code';
 
@@ -50,11 +49,6 @@ export const labSettingsSchema = z
     professionOptions: optionList.optional(),
     samplingPlaceOptions: optionList.optional(),
     patientCategoryOptions: optionList.optional(),
-    /** Zones de santé par province (absent = inchangé) */
-    healthZoneOptions: z
-      .record(z.string(), optionList)
-      .refine((r) => Object.keys(r).every((k) => (DRC_PROVINCES as readonly string[]).includes(k)), 'Province inconnue dans les zones de santé.')
-      .optional(),
     /** Champ calculé renvoyé par l'API (prochain code) : accepté et ignoré lors d'un renvoi tel quel */
     nextPatientCode: z.string().max(40).optional(),
   })
@@ -104,8 +98,6 @@ export interface LabSettingsDto {
   professionOptions: string[];
   samplingPlaceOptions: string[];
   patientCategoryOptions: string[];
-  /** Zones de santé par province */
-  healthZoneOptions: HealthZoneOptions;
   updatedAt: string;
 }
 
