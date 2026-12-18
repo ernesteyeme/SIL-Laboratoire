@@ -10,7 +10,7 @@ import { CatalogPage } from '@/pages/catalog/CatalogPage';
 import { ExamDetailPage } from '@/pages/catalog/ExamDetailPage';
 import { PatientsPage } from '@/pages/patients/PatientsPage';
 import { PrescribersPage } from '@/pages/prescribers/PrescribersPage';
-import { ANALYSIS_ROLES, BILLING_READ_ROLES, COMMISSION_READ_ROLES, FINANCE_CASH_ROLES, INDICATORS_ROLES, STATISTICS_ROLES, INSTRUMENT_READ_ROLES, INTEROP_READ_ROLES, QC_READ_ROLES, PATIENT_READ_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
+import { ANALYSIS_ROLES, BILLING_READ_ROLES, COMMISSION_READ_ROLES, FINANCE_CASH_ROLES, INDICATORS_ROLES, STATISTICS_PAGE_ROLES, INSTRUMENT_READ_ROLES, INTEROP_READ_ROLES, QC_READ_ROLES, PATIENT_READ_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
 import { CashierPage } from '@/pages/cashier/CashierPage';
 import { PrescriberCommissionsPage } from '@/pages/cashier/PrescriberCommissionsPage';
 import { CommissionStatementPrintPage } from '@/pages/print/CommissionStatementPrintPage';
@@ -30,7 +30,7 @@ import { InteropPage } from './pages/interop/InteropPage';
 import { SetupPage } from './pages/SetupPage';
 import { InstrumentsPage } from '@/pages/instruments/InstrumentsPage';
 import { IndicatorsPage } from '@/pages/quality/IndicatorsPage';
-import { SectionStatisticsPage } from '@/pages/statistics/SectionStatisticsPage';
+import { StatisticsPage } from '@/pages/statistics/StatisticsPage';
 import { LeveyJenningsPage } from '@/pages/quality/LeveyJenningsPage';
 import { QcPage } from '@/pages/quality/QcPage';
 import { QualityIssuesPage } from '@/pages/quality/QualityIssuesPage';
@@ -218,8 +218,8 @@ export function App() {
         <Route
           path="statistiques"
           element={
-            <RequireAuth roles={STATISTICS_ROLES} module="statistiques">
-              <SectionStatisticsPage />
+            <RequireAuth roles={STATISTICS_PAGE_ROLES} module="statistiques">
+              <StatisticsPage />
             </RequireAuth>
           }
         />

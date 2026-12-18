@@ -12,19 +12,19 @@ import { Pagination } from '@/components/ui/Pagination';
 import { downloadSectionXlsx, openSectionPdf, sectionStatsQuery, statsSectionsQuery, useSectionRegister, type RegisterFilter } from '@/features/statistics';
 import { cn, errorMessage, formatDateTime } from '@/lib/utils';
 
-const BAR = '#0f766e';
-const BAR_LIGHT = '#94a3b8';
+export const BAR = '#0f766e';
+export const BAR_LIGHT = '#94a3b8';
 
-const isoLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const daysAgo = (n: number) => isoLocal(new Date(Date.now() - n * 86_400_000));
-const nf = (v: number | null, dp = 1) => (v === null ? '—' : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: dp }).format(v));
-const hours = (v: number | null) => (v === null ? '—' : v < 1 ? `${nf(v * 60, 0)} min` : `${nf(v)} h`);
-const frDate = (iso: string) => iso.split('-').reverse().join('/');
+export const isoLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const daysAgo = (n: number) => isoLocal(new Date(Date.now() - n * 86_400_000));
+export const nf = (v: number | null, dp = 1) => (v === null ? '—' : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: dp }).format(v));
+export const hours = (v: number | null) => (v === null ? '—' : v < 1 ? `${nf(v * 60, 0)} min` : `${nf(v)} h`);
+export const frDate = (iso: string) => iso.split('-').reverse().join('/');
 
-type Preset = '7' | '30' | 'month' | 'lastMonth' | 'year' | 'custom';
+export type Preset = '7' | '30' | 'month' | 'lastMonth' | 'year' | 'custom';
 type Tab = 'activity' | 'results' | 'delays' | 'register';
 
-function periodOf(preset: Preset, custom: { from: string; to: string }) {
+export function periodOf(preset: Preset, custom: { from: string; to: string }) {
   const today = isoLocal(new Date());
   switch (preset) {
     case 'custom':
@@ -45,7 +45,7 @@ function periodOf(preset: Preset, custom: { from: string; to: string }) {
 }
 
 /** Rapports et statistiques par service : activité, résultats, délais, registre ; export Excel et PDF. */
-export function SectionStatisticsPage() {
+export function SectionStatisticsPage({ embedded = false }: { embedded?: boolean }) {
   const [params, setParams] = useSearchParams();
   const sections = useQuery(statsSectionsQuery);
   const [preset, setPreset] = useState<Preset>('month');
@@ -88,10 +88,12 @@ export function SectionStatisticsPage() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader
-        title="Rapports et statistiques"
-        description="Activité, répartition des résultats, délais et registre de chaque service, pour la gestion et la remontée des données."
-      />
+      {!embedded && (
+        <PageHeader
+          title="Rapports et statistiques"
+          description="Activité, répartition des résultats, délais et registre de chaque service, pour la gestion et la remontée des données."
+        />
+      )}
 
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist" aria-label="Services">
         {sections.data.map((s) => (
@@ -99,7 +101,15 @@ export function SectionStatisticsPage() {
             key={s.id}
             role="tab"
             aria-selected={s.id === sectionId}
-            onClick={() => setParams({ service: s.id }, { replace: true })}
+            onClick={() =>
+              setParams(
+                (prev) => {
+                  prev.set('service', s.id);
+                  return prev;
+                },
+                { replace: true },
+              )
+            }
             className={cn(
               '-mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium',
               s.id === sectionId ? 'border-brand-700 text-brand-800' : 'border-transparent text-slate-500 hover:text-slate-700',
@@ -111,33 +121,7 @@ export function SectionStatisticsPage() {
       </div>
 
       <div className="mb-5 flex flex-wrap items-end gap-3">
-        <div className="flex flex-wrap rounded-md border border-slate-300 bg-white p-0.5" role="group" aria-label="Période">
-          {(
-            [
-              ['7', '7 jours'],
-              ['30', '30 jours'],
-              ['month', 'Mois en cours'],
-              ['lastMonth', 'Mois précédent'],
-              ['year', 'Année en cours'],
-              ['custom', 'Personnalisée'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              aria-pressed={preset === id}
-              onClick={() => setPreset(id)}
-              className={cn('rounded px-3 py-1.5 text-sm font-medium', preset === id ? 'bg-brand-700 text-white' : 'text-slate-600 hover:bg-slate-100')}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {preset === 'custom' && (
-          <>
-            <TextField label="Du" type="date" value={custom.from} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} containerClassName="w-40" />
-            <TextField label="Au" type="date" value={custom.to} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} containerClassName="w-40" />
-          </>
-        )}
+        <PeriodPicker preset={preset} onPreset={setPreset} custom={custom} onCustom={setCustom} />
         <div className="ml-auto flex gap-2">
           <Button variant="secondary" icon={FileSpreadsheet} loading={busy === 'xlsx'} disabled={!valid || !sectionId} onClick={() => void exportAs('xlsx')}>
             Export Excel
@@ -490,5 +474,50 @@ function RegisterTab({ sectionId, from, to }: { sectionId: string; from: string;
         </Card>
       )}
     </div>
+  );
+}
+
+/** Choix de la période : raccourcis et dates personnalisées. */
+export function PeriodPicker({
+  preset,
+  onPreset,
+  custom,
+  onCustom,
+}: {
+  preset: Preset;
+  onPreset: (p: Preset) => void;
+  custom: { from: string; to: string };
+  onCustom: (f: (c: { from: string; to: string }) => { from: string; to: string }) => void;
+}) {
+  return (
+    <>
+      <div className="flex flex-wrap rounded-md border border-slate-300 bg-white p-0.5" role="group" aria-label="Période">
+        {(
+          [
+            ['7', '7 jours'],
+            ['30', '30 jours'],
+            ['month', 'Mois en cours'],
+            ['lastMonth', 'Mois précédent'],
+            ['year', 'Année en cours'],
+            ['custom', 'Personnalisée'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            aria-pressed={preset === id}
+            onClick={() => onPreset(id)}
+            className={cn('rounded px-3 py-1.5 text-sm font-medium', preset === id ? 'bg-brand-700 text-white' : 'text-slate-600 hover:bg-slate-100')}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {preset === 'custom' && (
+        <>
+          <TextField label="Du" type="date" value={custom.from} onChange={(e) => onCustom((c) => ({ ...c, from: e.target.value }))} containerClassName="w-40" />
+          <TextField label="Au" type="date" value={custom.to} onChange={(e) => onCustom((c) => ({ ...c, to: e.target.value }))} containerClassName="w-40" />
+        </>
+      )}
+    </>
   );
 }

@@ -65,6 +65,10 @@ export const QUALITY_CLOSE_ROLES: Role[] = ['QUALITE'];
 export const INDICATORS_ROLES: Role[] = ['ADMIN', 'BIOLOGISTE', 'QUALITE'];
 /** Rapports et statistiques par service (techniciens et biologistes : leurs services). */
 export const STATISTICS_ROLES: Role[] = ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'];
+/** Activité de la réception : demandes, échantillons, examens demandés (tous services, sans résultats). */
+export const RECEPTION_STATISTICS_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'QUALITE'];
+/** Page « Rapports et statistiques » : l'un ou l'autre des rapports. */
+export const STATISTICS_PAGE_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'];
 export const INSTRUMENT_READ_ROLES: Role[] = ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'];
 export const INSTRUMENT_CONFIG_ROLES: Role[] = ['ADMIN', 'BIOLOGISTE'];
 export const INSTRUMENT_OPERATE_ROLES: Role[] = ['TECHNICIEN', 'BIOLOGISTE'];
@@ -157,7 +161,7 @@ const NAV_DEFINITIONS: Omit<NavItem, 'roles'>[] = [
     module: 'statistiques',
     label: 'Rapports et statistiques',
     icon: BarChart3,
-    description: 'Activité, résultats, délais et registre de chaque service',
+    description: 'Activité de la réception, résultats, délais et registre de chaque service',
     group: 'quality',
   },
   {

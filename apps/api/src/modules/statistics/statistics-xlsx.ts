@@ -12,7 +12,7 @@ interface Input {
 }
 
 /** Feuille avec un titre, une ligne d'en-têtes stylée, des lignes, des largeurs et un filtre automatique. */
-function sheet(wb: ExcelJS.Workbook, name: string, title: string, headers: { label: string; width: number; numFmt?: string }[], rows: (string | number | null)[][]) {
+export function sheet(wb: ExcelJS.Workbook, name: string, title: string, headers: { label: string; width: number; numFmt?: string }[], rows: (string | number | null)[][]) {
   const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 3 }] });
   ws.getCell('A1').value = title;
   ws.getCell('A1').font = { bold: true, size: 13, color: { argb: BRAND } };

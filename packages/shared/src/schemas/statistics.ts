@@ -108,3 +108,88 @@ export interface SectionRegisterRowDto {
   reference: string | null;
   validatedBy: string | null;
 }
+
+// ---------------------------------------------------------------------------
+// Activité de la réception : demandes, échantillons et examens demandés (tous services, sans résultats)
+// ---------------------------------------------------------------------------
+
+export const receptionStatsQuerySchema = sectionStatsQuerySchema;
+export type ReceptionStatsQuery = SectionStatsQuery;
+
+export const receptionRegisterQuerySchema = z
+  .object({
+    from: z.string().refine(isValidIsoDate, 'Date invalide (AAAA-MM-JJ).'),
+    to: z.string().refine(isValidIsoDate, 'Date invalide (AAAA-MM-JJ).'),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(200).default(50),
+    /** Recherche : n° de demande, code ou nom du patient, ESS, code d'examen */
+    q: z.string().trim().max(100).optional(),
+    /** Demandes annulées : exclues (défaut) ou seules */
+    cancelled: z.enum(['EXCLUDE', 'ONLY']).default('EXCLUDE'),
+  })
+  .refine((v) => v.from <= v.to, { message: 'La date de début doit précéder la date de fin.', path: ['to'] });
+export type ReceptionRegisterQuery = z.infer<typeof receptionRegisterQuerySchema>;
+
+/** Ligne de répartition : libellé, nombre de demandes, d'examens et (le cas échéant) de patients. */
+export interface ReceptionBreakdownRow {
+  label: string;
+  orders: number;
+  exams: number;
+  patients: number;
+}
+
+export interface ReceptionStatsDto {
+  period: { from: string; to: string };
+  generatedAt: string;
+  totals: {
+    /** Demandes enregistrées sur la période (hors annulées) */
+    orders: number;
+    ordersUrgent: number;
+    ordersCancelled: number;
+    /** Patients distincts des demandes de la période */
+    patients: number;
+    /** Dossiers patients créés sur la période */
+    newPatients: number;
+    examsRequested: number;
+    /** Échantillons prévus par les demandes de la période */
+    samplesExpected: number;
+    samplesCollected: number;
+    samplesReceived: number;
+    samplesRejected: number;
+    /** À l'instant : échantillons à prélever / prélevés non encore réceptionnés par le service */
+    samplesPendingCollectionNow: number;
+    samplesAwaitingReceptionNow: number;
+    /** Délai prélèvement → réception par le service (heures, médiane) */
+    collectToReceiveMedianHours: number | null;
+  };
+  /** Par jour (période ≤ 62 jours) ou par mois : `bucket` = AAAA-MM-JJ ou AAAA-MM */
+  byPeriod: { bucket: string; orders: number; exams: number; samplesCollected: number; samplesReceived: number }[];
+  granularity: 'day' | 'month';
+  bySection: ReceptionBreakdownRow[];
+  byExam: { examCode: string; examName: string; section: string; requested: number }[];
+  bySampleType: { sampleType: string; expected: number; collected: number; received: number; rejected: number }[];
+  byFacility: ReceptionBreakdownRow[];
+  byPrescriber: ReceptionBreakdownRow[];
+  byPatientCategory: ReceptionBreakdownRow[];
+  bySamplingPlace: ReceptionBreakdownRow[];
+  bySex: ReceptionBreakdownRow[];
+  byStatus: { status: string; orders: number }[];
+}
+
+export interface ReceptionRegisterRowDto {
+  createdAt: string;
+  orderNumber: string;
+  priority: string;
+  status: string;
+  patientCode: string;
+  patientName: string;
+  sex: Sex;
+  age: string | null;
+  category: string | null;
+  facilityName: string | null;
+  prescriber: string | null;
+  examCodes: string[];
+  samples: number;
+  samplesCollected: number;
+  createdBy: string | null;
+}

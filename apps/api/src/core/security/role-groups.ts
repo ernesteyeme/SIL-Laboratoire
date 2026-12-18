@@ -58,6 +58,8 @@ export const ROLE_GROUPS = {
   QUALITY_CLOSE: ['QUALITE'],
   /** Rapports et statistiques par service (techniciens et biologistes : leurs services seulement). */
   STATISTICS: ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'],
+  /** Activité de la réception : demandes, échantillons, examens demandés (tous services, sans résultats). */
+  RECEPTION_STATISTICS: ['ADMIN', 'RECEPTION', 'QUALITE'],
   /** Tableau de bord des indicateurs qualité. */
   INDICATORS: ['ADMIN', 'BIOLOGISTE', 'QUALITE'],
   /** Consultation des automates, des messages reçus et de la file à traiter. */
