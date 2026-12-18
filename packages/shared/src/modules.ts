@@ -43,7 +43,7 @@ export const APP_MODULE_INFO: Record<AppModule, AppModuleInfo> = {
   ciq: { label: 'Contrôle qualité (CIQ)', roles: ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'] },
   'non-conformites': { label: 'Non-conformités', roles: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'] },
   indicateurs: { label: 'Indicateurs qualité', roles: ['ADMIN', 'BIOLOGISTE', 'QUALITE'] },
-  statistiques: { label: 'Rapports et statistiques par service', roles: ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'] },
+  statistiques: { label: 'Rapports et statistiques (réception, services)', roles: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'] },
   patients: { label: 'Patients', roles: PATIENT_READ },
   prescripteurs: { label: 'Prescripteurs', roles: PATIENT_READ },
   catalogue: { label: 'Catalogue des examens', roles: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'] },
