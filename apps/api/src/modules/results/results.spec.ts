@@ -297,13 +297,24 @@ describe('ResultsService – habilitations par service', () => {
 
     const forTech = await service.getOrderResults('o1', tech);
     expect(forTech.items.map((i) => i.examCode)).toEqual(['NFS']);
-    expect(forTech.hiddenItems).toBe(1);
+    // Les examens des autres services ne sont même pas comptés.
+    expect(forTech.hiddenItems).toBe(0);
     expect(repo.listReports).not.toHaveBeenCalled();
 
     const admin = { id: 'u-admin', username: 'admin', fullName: 'Admin', roles: ['ADMIN'] } as RequestUser;
     const forAdmin = await service.getOrderResults('o1', admin);
     expect(forAdmin.items.map((i) => i.examCode).sort()).toEqual(['GLY', 'NFS']);
     expect(forAdmin.hiddenItems).toBe(0);
+  });
+
+  it('une demande sans examen des services du technicien est introuvable pour lui', async () => {
+    const bioch = item({ id: 'i2', examCode: 'GLY', exam: { turnaroundHours: 4, section: { id: 'sec-bioch', name: 'Biochimie', displayOrder: 2 } } });
+    repo.findOrder.mockResolvedValue({
+      id: 'o2', number: 'DEM-2', status: 'RECEIVED', priority: 'ROUTINE', createdAt: new Date(), clinicalInfo: null, prescriber: null,
+      patientId: 'p1', patient: { id: 'p1', code: 'P1', lastName: 'A', firstName: 'B', sex: 'FEMALE', birthDate: null, birthDateEstimated: false, phone: null },
+      items: [bioch],
+    } as never);
+    await expect(service.getOrderResults('o2', tech)).rejects.toMatchObject({ status: 404 });
   });
 
   it('un compte de service d’automate (sans rôle) n’est pas limité à un service', async () => {

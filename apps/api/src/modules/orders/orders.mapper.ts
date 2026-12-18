@@ -2,11 +2,15 @@ import {
   formatPrescriberName,
   fromCents,
   toCents,
+  type AnalysisStatus,
   type OrderDetailDto,
   type OrderListItemDto,
+  type OrderStatus,
   type SampleContextDto,
   type SampleDto,
+  type SampleStatus,
 } from '@lims/shared';
+import { computeOrderStatus } from './order-status';
 import { toPatientSummary } from '../billing/billing.mapper';
 import type { OrderDetailRow, OrderListRow, SampleContextRow, SampleRow } from './orders.repository';
 
@@ -50,17 +54,37 @@ export function sampleUserIds(samples: SampleRow[]): (string | null)[] {
   return samples.flatMap((s) => [s.collectedById, s.receivedById, ...s.nonConformities.map((n) => n.recordedById)]);
 }
 
+/**
+ * Statut vu par un service : calculé sur ses seuls examens et échantillons, pour qu'un examen d'un autre
+ * service (non prélevé, non validé…) ne change pas ce que voit le technicien. Sans restriction : statut enregistré.
+ */
+function sectionStatus(
+  o: {
+    status: OrderStatus;
+    items: { analysisStatus: AnalysisStatus; exam: { sectionId: string } }[];
+    samples: { status: SampleStatus; items: { exam: { sectionId: string } }[] }[];
+  },
+  sections: VisibleSections,
+): OrderStatus {
+  if (!sections || o.status === 'CANCELLED') return o.status;
+  return computeOrderStatus(
+    o.samples.map((s) => ({ status: s.status, itemCount: s.items.filter(visible(sections)).length })),
+    false,
+    o.items.filter(visible(sections)).map((i) => i.analysisStatus),
+  );
+}
+
 export function toOrderListItem(o: OrderListRow, sections: VisibleSections = null, prices = true): OrderListItemDto {
   return {
     id: o.id,
     number: o.number,
-    status: o.status,
     priority: o.priority,
     patient: toPatientSummary(o.patient),
     prescriberName: o.prescriber ? formatPrescriberName(o.prescriber) : null,
     examCodes: o.items.filter(visible(sections)).map((i) => i.examCode),
     createdAt: o.createdAt.toISOString(),
     invoiceStatus: prices ? (o.invoice?.status ?? null) : null,
+    status: sectionStatus(o, sections),
   };
 }
 
@@ -75,7 +99,6 @@ export function toOrderDetail(
   return {
     id: o.id,
     number: o.number,
-    status: o.status,
     priority: o.priority,
     patient: toPatientSummary(o.patient),
     prescriberName: o.prescriber ? formatPrescriberName(o.prescriber) : null,
@@ -99,7 +122,9 @@ export function toOrderDetail(
     })),
     // Un technicien ne voit que les échantillons destinés à ses services.
     samples: o.samples.filter((s) => !sections || s.items.some(visible(sections))).map((s) => toSampleDto(s, names, sections)),
-    hiddenItems: o.items.length - items.length,
+    // Les examens des autres services ne sont ni montrés ni comptés.
+    hiddenItems: sections ? 0 : o.items.length - items.length,
+    status: sectionStatus(o, sections),
     invoice: prices && o.invoice
       ? {
           id: o.invoice.id,
