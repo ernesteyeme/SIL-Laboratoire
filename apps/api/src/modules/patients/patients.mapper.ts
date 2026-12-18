@@ -1,4 +1,4 @@
-import { formatPatientName, type PatientDto } from '@lims/shared';
+import { formatPatientName, type MaritalStatus, type PatientDto } from '@lims/shared';
 import type { Patient } from '../../generated/prisma/client';
 import { dateToIso } from '../../core/common/values';
 
@@ -18,6 +18,10 @@ export function toPatientDto(p: Patient): PatientDto {
     address: p.address,
     city: p.city,
     externalId: p.externalId,
+    maritalStatus: (p.maritalStatus as MaritalStatus | null) ?? null,
+    profession: p.profession,
+    samplingPlace: p.samplingPlace,
+    category: p.category,
     notes: p.notes,
     isActive: p.isActive,
     deactivationReason: p.deactivationReason,

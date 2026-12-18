@@ -2,6 +2,15 @@ import { z } from 'zod';
 import { optionalText } from './common';
 import { PATIENT_CODE_RESETS, patientCodePatternError, type PatientCodeReset } from '../patient-code';
 
+/** Liste d'options : sans vide ni doublon (casse ignorée), 100 caractères et 100 valeurs au plus. */
+const optionList = z
+  .array(z.string().trim().max(100, '100 caractères au plus par valeur.'))
+  .max(100, '100 valeurs au plus.')
+  .transform((list) => {
+    const seen = new Set<string>();
+    return list.filter((v) => v !== '' && !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase()));
+  });
+
 export const labSettingsSchema = z
   .object({
     name: z.string().trim().min(2, 'Le nom du laboratoire est obligatoire.').max(200),
@@ -36,6 +45,10 @@ export const labSettingsSchema = z
     patientCodePattern: z.string().trim().toUpperCase().max(40).optional(),
     /** Remise à zéro du numéro d'ordre (absent = inchangée) */
     patientCodeReset: z.enum(PATIENT_CODE_RESETS).optional(),
+    /** Listes déroulantes de la fiche patient (absentes = inchangées) */
+    professionOptions: optionList.optional(),
+    samplingPlaceOptions: optionList.optional(),
+    patientCategoryOptions: optionList.optional(),
     /** Champ calculé renvoyé par l'API (prochain code) : accepté et ignoré lors d'un renvoi tel quel */
     nextPatientCode: z.string().max(40).optional(),
   })
@@ -81,6 +94,10 @@ export interface LabSettingsDto {
   nextPatientCode: string;
   /** Logo du laboratoire enregistré (imprimé en tête des résultats) */
   hasLogo: boolean;
+  /** Listes de la fiche patient (listes de départ si aucune n'a été enregistrée) */
+  professionOptions: string[];
+  samplingPlaceOptions: string[];
+  patientCategoryOptions: string[];
   updatedAt: string;
 }
 

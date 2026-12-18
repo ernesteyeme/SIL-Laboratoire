@@ -24,6 +24,7 @@ import { OrdersPage } from '@/pages/orders/OrdersPage';
 import { CashSessionPrintPage } from '@/pages/print/CashSessionPrintPage';
 import { LabelsPrintPage } from '@/pages/print/LabelsPrintPage';
 import { ReceiptPrintPage } from '@/pages/print/ReceiptPrintPage';
+import { ProformaPrintPage } from '@/pages/print/ProformaPrintPage';
 import { InstrumentDetailPage } from '@/pages/instruments/InstrumentDetailPage';
 import { InteropPage } from './pages/interop/InteropPage';
 import { SetupPage } from './pages/SetupPage';
@@ -50,6 +51,14 @@ export function App() {
         element={
           <RequireAuth roles={PATIENT_READ_ROLES} module="demandes">
             <LabelsPrintPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/impression/proforma"
+        element={
+          <RequireAuth roles={REGISTRATION_WRITE_ROLES} module="demandes">
+            <ProformaPrintPage />
           </RequireAuth>
         }
       />

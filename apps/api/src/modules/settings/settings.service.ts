@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { LAB_LOGO_MAX_BYTES, secondaryCurrencyFor, type LabLogoInput, type LabSettingsDto, type LabSettingsInput, type PatientCodeReset } from '@lims/shared';
+import {
+  DEFAULT_PATIENT_CATEGORY_OPTIONS,
+  DEFAULT_PROFESSION_OPTIONS,
+  DEFAULT_SAMPLING_PLACE_OPTIONS,
+  LAB_LOGO_MAX_BYTES, secondaryCurrencyFor, type LabLogoInput, type LabSettingsDto, type LabSettingsInput, type PatientCodeReset } from '@lims/shared';
 import type { LabSettings } from '../../generated/prisma/client';
 import { AuditService } from '../../core/audit/audit.service';
 import { changedFields } from '../../core/audit/audit-serializer';
@@ -50,6 +54,9 @@ export class SettingsService {
           requirePaymentBeforeCollection: input.requirePaymentBeforeCollection,
           secondaryCurrencyEnabled: input.secondaryCurrencyEnabled,
           // Format du code patient : modifié seulement s'il est transmis
+          ...(input.professionOptions !== undefined ? { professionOptions: input.professionOptions } : {}),
+          ...(input.samplingPlaceOptions !== undefined ? { samplingPlaceOptions: input.samplingPlaceOptions } : {}),
+          ...(input.patientCategoryOptions !== undefined ? { patientCategoryOptions: input.patientCategoryOptions } : {}),
           ...(input.patientCodePattern !== undefined && input.patientCodeReset !== undefined
             ? { patientCodePattern: input.patientCodePattern, patientCodeReset: input.patientCodeReset }
             : {}),
@@ -162,6 +169,15 @@ function auditView(s: LabSettings) {
   return rest;
 }
 
+/** Listes effectives de la fiche patient : celles du laboratoire, ou les listes de départ si aucune n'est enregistrée. */
+export function patientOptionLists(s: Pick<LabSettings, 'professionOptions' | 'samplingPlaceOptions' | 'patientCategoryOptions'> | null) {
+  return {
+    professionOptions: s?.professionOptions.length ? s.professionOptions : DEFAULT_PROFESSION_OPTIONS,
+    samplingPlaceOptions: s?.samplingPlaceOptions.length ? s.samplingPlaceOptions : DEFAULT_SAMPLING_PLACE_OPTIONS,
+    patientCategoryOptions: s?.patientCategoryOptions.length ? s.patientCategoryOptions : DEFAULT_PATIENT_CATEGORY_OPTIONS,
+  };
+}
+
 function toDto(s: LabSettings): Omit<LabSettingsDto, 'nextPatientCode' | 'hasLogo'> {
   return {
     name: s.name,
@@ -182,6 +198,7 @@ function toDto(s: LabSettings): Omit<LabSettingsDto, 'nextPatientCode' | 'hasLog
     secondaryCurrency: secondaryCurrencyFor(s.currency, s.secondaryCurrencyEnabled),
     patientCodePattern: s.patientCodePattern,
     patientCodeReset: s.patientCodeReset as PatientCodeReset,
+    ...patientOptionLists(s),
     updatedAt: s.updatedAt.toISOString(),
   };
 }

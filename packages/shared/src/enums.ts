@@ -534,3 +534,37 @@ export function canSeePrices(roles: readonly Role[]): boolean {
  * et la réception (toute la demande).
  */
 export const RESULTS_PRINT_ROLES = ['RECEPTION', 'TECHNICIEN', 'BIOLOGISTE'] as const satisfies readonly Role[];
+
+// ---------------------------------------------------------------------------
+// Fiche patient : listes déroulantes (v1.23.0)
+// ---------------------------------------------------------------------------
+
+export const MARITAL_STATUSES = ['CELIBATAIRE', 'MARIE', 'DIVORCE', 'VEUF', 'UNION_LIBRE'] as const;
+export type MaritalStatus = (typeof MARITAL_STATUSES)[number];
+export const MARITAL_STATUS_LABELS: Record<MaritalStatus, string> = {
+  CELIBATAIRE: 'Célibataire',
+  MARIE: 'Marié(e)',
+  DIVORCE: 'Divorcé(e)',
+  VEUF: 'Veuf / veuve',
+  UNION_LIBRE: 'Union libre',
+};
+
+/** Listes de départ ; l'administrateur les adapte dans Paramètres du laboratoire. */
+export const DEFAULT_PROFESSION_OPTIONS = [
+  'Élève / étudiant',
+  'Enseignant',
+  'Fonctionnaire',
+  'Personnel de santé',
+  'Militaire / policier',
+  'Commerçant',
+  'Agriculteur / éleveur',
+  'Ouvrier / artisan',
+  'Chauffeur / transporteur',
+  'Ménagère',
+  'Sans emploi',
+  'Retraité',
+  'Enfant non scolarisé',
+  'Autre',
+];
+export const DEFAULT_SAMPLING_PLACE_OPTIONS = ['Laboratoire (sur place)', 'Consultation externe', 'Hospitalisation', 'À domicile', 'Autre structure de santé'];
+export const DEFAULT_PATIENT_CATEGORY_OPTIONS = ['Particulier (payant)', 'Assuré / conventionné', 'Programme (pris en charge)', 'Personnel', 'Indigent / gratuit'];
