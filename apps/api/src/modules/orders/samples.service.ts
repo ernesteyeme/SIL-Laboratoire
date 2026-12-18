@@ -18,6 +18,7 @@ import { BusinessRuleError, DomainException, NotFoundError } from '../../core/er
 import { NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 import { SectionAccessService } from '../../core/security/section-access.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { sampleUserIds, toSampleContext } from './orders.mapper';
 import { OrdersRepository, type SampleContextRow } from './orders.repository';
 import { ResultsService } from '../results/results.service';
@@ -51,6 +52,7 @@ export class SamplesService {
     private readonly audit: AuditService,
     private readonly results: ResultsService,
     private readonly sections: SectionAccessService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Un technicien ou un biologiste ne voit que les échantillons destinés à ses services. */
@@ -101,6 +103,8 @@ export class SamplesService {
         after: sampleAuditView(next),
         reason: 'Prélèvement',
       });
+      // L'échantillon part au service : son personnel est notifié (une notification par service concerné).
+      await this.notifications.sampleSent(tx, { sample, order: sample.order, actorId: actor.id });
     });
     return this.getById(id, actor);
   }

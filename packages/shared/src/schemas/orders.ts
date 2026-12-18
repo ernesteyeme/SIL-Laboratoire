@@ -197,3 +197,25 @@ export interface SampleContextDto extends SampleDto {
   order: { id: string; number: string; priority: OrderPriority; status: OrderStatus; createdAt: string; clinicalInfo: string | null };
   patient: PatientSummaryDto;
 }
+
+// ---------------------------------------------------------------------------
+// Notifications des services (v1.22.0)
+// ---------------------------------------------------------------------------
+
+export interface SectionNotificationDto {
+  id: string;
+  kind: 'SAMPLE_SENT';
+  section: { id: string; name: string };
+  title: string;
+  body: string | null;
+  /** Lien interne (ex. /echantillons?numero=2612180001) */
+  link: string | null;
+  urgent: boolean;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface NotificationsDto {
+  items: SectionNotificationDto[];
+  unread: number;
+}
