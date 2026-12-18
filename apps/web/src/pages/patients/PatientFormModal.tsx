@@ -30,6 +30,7 @@ import { useHealthFacilities, useHealthZones } from '@/features/geo';
 import { checkDuplicates, useCreatePatient, useUpdatePatient } from '@/features/patients';
 import { settingsQuery } from '@/features/settings';
 import { ApiError } from '@/lib/api';
+import { enterToNextField } from '@/lib/enterNavigation';
 import { applyApiFieldErrors, cn, errorMessage, formatDate } from '@/lib/utils';
 
 interface Props {
@@ -236,7 +237,7 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
         </>
       }
     >
-      <form id="patient-form" onSubmit={onSubmit} noValidate className="space-y-5">
+      <form id="patient-form" onSubmit={onSubmit} onKeyDown={enterToNextField} noValidate className="space-y-5">
         {formError && <Alert tone={candidates.length > 0 ? 'warning' : 'error'}>{formError}</Alert>}
 
         <fieldset className="grid gap-4 sm:grid-cols-3">
