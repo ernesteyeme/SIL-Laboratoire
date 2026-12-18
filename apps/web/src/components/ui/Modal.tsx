@@ -20,7 +20,17 @@ export function Modal({ open, title, description, onClose, children, footer, siz
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // showModal() place le curseur sur le premier élément (souvent le bouton ×) : on le remet sur le champ
+      // marqué autoFocus, sinon sur le premier champ de saisie, pour pouvoir taper tout de suite.
+      requestAnimationFrame(() => {
+        const field =
+          dialog.querySelector<HTMLElement>('[data-autofocus]') ??
+          dialog.querySelector<HTMLElement>('form input:not([type=hidden]):not([disabled]), form select:not([disabled]), form textarea:not([disabled])');
+        field?.focus();
+      });
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
 

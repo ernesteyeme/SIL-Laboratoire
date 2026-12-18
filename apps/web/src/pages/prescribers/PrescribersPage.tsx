@@ -14,6 +14,7 @@ import { Card, PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import { useCreatePrescriber, usePrescribers, useUpdatePrescriber, type PrescribersFilter } from '@/features/prescribers';
+import { enterToNextField } from '@/lib/enterNavigation';
 import { applyApiFieldErrors, errorMessage } from '@/lib/utils';
 
 export function PrescribersPage() {
@@ -221,7 +222,7 @@ function PrescriberFormModal({
         </>
       }
     >
-      <form id="prescriber-form" onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-3">
+      <form id="prescriber-form" onSubmit={onSubmit} onKeyDown={enterToNextField} noValidate className="grid gap-4 sm:grid-cols-3">
         {formError && (
           <Alert tone="error" className="sm:col-span-3">
             {formError}
