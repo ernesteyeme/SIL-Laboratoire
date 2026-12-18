@@ -28,3 +28,4 @@ export * from './schemas/interop';
 export * from './schemas/setup';
 export * from './schemas/statistics';
 export * from './schemas/geo';
+export * from './schemas/equipment';

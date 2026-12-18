@@ -107,6 +107,7 @@ export function toAnalysisItemDto(item: AnalysisItemRow, names: Map<string, stri
     results: item.results.map((r) => toResultDto(r, names, previous)),
     alerts,
     biologistComment: item.biologistComment,
+    equipment: item.equipmentName && item.technique ? { id: item.equipmentId, name: item.equipmentName, technique: item.technique } : null,
     technicalValidatedBy: item.technicalValidatedById ? (names.get(item.technicalValidatedById) ?? null) : null,
     technicalValidatedAt: item.technicalValidatedAt?.toISOString() ?? null,
     validatedBy: item.validatedById ? (names.get(item.validatedById) ?? null) : null,

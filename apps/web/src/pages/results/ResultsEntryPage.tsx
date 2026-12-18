@@ -34,7 +34,7 @@ import { RESULTS_PRINT_ROLES } from '@lims/shared';
 import { useAuth } from '@/auth/useAuth';
 import { AnalysisStatusBadge, OrderStatusBadge, PriorityBadge, ResultFlagMark } from '@/components/labels';
 import { Button } from '@/components/ui/Button';
-import { TextAreaField, TextField } from '@/components/ui/Field';
+import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Alert, Badge, LoadingBlock } from '@/components/ui/feedback';
 import { Modal } from '@/components/ui/Modal';
 import { Card } from '@/components/ui/PageHeader';
@@ -49,6 +49,7 @@ import {
   useValidateResults,
 } from '@/features/results';
 import { ApiError } from '@/lib/api';
+import { lastEquipmentOf, rememberEquipment, useEquipment } from '@/features/equipment';
 import { cn, errorMessage, formatDate, formatDateTime, zodFieldErrors } from '@/lib/utils';
 import { NotFoundPage } from '../NotFoundPage';
 
@@ -260,6 +261,20 @@ function ExamCard({
   const [modal, setModal] = useState<'return' | 'amend' | null>(null);
   const [ackAlert, setAckAlert] = useState<CriticalAlertDto | null>(null);
 
+  // Appareil et technique : choisis à la saisie, imprimés sur le bon de résultats sous le nom de l'examen.
+  const equipmentList = useEquipment(item.section.id, true, editable);
+  const savedEquipment = item.equipment?.id ?? '';
+  const defaultEquipment = useMemo(() => {
+    if (savedEquipment) return savedEquipment;
+    const list = equipmentList.data ?? [];
+    const last = lastEquipmentOf(item.section.id);
+    if (last && list.some((e) => e.id === last)) return last;
+    return list.length === 1 ? list[0].id : '';
+  }, [savedEquipment, equipmentList.data, item.section.id]);
+  const [equipmentId, setEquipmentId] = useState(defaultEquipment);
+  useEffect(() => setEquipmentId(defaultEquipment), [defaultEquipment]);
+  const equipmentChanged = editable && equipmentId !== savedEquipment;
+
   useEffect(() => {
     setDrafts(initial);
     setFieldErrors({});
@@ -269,7 +284,7 @@ function ExamCard({
   }, [highlighted]);
 
   const changed = item.results.filter((r) => drafts[r.id] && (drafts[r.id].value !== initial[r.id].value || drafts[r.id].comment !== initial[r.id].comment));
-  const dirty = changed.length > 0;
+  const dirty = changed.length > 0 || equipmentChanged;
   const openAlerts = item.alerts.filter((a) => !a.acknowledgedAt);
 
   const run = async (fn: () => Promise<unknown>, success: string) => {
@@ -288,10 +303,15 @@ function ExamCard({
   const submitSave = () =>
     run(async () => {
       setFieldErrors({});
+      const rows = changed.length > 0 ? changed : item.results;
       await save.mutateAsync({
         itemId: item.id,
-        body: { results: changed.map((r) => ({ resultId: r.id, value: drafts[r.id].value, comment: drafts[r.id].comment || undefined })) },
+        body: {
+          results: rows.map((r) => ({ resultId: r.id, value: drafts[r.id].value, comment: drafts[r.id].comment || undefined })),
+          ...(equipmentChanged ? { equipmentId: equipmentId || null } : {}),
+        },
       });
+      if (equipmentChanged) rememberEquipment(item.section.id, equipmentId || null);
     }, `${item.examCode} : résultats enregistrés.`);
 
   /** Entrée passe au champ suivant (saisie au clavier ou à la douchette sans souris). */
@@ -502,6 +522,27 @@ function ExamCard({
 
           {/* Actions */}
           <div className="flex flex-wrap items-end justify-end gap-2">
+            {editable && (equipmentList.data?.length ?? 0) > 0 && (
+              <SelectField
+                label="Appareil / technique"
+                value={equipmentId}
+                onChange={(e) => setEquipmentId(e.target.value)}
+                containerClassName="mr-auto w-80"
+                hint={equipmentChanged ? 'Enregistré avec les résultats.' : undefined}
+              >
+                <option value="">— Aucun —</option>
+                {(equipmentList.data ?? []).map((eq) => (
+                  <option key={eq.id} value={eq.id}>
+                    {eq.name} — {eq.technique}
+                  </option>
+                ))}
+              </SelectField>
+            )}
+            {!editable && item.equipment && (
+              <p className="mr-auto self-center text-sm text-slate-600">
+                Technique : <strong className="text-slate-800">{item.equipment.technique}</strong> — {item.equipment.name}
+              </p>
+            )}
             {editable && (
               <>
                 <Button variant="secondary" icon={Save} disabled={!dirty} loading={save.isPending} onClick={() => void submitSave()}>

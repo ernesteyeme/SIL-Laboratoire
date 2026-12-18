@@ -94,6 +94,7 @@ export const AUDIT_ENTITIES = [
   'AccountingPeriod',
   'CashOperation',
   'CashOperationCategory',
+  'LabEquipment',
 ] as const;
 export type AuditEntity = (typeof AUDIT_ENTITIES)[number];
 
@@ -136,6 +137,7 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntity, string> = {
   AccountingPeriod: 'Période comptable',
   CashOperation: 'Opération de caisse',
   CashOperationCategory: 'Rubrique de caisse',
+  LabEquipment: 'Appareil et technique',
 };
 
 // ---------------------------------------------------------------------------
