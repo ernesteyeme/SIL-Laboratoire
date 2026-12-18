@@ -141,6 +141,8 @@ export class ResultsService {
     const allowed = await this.sections.allowedSections(actor);
     const order = allowed ? { ...found, items: found.items.filter((i) => allowed.has(i.exam.section.id)) } : found;
     const hiddenItems = found.items.length - order.items.length;
+    // Cloisonnement : une demande sans examen des services de la personne n'existe pas pour elle.
+    if (allowed && order.items.length === 0) throw new NotFoundError('Demande', orderId);
     const [reports, previous] = await Promise.all([
       hiddenItems > 0 ? Promise.resolve([]) : this.repo.listReports(orderId),
       this.repo.previousResults(
@@ -165,7 +167,8 @@ export class ResultsService {
       },
       patient: toPatientSummary(order.patient),
       items: sorted.map((i) => toAnalysisItemDto(i, names, previous as PreviousMap)),
-      hiddenItems,
+      // Les examens des autres services ne sont ni montrés ni comptés.
+      hiddenItems: allowed ? 0 : hiddenItems,
       reports: reports.map((r) => toReportDto(r, names)),
     };
   }

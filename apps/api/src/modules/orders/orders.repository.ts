@@ -16,7 +16,8 @@ export const sampleInclude = {
 export const orderListInclude = {
   patient: true,
   prescriber: true,
-  items: { select: { examCode: true, exam: { select: { sectionId: true } } }, orderBy: { examCode: 'asc' } },
+  items: { select: { examCode: true, analysisStatus: true, exam: { select: { sectionId: true } } }, orderBy: { examCode: 'asc' } },
+  samples: { select: { status: true, items: { select: { exam: { select: { sectionId: true } } } } } },
   invoice: { select: { status: true } },
 } as const satisfies Prisma.LabOrderInclude;
 
@@ -60,12 +61,14 @@ export class OrdersRepository {
     return db.labOrder.findUnique({ where: { id }, include: orderDetailInclude });
   }
 
-  async listOrders(query: ListOrdersQuery): Promise<[OrderListRow[], number]> {
+  /** sectionIds : services visibles (null = tous) ; une demande sans examen de ces services n'est pas listée. */
+  async listOrders(query: ListOrdersQuery, sectionIds: string[] | null = null): Promise<[OrderListRow[], number]> {
     const tokens = query.q ? normalizeText(query.q).split(' ').filter(Boolean) : [];
     const where: Prisma.LabOrderWhereInput = {
       status: query.status,
       priority: query.priority,
       patientId: query.patientId,
+      ...(sectionIds ? { items: { some: { exam: { sectionId: { in: sectionIds } } } } } : {}),
       createdAt:
         query.from || query.to
           ? {

@@ -27,7 +27,8 @@ export class OrdersService {
   ) {}
 
   async list(query: ListOrdersQuery, actor: RequestUser): Promise<Paginated<OrderListItemDto>> {
-    const [[rows, total], sections] = await Promise.all([this.repo.listOrders(query), this.sections.allowedSections(actor)]);
+    const sections = await this.sections.allowedSections(actor);
+    const [rows, total] = await this.repo.listOrders(query, sections ? [...sections] : null);
     return toPage(rows.map((r) => toOrderListItem(r, sections, canSeePrices(actor.roles as Role[]))), total, query);
   }
 
@@ -44,7 +45,11 @@ export class OrdersService {
   }
 
   async get(id: string, actor: RequestUser): Promise<OrderDetailDto> {
-    return this.toDetail(await this.getOrThrow(id), actor);
+    const order = await this.getOrThrow(id);
+    // Cloisonnement : une demande sans examen des services de la personne n'existe pas pour elle.
+    const sections = await this.sections.allowedSections(actor);
+    if (sections && !order.items.some((i) => sections.has(i.exam.sectionId))) throw new NotFoundError('Demande', id);
+    return this.toDetail(order, actor);
   }
 
   /**
