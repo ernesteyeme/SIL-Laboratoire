@@ -1,4 +1,4 @@
-# Mettre à jour le LIMS
+# Mettre à jour SmartLIS
 
 Une mise à jour dure quelques minutes, pendant lesquelles le site affiche une page de maintenance. Prévenez le personnel et choisissez un moment calme : pas pendant la validation des résultats du matin.
 

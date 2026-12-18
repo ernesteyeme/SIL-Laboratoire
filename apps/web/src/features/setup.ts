@@ -22,4 +22,5 @@ export const useVerifySetupToken = () => useMutation({ mutationFn: (token: strin
 
 export const useCompleteSetup = () => useMutation({ mutationFn: (body: SetupCompleteInput) => api<SetupResultDto>('/setup/complete', { method: 'POST', body }) });
 
-export const formatVersion = (v: Pick<VersionDto, 'version' | 'commit'> | undefined) => (v ? `v${v.version}${v.commit ? ` (${v.commit})` : ''}` : '');
+/** Version affichée aux utilisateurs (sans l'identifiant technique du commit). */
+export const formatVersion = (v: Pick<VersionDto, 'version'> | undefined) => (v ? `SmartLIS v${v.version}` : '');

@@ -132,7 +132,7 @@ export function AppLayout() {
   );
 }
 
-/** Version et commit déployés (comme le pied de page d'InteLIS), utile pour le support après une mise à jour. */
+/** Version déployée, utile pour le support après une mise à jour. */
 function VersionTag() {
   const { data } = useQuery(versionQuery);
   if (!data) return null;
@@ -174,7 +174,7 @@ function Brand() {
     <div className="flex h-16 items-center gap-2 border-b border-brand-800 px-5">
       <FlaskConical className="size-6 text-brand-100" aria-hidden />
       <div>
-        <p className="text-sm font-semibold text-white">SIL Laboratoire</p>
+        <p className="text-sm font-semibold text-white">SmartLIS</p>
         <p className="text-xs text-brand-100/70">ISO 15189</p>
       </div>
     </div>

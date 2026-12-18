@@ -57,7 +57,7 @@ menu() {
 lims_status() {
     local host
     host="$(env_get LIMS_HOSTNAME 2>/dev/null || hostname)"
-    header "LIMS v$(app_version || echo '?')$( [ -n "$(app_commit)" ] && printf ' (%s)' "$(app_commit)")"
+    header "SmartLIS v$(app_version || echo '?')$( [ -n "$(app_commit)" ] && printf ' (%s)' "$(app_commit)")"
     say "Adresse        : https://${host}/  ($(local_ips | tr '\n' ' '))"
     say "Code           : $(current_release)"
     if is_systemd; then
@@ -117,7 +117,7 @@ cmd="${1:-}"
 case "${cmd}" in
     "") if [ -t 0 ] && [ -t 1 ]; then menu; else usage; fi ;;
     help|-h|--help) usage ;;
-    version|--version) say "LIMS v$(app_version || echo '?')$( [ -n "$(app_commit)" ] && printf ' (%s)' "$(app_commit)")" ;;
+    version|--version) say "SmartLIS v$(app_version || echo '?')$( [ -n "$(app_commit)" ] && printf ' (%s)' "$(app_commit)")" ;;
     update|upgrade) as_root update "$@"; lims_update "$@" ;;
     rollback) as_root rollback "$@"; lims_rollback "$@" ;;
     backup)

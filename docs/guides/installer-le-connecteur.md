@@ -50,7 +50,7 @@ Le connecteur devient le service `lims-connector-<nom>`. Il tourne sous un compt
 ## 3. Vérifier
 
 1. Comparez l'**empreinte SHA-256** affichée par l'installateur à celle du serveur, obtenue par `sudo lims certificate show`. Si elles diffèrent, arrêtez : le poste ne parle pas au bon serveur.
-2. Le journal doit afficher `Connecté au SIL : automate …` puis `En écoute sur …`.
+2. Le journal doit afficher `Connecté à SmartLIS : automate …` puis `En écoute sur …`.
 3. Passez un contrôle ou un échantillon sur l'automate. Dans le LIMS, **Automates → l'automate → Messages** doit montrer le message reçu.
 
 Les journaux du jour, la file d'attente et les archives sont dans le sous-dossier `donnees` du dossier d'installation.

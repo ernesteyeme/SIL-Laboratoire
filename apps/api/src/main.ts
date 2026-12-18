@@ -28,7 +28,7 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
 
   await app.listen(config.port, config.host);
-  Logger.log(`API LIMS démarrée sur http://localhost:${config.port}/api (${config.nodeEnv})`, 'Bootstrap');
+  Logger.log(`API SmartLIS démarrée sur http://localhost:${config.port}/api (${config.nodeEnv})`, 'Bootstrap');
 }
 
 bootstrap().catch((error: unknown) => {

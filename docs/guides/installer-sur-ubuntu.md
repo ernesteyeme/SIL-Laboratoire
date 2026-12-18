@@ -1,4 +1,4 @@
-# Installer le LIMS sur Ubuntu 24.04 LTS
+# Installer SmartLIS sur Ubuntu 24.04 LTS
 
 Ce guide installe le LIMS sur une machine neuve. Il vaut pour le serveur d'un laboratoire comme pour un serveur central.
 

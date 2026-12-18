@@ -17,7 +17,7 @@ export function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title={`Bonjour, ${user.fullName}`} description="Bienvenue dans le système d’information du laboratoire." />
+      <PageHeader title={`Bonjour, ${user.fullName}`} description="Bienvenue dans SmartLIS, le système d’information du laboratoire." />
 
       <Card className="mb-6 flex flex-wrap items-center gap-4 p-5">
         <Building2 className="size-8 text-brand-700" aria-hidden />

@@ -234,7 +234,7 @@ function Shell({ children, version }: { children: React.ReactNode; version?: str
             <FlaskConical className="size-7" aria-hidden />
           </div>
           <div>
-            <h1 className="text-xl font-semibold">Installation du système d’information de laboratoire</h1>
+            <h1 className="text-xl font-semibold">Installation de SmartLIS</h1>
             <p className="text-sm text-brand-100/80">Premier démarrage — ces informations restent modifiables ensuite dans Paramètres.</p>
           </div>
         </div>

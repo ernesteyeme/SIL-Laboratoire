@@ -274,7 +274,7 @@ const NOTICE = [
 
 export async function buildCatalogTemplate(snapshot: CatalogSnapshot | null): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'LIMS';
+  wb.creator = 'SmartLIS';
   const notice = wb.addWorksheet('Notice', { views: [{ showGridLines: false }] });
   notice.getColumn(1).width = 120;
   NOTICE.forEach((line, i) => {

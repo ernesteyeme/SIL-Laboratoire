@@ -53,7 +53,8 @@ export function LoginPage() {
           <div className="rounded-xl bg-white/10 p-3">
             <FlaskConical className="size-8" aria-hidden />
           </div>
-          <h1 className="text-xl font-semibold">Système d’information de laboratoire</h1>
+          <h1 className="text-2xl font-semibold">SmartLIS</h1>
+          <p className="text-sm font-medium text-brand-50">Système d’information de laboratoire</p>
           <p className="text-sm text-brand-100/80">Connectez-vous pour accéder à votre espace</p>
         </div>
 

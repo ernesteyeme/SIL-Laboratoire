@@ -45,9 +45,9 @@ const encode = (text) => (encoding === 'utf8' ? Buffer.from(text, 'utf8') : Buff
 
 try {
   const p = await api.ping();
-  log('info', `Connecté au SIL : automate ${p.instrument.code} (${p.instrument.name}), ${p.instrument.protocolLabel}.`);
+  log('info', `Connecté à SmartLIS : automate ${p.instrument.code} (${p.instrument.name}), ${p.instrument.protocolLabel}.`);
   if (p.instrument.protocol.toLowerCase() !== config.protocol.toLowerCase() && !(config.protocol === 'file' && p.instrument.protocol === 'CSV')) {
-    log('warn', `Protocole configuré « ${config.protocol} » différent de celui déclaré au SIL (« ${p.instrument.protocol} »).`);
+    log('warn', `Protocole configuré « ${config.protocol} » différent de celui déclaré dans SmartLIS (« ${p.instrument.protocol} »).`);
   }
 } catch (e) {
   log('warn', `SIL injoignable au démarrage (${e.message}) : les messages seront conservés et transmis plus tard.`);

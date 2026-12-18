@@ -71,7 +71,7 @@ export function createLabPdf(info: { title: string; author: string; subject?: st
     layout,
     margins: { top: PDF_MARGIN, bottom: 60, left: PDF_MARGIN, right: PDF_MARGIN },
     bufferPages: true,
-    info: { Title: info.title, Author: info.author, Subject: info.subject, Creator: 'SIL Laboratoire' },
+    info: { Title: info.title, Author: info.author, Subject: info.subject, Creator: 'SmartLIS' },
   });
   doc.registerFont('R', join(dir, 'DejaVuSans.ttf'));
   doc.registerFont('B', join(dir, 'DejaVuSans-Bold.ttf'));
