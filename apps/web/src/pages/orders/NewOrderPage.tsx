@@ -12,16 +12,14 @@ import {
   type ExamListItemDto,
   type OrderPriority,
   type PatientDto,
-  type PrescriberDto,
 } from '@lims/shared';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Alert, Spinner } from '@/components/ui/feedback';
 import { Card, PageHeader } from '@/components/ui/PageHeader';
 import { sectionsQuery, useExams } from '@/features/catalog';
-import { useCreateOrder, useFacilitySuggestions } from '@/features/orders';
+import { useCreateOrder } from '@/features/orders';
 import { usePatients } from '@/features/patients';
-import { usePrescribers } from '@/features/prescribers';
 import { settingsQuery } from '@/features/settings';
 import { ApiError } from '@/lib/api';
 import { cn, errorMessage, formatMoney, formatTurnaround, zodFieldErrors } from '@/lib/utils';
@@ -36,11 +34,8 @@ export function NewOrderPage() {
   const currency = settings.data?.currency;
 
   const [patient, setPatient] = useState<PatientDto | null>(null);
-  const [prescriber, setPrescriber] = useState<PrescriberDto | null>(null);
   const [priority, setPriority] = useState<OrderPriority>('ROUTINE');
   const [clinicalInfo, setClinicalInfo] = useState('');
-  const [facilityName, setFacilityName] = useState('');
-  const facilities = useFacilitySuggestions(facilityName.trim());
   const [payerName, setPayerName] = useState('');
   const [coverage, setCoverage] = useState('0');
   const [selected, setSelected] = useState<ExamListItemDto[]>([]);
@@ -63,7 +58,7 @@ export function NewOrderPage() {
       createdAt: new Date().toISOString(),
       currency,
       patient: patient ? { fullName: patient.fullName, code: patient.code } : null,
-      facilityName: facilityName.trim(),
+      facilityName: patient?.facilityName ?? '',
       payerName: payerName.trim(),
       coveragePercent: Math.min(100, Math.max(0, Math.trunc(Number(coverage) || 0))),
       lines: selected.map((e) => ({ code: e.code, name: e.name, amount: fromCents(toCents(e.price ?? '0')) })),
@@ -79,10 +74,8 @@ export function NewOrderPage() {
     setFormError(null);
     const parsed = createOrderSchema.safeParse({
       patientId: patient?.id,
-      prescriberId: prescriber?.id ?? null,
       priority,
       clinicalInfo,
-      facilityName,
       examIds: selected.map((e) => e.id),
       payerName,
       coveragePercent: coverage,
@@ -108,7 +101,7 @@ export function NewOrderPage() {
       <Link to="/demandes" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-brand-700">
         <ArrowLeft className="size-4" /> Demandes
       </Link>
-      <PageHeader title="Nouvelle demande d’examens" description="Patient, prescripteur, examens : la facture et les étiquettes sont générées à l’enregistrement." />
+      <PageHeader title="Nouvelle demande d’examens" description="Patient et examens (le prescripteur et l’ESS viennent de la fiche patient) : la facture et les étiquettes sont générées à l’enregistrement." />
 
       {formError && (
         <Alert tone="error" className="mb-4">
@@ -118,18 +111,9 @@ export function NewOrderPage() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="space-y-6">
-          <PatientPicker
-            patient={patient}
-            onChange={(p) => {
-              setPatient(p);
-              // ESS habituel du patient proposé par défaut (modifiable pour cette demande).
-              if (p?.facilityName && !facilityName.trim()) setFacilityName(p.facilityName);
-            }}
-            error={errors.patientId}
-          />
+          <PatientPicker patient={patient} onChange={setPatient} error={errors.patientId} />
           <Card className="space-y-4 p-5">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Demande</h2>
-            <PrescriberPicker prescriber={prescriber} onChange={setPrescriber} />
             <div>
               <span className="mb-1 block text-sm font-medium text-slate-700">Priorité</span>
               <div className="flex gap-2">
@@ -149,22 +133,6 @@ export function NewOrderPage() {
                 ))}
               </div>
             </div>
-            <TextField
-              label="Nom de l’ESS"
-              hint="Établissement de soins de santé d’où vient le patient (imprimé sur le reçu et le bon de résultats)"
-              placeholder="Ex. : HGR Mama Yemo, CS Bumbu…"
-              list="ess-suggestions"
-              autoComplete="off"
-              maxLength={150}
-              value={facilityName}
-              onChange={(e) => setFacilityName(e.target.value)}
-              error={errors.facilityName}
-            />
-            <datalist id="ess-suggestions">
-              {(facilities.data ?? []).map((f) => (
-                <option key={f} value={f} />
-              ))}
-            </datalist>
             <TextAreaField
               label="Renseignements cliniques"
               placeholder="Motif, traitement en cours, grossesse…"
@@ -237,6 +205,7 @@ function PatientPicker({ patient, onChange, error }: { patient: PatientDto | nul
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300);
     return () => clearTimeout(t);
@@ -261,6 +230,16 @@ function PatientPicker({ patient, onChange, error }: { patient: PatientDto | nul
               {patient.birthDate && ` · ${computeAge(patient.birthDate).label}${patient.birthDateEstimated ? ' (est.)' : ''}`}
               {patient.phone && ` · ${patient.phone}`}
             </p>
+            {/* Repris de la fiche patient sur la demande (reçu, bon de résultats, rétrocession). */}
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 text-sm">
+              <dt className="text-slate-500">Prescripteur :</dt>
+              <dd className="text-slate-800">{patient.prescriber?.displayName ?? '—'}</dd>
+              <dt className="text-slate-500">ESS :</dt>
+              <dd className="text-slate-800">{patient.facilityName ?? '—'}</dd>
+            </dl>
+            <button type="button" onClick={() => setEditing(true)} className="mt-1 text-xs font-medium text-brand-700 hover:underline">
+              Modifier la fiche du patient
+            </button>
           </div>
           <button type="button" onClick={() => onChange(null)} className="text-slate-400 hover:text-slate-700" aria-label="Changer de patient">
             <X className="size-4" />
@@ -303,52 +282,16 @@ function PatientPicker({ patient, onChange, error }: { patient: PatientDto | nul
         onSaved={(p) => onChange(p)}
         onOpenExisting={(p) => onChange(p)}
       />
-    </Card>
-  );
-}
-
-function PrescriberPicker({ prescriber, onChange }: { prescriber: PrescriberDto | null; onChange: (p: PrescriberDto | null) => void }) {
-  const [q, setQ] = useState('');
-  const [debounced, setDebounced] = useState('');
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(q), 300);
-    return () => clearTimeout(t);
-  }, [q]);
-  const results = usePrescribers({ page: 1, pageSize: 6, q: debounced, status: 'active' });
-
-  if (prescriber) {
-    return (
-      <div>
-        <span className="mb-1 block text-sm font-medium text-slate-700">Prescripteur</span>
-        <div className="flex items-center justify-between rounded-md border border-slate-300 px-3 py-2 text-sm">
-          <span>
-            {prescriber.displayName}
-            {prescriber.facility && <span className="text-slate-500"> · {prescriber.facility}</span>}
-          </span>
-          <button type="button" onClick={() => onChange(null)} className="text-slate-400 hover:text-slate-700" aria-label="Retirer le prescripteur">
-            <X className="size-4" />
-          </button>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div>
-      <TextField label="Prescripteur (facultatif)" placeholder="Rechercher un médecin ou une structure" value={q} onChange={(e) => setQ(e.target.value)} />
-      {debounced.trim().length >= 2 && (
-        <ul className="mt-1 divide-y divide-slate-100 rounded-md border border-slate-200 text-sm">
-          {results.data?.items.length === 0 && <li className="p-2 text-slate-500">Aucun prescripteur trouvé.</li>}
-          {results.data?.items.map((p) => (
-            <li key={p.id}>
-              <button type="button" onClick={() => onChange(p)} className="w-full p-2 text-left hover:bg-slate-50">
-                {p.displayName}
-                {p.facility && <span className="text-xs text-slate-500"> · {p.facility}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
+      {patient && (
+        <PatientFormModal
+          open={editing}
+          patient={patient}
+          onClose={() => setEditing(false)}
+          onSaved={(p) => onChange(p)}
+          onOpenExisting={(p) => onChange(p)}
+        />
       )}
-    </div>
+    </Card>
   );
 }
 

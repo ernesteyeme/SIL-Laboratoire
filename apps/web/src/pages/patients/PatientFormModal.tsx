@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/Button';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Alert, Badge, Spinner } from '@/components/ui/feedback';
 import { Modal } from '@/components/ui/Modal';
+import { PrescriberPicker, type PrescriberRef } from '@/components/prescribers/PrescriberPicker';
 import { useFacilitySuggestions } from '@/features/orders';
 import { checkDuplicates, useCreatePatient, useUpdatePatient } from '@/features/patients';
 import { settingsQuery } from '@/features/settings';
@@ -39,7 +40,7 @@ interface Props {
 
 type FormValues = Omit<CreatePatientInput, 'confirmNotDuplicate'>;
 
-const FIELDS = ['lastName', 'middleName', 'firstName', 'sex', 'birthDate', 'phone', 'email', 'address', 'city', 'externalId', 'notes', 'maritalStatus', 'profession', 'samplingPlace', 'category', 'province', 'healthZone', 'facilityName'] as const;
+const FIELDS = ['lastName', 'middleName', 'firstName', 'sex', 'birthDate', 'phone', 'email', 'address', 'city', 'externalId', 'notes', 'maritalStatus', 'profession', 'samplingPlace', 'category', 'province', 'healthZone', 'facilityName', 'prescriberId'] as const;
 
 function emptyValues(p: PatientDto | null): FormValues {
   return {
@@ -62,6 +63,7 @@ function emptyValues(p: PatientDto | null): FormValues {
     province: (p?.province ?? '') as unknown as null,
     healthZone: p?.healthZone ?? '',
     facilityName: p?.facilityName ?? '',
+    prescriberId: p?.prescriber?.id ?? '',
   };
 }
 
@@ -72,6 +74,7 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
   const update = useUpdatePatient();
   const [formError, setFormError] = useState<string | null>(null);
   const [ageMode, setAgeMode] = useState<'date' | 'age'>('date');
+  const [prescriber, setPrescriber] = useState<PrescriberRef | null>(patient?.prescriber ?? null);
   const [ageYears, setAgeYears] = useState('');
   const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
   const [checking, setChecking] = useState(false);
@@ -86,6 +89,7 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
   useEffect(() => {
     if (!open) return;
     reset(emptyValues(patient));
+    setPrescriber(patient?.prescriber ?? null);
     setAgeMode(patient?.birthDateEstimated ? 'age' : 'date');
     setAgeYears(patient?.birthDate && patient.birthDateEstimated ? String(computeAge(patient.birthDate).years) : '');
     setCandidates([]);
@@ -304,6 +308,17 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
               <option key={f} value={f} />
             ))}
           </datalist>
+          <div className="sm:col-span-3">
+            <PrescriberPicker
+              prescriber={prescriber}
+              onChange={(p) => {
+                setPrescriber(p);
+                setValue('prescriberId', p?.id ?? '', { shouldDirty: true });
+              }}
+            />
+            {errors.prescriberId?.message && <p className="mt-1 text-xs text-red-600">{errors.prescriberId.message}</p>}
+            <p className="mt-1 text-xs text-slate-500">Repris automatiquement sur chaque nouvelle demande du patient, avec l’ESS.</p>
+          </div>
         </fieldset>
 
         {!isEdit && (checking || candidates.length > 0) && (

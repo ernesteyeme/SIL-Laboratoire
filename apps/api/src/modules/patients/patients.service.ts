@@ -110,6 +110,7 @@ export class PatientsService {
           province: input.province ?? null,
           healthZone: input.healthZone ?? null,
           facilityName: input.facilityName ?? null,
+          prescriberId: input.prescriberId ?? null,
           createdById: actor.id,
           updatedById: actor.id,
         },
@@ -138,7 +139,7 @@ export class PatientsService {
    * Une valeur déjà enregistrée sur le patient reste acceptée même si elle a été retirée de la liste.
    */
   private async assertListedValues(
-    input: { profession?: string | null; samplingPlace?: string | null; category?: string | null; province?: string | null; healthZone?: string | null },
+    input: { profession?: string | null; samplingPlace?: string | null; category?: string | null; province?: string | null; healthZone?: string | null; prescriberId?: string | null },
     db: Db,
     current?: Patient,
   ): Promise<void> {
@@ -155,6 +156,13 @@ export class PatientsService {
         'VALUE_NOT_IN_LIST',
         `${c.label} : « ${c.value} » ne figure pas dans la liste (Paramètres du laboratoire).`,
       );
+    }
+
+    // Prescripteur : doit exister et être actif (un prescripteur déjà lié et désactivé depuis reste accepté).
+    if (input.prescriberId && input.prescriberId !== current?.prescriberId) {
+      const prescriber = await db.prescriber.findUnique({ where: { id: input.prescriberId }, select: { isActive: true } });
+      if (!prescriber) throw new NotFoundError('Prescripteur', input.prescriberId);
+      if (!prescriber.isActive) throw new BusinessRuleError('PRESCRIBER_INACTIVE', 'Ce prescripteur est désactivé.');
     }
 
     // Zone de santé : doit appartenir aux zones de la province (une valeur déjà enregistrée reste acceptée).
@@ -218,6 +226,7 @@ export class PatientsService {
           province: input.province,
           healthZone: input.healthZone,
           facilityName: input.facilityName,
+          prescriberId: input.prescriberId,
           updatedById: actor.id,
         },
         tx,

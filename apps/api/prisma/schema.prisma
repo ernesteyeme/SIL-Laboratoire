@@ -229,6 +229,9 @@ model Patient {
   healthZone         String?   @map("health_zone") @db.VarChar(100)
   /// ESS habituel du patient (proposé par défaut sur la nouvelle demande)
   facilityName       String?   @map("facility_name") @db.VarChar(150)
+  /// Prescripteur habituel (repris sur chaque nouvelle demande)
+  prescriberId       String?   @map("prescriber_id") @db.Uuid
+  prescriber         Prescriber? @relation(fields: [prescriberId], references: [id], onDelete: SetNull)
   notes              String?   @db.VarChar(1000)
   isActive           Boolean   @default(true) @map("is_active")
   deactivatedAt      DateTime? @map("deactivated_at") @db.Timestamptz(6)
@@ -246,6 +249,7 @@ model Patient {
   @@index([phoneKey])
   @@index([externalId])
   @@index([createdAt])
+  @@index([prescriberId])
   @@map("patients")
 }
 
@@ -267,8 +271,9 @@ model Prescriber {
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  orders  LabOrder[]
-  payouts PrescriberPayout[]
+  orders   LabOrder[]
+  payouts  PrescriberPayout[]
+  patients Patient[]
 
   @@index([searchName(ops: raw("gin_trgm_ops"))], type: Gin)
   @@map("prescribers")
