@@ -213,9 +213,15 @@ export interface SectionNotificationDto {
   urgent: boolean;
   createdAt: string;
   read: boolean;
+  /** Échantillon prélevé, pas encore réceptionné ni rejeté par le service : l'alerte sonore continue. */
+  awaitingReception: boolean;
 }
 
 export interface NotificationsDto {
   items: SectionNotificationDto[];
   unread: number;
+  /** Échantillons envoyés aux services de la personne et pas encore réceptionnés (7 derniers jours). */
+  awaitingReception: number;
+  /** Dont urgents */
+  awaitingUrgent: number;
 }

@@ -49,7 +49,7 @@ export class NotificationsService {
 
   async list(actor: RequestUser): Promise<NotificationsDto> {
     const allowed = await this.sections.allowedSections(actor);
-    if (!allowed || allowed.size === 0) return { items: [], unread: 0 };
+    if (!allowed || allowed.size === 0) return { items: [], unread: 0, awaitingReception: 0, awaitingUrgent: 0 };
     const where = { sectionId: { in: [...allowed] }, createdAt: { gte: new Date(Date.now() - WINDOW_MS) } };
     const [rows, unread] = await Promise.all([
       this.prisma.sectionNotification.findMany({
@@ -60,8 +60,11 @@ export class NotificationsService {
       }),
       this.prisma.sectionNotification.count({ where: { ...where, reads: { none: { userId: actor.id } } } }),
     ]);
+    const awaiting = await this.awaitingSamples(where);
     return {
       unread,
+      awaitingReception: awaiting.size,
+      awaitingUrgent: [...awaiting.values()].filter(Boolean).length,
       items: rows.map(
         (n): SectionNotificationDto => ({
           id: n.id,
@@ -73,9 +76,28 @@ export class NotificationsService {
           urgent: n.urgent,
           createdAt: n.createdAt.toISOString(),
           read: n.reads.length > 0,
+          awaitingReception: !!n.sampleId && awaiting.has(n.sampleId),
         }),
       ),
     };
+  }
+
+  /**
+   * Échantillons notifiés aux services visibles, encore « Prélevé » (ni réceptionné ni rejeté),
+   * dans une demande non annulée. Clé : id de l'échantillon ; valeur : urgent.
+   */
+  private async awaitingSamples(where: { sectionId: { in: string[] }; createdAt: { gte: Date } }): Promise<Map<string, boolean>> {
+    const notified = await this.prisma.sectionNotification.findMany({
+      where: { ...where, sampleId: { not: null } },
+      select: { sampleId: true, urgent: true },
+    });
+    if (notified.length === 0) return new Map();
+    const urgentIds = new Set(notified.filter((n) => n.urgent).map((n) => n.sampleId!));
+    const samples = await this.prisma.sample.findMany({
+      where: { id: { in: [...new Set(notified.map((n) => n.sampleId!))] }, status: 'COLLECTED', order: { status: { not: 'CANCELLED' } } },
+      select: { id: true },
+    });
+    return new Map(samples.map((s) => [s.id, urgentIds.has(s.id)]));
   }
 
   /** Marque comme lues (toutes celles visibles si `ids` est absent). */
