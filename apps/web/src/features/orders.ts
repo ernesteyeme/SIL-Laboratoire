@@ -60,7 +60,7 @@ function useLabMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResult>) {
   return useMutation({
     mutationFn: fn,
     onSuccess: () => {
-      for (const key of ['orders', 'order', 'samples', 'invoices', 'invoice', 'cash-session', 'audit']) {
+      for (const key of ['orders', 'order', 'samples', 'invoices', 'invoice', 'cash-session', 'audit', 'notifications']) {
         void qc.invalidateQueries({ queryKey: [key] });
       }
     },

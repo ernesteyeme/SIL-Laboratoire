@@ -5,7 +5,12 @@ import { NotificationsService } from './notifications.service';
 
 const createMany = jest.fn();
 const tx = { sectionNotification: { createMany } } as unknown as Db;
-const prisma = { sectionNotification: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) } } as unknown as PrismaService;
+const notifFindMany = jest.fn();
+const sampleFindMany = jest.fn();
+const prisma = {
+  sectionNotification: { findMany: notifFindMany, count: jest.fn().mockResolvedValue(1) },
+  sample: { findMany: sampleFindMany },
+} as unknown as PrismaService;
 const sections = {
   allowedSections: jest.fn((a: RequestUser) => Promise.resolve(a.roles.includes('TECHNICIEN') ? new Set(['sec-bioch']) : null)),
 } as unknown as SectionAccessService;
@@ -47,6 +52,29 @@ describe('Notifications des services', () => {
   });
 
   it('les rôles sans service (réception, administration) n’ont pas de notifications', async () => {
-    await expect(service.list({ id: 'a', roles: ['ADMIN'] } as unknown as RequestUser)).resolves.toEqual({ items: [], unread: 0 });
+    await expect(service.list({ id: 'a', roles: ['ADMIN'] } as unknown as RequestUser)).resolves.toEqual({ items: [], unread: 0, awaitingReception: 0, awaitingUrgent: 0 });
+  });
+
+  it('signale les échantillons encore à réceptionner (le bip continue) et plus ceux déjà réceptionnés', async () => {
+    const row = (id: string, sampleId: string, urgent: boolean) => ({
+      id, sampleId, urgent, kind: 'SAMPLE_SENT', title: 't', body: null, link: null, createdAt: new Date(),
+      section: { id: 'sec-bioch', name: 'Biochimie' }, reads: [],
+    });
+    notifFindMany.mockImplementation((args: { select?: unknown }) =>
+      Promise.resolve(
+        args.select
+          ? [{ sampleId: 's1', urgent: false }, { sampleId: 's2', urgent: true }]
+          : [row('n1', 's1', false), row('n2', 's2', true)],
+      ),
+    );
+    // s2 (urgent) a été réceptionné : seul s1 est encore « Prélevé ».
+    sampleFindMany.mockResolvedValue([{ id: 's1' }]);
+    const tech = { id: 't', roles: ['TECHNICIEN'] } as unknown as RequestUser;
+    const dto = await service.list(tech);
+    expect(dto.awaitingReception).toBe(1);
+    expect(dto.awaitingUrgent).toBe(0);
+    expect(dto.items.find((n) => n.id === 'n1')!.awaitingReception).toBe(true);
+    expect(dto.items.find((n) => n.id === 'n2')!.awaitingReception).toBe(false);
+    expect(sampleFindMany.mock.calls[0][0].where).toMatchObject({ status: 'COLLECTED', order: { status: { not: 'CANCELLED' } } });
   });
 });

@@ -4,13 +4,13 @@ import { api } from '@/lib/api';
 
 const KEY = ['notifications'] as const;
 
-/** Notifications du service : relues toutes les 30 secondes et au retour sur l'onglet. */
+/** Notifications du service : relues toutes les 30 s (10 s tant qu'un échantillon attend sa réception) et au retour sur l'onglet. */
 export function useNotifications(enabled: boolean) {
   return useQuery({
     queryKey: KEY,
     queryFn: ({ signal }) => api<NotificationsDto>('/notifications', { signal }),
     enabled,
-    refetchInterval: 30_000,
+    refetchInterval: (q) => ((q.state.data?.awaitingReception ?? 0) > 0 ? 10_000 : 30_000),
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: true,
     staleTime: 10_000,

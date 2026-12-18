@@ -1,36 +1,122 @@
 import { Bell, BellRing, CheckCheck, TestTubes } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { SectionNotificationDto } from '@lims/shared';
 import { useMarkNotificationsRead, useNotifications } from '@/features/notifications';
 import { cn, formatDateTime } from '@/lib/utils';
 
-/** Courte alerte sonore (deux bips, trois pour une urgence) ; ignorée si le navigateur la bloque. */
-function beep(urgent: boolean) {
+/** Intervalle entre deux séries de bips de secours. */
+const BEEP_EVERY_MS = 2500;
+
+let audio: AudioContext | null = null;
+/** Contexte audio partagé ; le navigateur le garde « suspendu » tant que personne n'a cliqué ou tapé sur la page. */
+function audioContext(): AudioContext | null {
   try {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    const count = urgent ? 3 : 2;
-    for (let i = 0; i < count; i++) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = urgent ? 1046 : 880;
-      gain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.25);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.25 + 0.18);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(ctx.currentTime + i * 0.25);
-      osc.stop(ctx.currentTime + i * 0.25 + 0.2);
-    }
-    setTimeout(() => void ctx.close(), 1500);
+    if (!Ctx) return null;
+    audio ??= new Ctx();
+    return audio;
   } catch {
-    // Pas de son possible : la cloche et le compteur suffisent.
+    return null;
   }
+}
+
+/** Une série de bips (deux, trois plus aigus pour une urgence) ; sans effet si le son est bloqué. */
+function beep(urgent: boolean) {
+  const ctx = audioContext();
+  if (!ctx || ctx.state !== 'running') return;
+  const count = urgent ? 3 : 2;
+  for (let i = 0; i < count; i++) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const t = ctx.currentTime + i * 0.25;
+    osc.frequency.value = urgent ? 1046 : 880;
+    gain.gain.setValueAtTime(0.15, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.2);
+  }
+}
+
+/** Sonnerie jouée en boucle tant qu'un échantillon attend sa réception (bips générés en secours). */
+const ALARM_URL = '/sons/alarme-echantillon.wav';
+
+/**
+ * Sonnerie en continu tant que `active` : le fichier d'alarme en boucle (ou, s'il ne se charge pas, une série de bips
+ * toutes les 2,5 s). Renvoie `blocked` quand le navigateur empêche le son (page rechargée sans clic) : le premier clic
+ * ou la première touche le débloque.
+ */
+function useContinuousBeep(active: boolean, urgent: boolean): boolean {
+  const [blocked, setBlocked] = useState(false);
+  const alarm = useRef<HTMLAudioElement | null>(null);
+  const fileFailed = useRef(false);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+
+  const playAlarm = useCallback(() => {
+    const a = alarm.current;
+    if (!a || fileFailed.current) return;
+    void a
+      .play()
+      .then(() => setBlocked(false))
+      .catch((e: unknown) => {
+        if (e instanceof DOMException && e.name === 'NotAllowedError') setBlocked(true);
+      });
+  }, []);
+
+  useEffect(() => {
+    const a = new Audio(ALARM_URL);
+    a.loop = true;
+    a.preload = 'auto';
+    a.onerror = () => {
+      fileFailed.current = true;
+    };
+    alarm.current = a;
+    const unlock = () => {
+      const ctx = audioContext();
+      if (ctx && ctx.state !== 'running') void ctx.resume().then(() => setBlocked(false));
+      if (activeRef.current && a.paused) playAlarm();
+    };
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    return () => {
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+      a.pause();
+      alarm.current = null;
+    };
+  }, [playAlarm]);
+
+  useEffect(() => {
+    const a = alarm.current;
+    if (!active) {
+      if (a) {
+        a.pause();
+        a.currentTime = 0;
+      }
+      setBlocked(false);
+      return;
+    }
+    playAlarm();
+    // Secours : bips générés si le fichier d'alarme n'a pas pu être chargé.
+    const timer = window.setInterval(() => {
+      if (!fileFailed.current) return;
+      const ctx = audioContext();
+      if (ctx && ctx.state !== 'running') void ctx.resume().catch(() => undefined);
+      setBlocked(!!ctx && ctx.state !== 'running');
+      beep(urgent);
+    }, BEEP_EVERY_MS);
+    return () => window.clearInterval(timer);
+  }, [active, urgent, playAlarm]);
+
+  return blocked;
 }
 
 /**
  * Cloche des notifications du service (techniciens et biologistes) : compteur des non lues,
- * liste déroulante, son et notification du navigateur à l'arrivée d'un nouvel échantillon.
+ * liste déroulante, notification du navigateur à l'arrivée d'un nouvel échantillon, et sonnerie en continu
+ * tant qu'un échantillon envoyé au service n'a pas été réceptionné.
  */
 export function NotificationBell() {
   const { data } = useNotifications(true);
@@ -52,7 +138,6 @@ export function NotificationBell() {
     const fresh = unread.filter((n) => !seen.current!.has(n.id));
     data.items.forEach((n) => seen.current!.add(n.id));
     if (fresh.length === 0) return;
-    beep(fresh.some((n) => n.urgent));
     if (permission === 'granted') {
       for (const n of fresh.slice(0, 3)) {
         const shown = new Notification(n.title, { body: n.body ?? undefined, tag: n.id, requireInteraction: n.urgent });
@@ -75,6 +160,9 @@ export function NotificationBell() {
   }, [open]);
 
   const unread = data?.unread ?? 0;
+  const awaiting = data?.awaitingReception ?? 0;
+  // Le bip continue tant qu'un échantillon envoyé au service n'est pas réceptionné (ou rejeté).
+  const soundBlocked = useContinuousBeep(awaiting > 0, (data?.awaitingUrgent ?? 0) > 0);
   const openItem = (n: SectionNotificationDto) => {
     if (!n.read) markRead.mutate([n.id]);
     setOpen(false);
@@ -82,7 +170,19 @@ export function NotificationBell() {
   };
 
   return (
-    <div className="relative" ref={panel}>
+    <div className="relative flex items-center gap-2" ref={panel}>
+      {awaiting > 0 && (
+        <button
+          type="button"
+          onClick={() => navigate('/echantillons')}
+          className="flex animate-pulse items-center gap-1.5 rounded-md bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
+          title="Le bip s’arrête quand l’échantillon est réceptionné (ou rejeté) dans Échantillons"
+        >
+          <TestTubes className="size-4" aria-hidden />
+          {awaiting} échantillon{awaiting > 1 ? 's' : ''} à réceptionner
+          {soundBlocked && <span className="font-normal">· cliquez pour activer le son</span>}
+        </button>
+      )}
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -100,7 +200,7 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-40 mt-2 w-96 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+        <div className="absolute right-0 top-full z-40 mt-2 w-96 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
             <p className="text-sm font-semibold text-slate-900">Notifications du service</p>
             {unread > 0 && (
@@ -131,6 +231,7 @@ export function NotificationBell() {
                       {n.section.name} · {formatDateTime(n.createdAt)}
                     </span>
                   </span>
+                  {n.awaitingReception && <span className="shrink-0 self-start rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-700">À réceptionner</span>}
                   {!n.read && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-600" aria-label="non lue" />}
                 </button>
               </li>
