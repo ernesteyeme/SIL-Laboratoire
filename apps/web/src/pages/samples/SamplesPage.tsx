@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ScanBarcode, TestTubes } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { computeAge, SEX_LABELS, type SampleContextDto, type SampleStatus } from '@lims/shared';
 import { SAMPLE_RECEIVE_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
@@ -44,6 +44,17 @@ export function SamplesPage() {
       setScanError(errorMessage(error));
     }
   };
+
+  // Ouverture depuis une notification : /echantillons?numero=2612180001 affiche directement l'échantillon.
+  const [params, setParams] = useSearchParams();
+  const fromLink = params.get('numero');
+  useEffect(() => {
+    if (!fromLink) return;
+    setScan(fromLink);
+    void load(fromLink);
+    setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromLink]);
 
   // Après une action sur l'échantillon affiché : le recharger et revenir au champ de scan.
   const afterAction = async (message: string, newSampleNumber?: string) => {

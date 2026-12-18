@@ -68,6 +68,7 @@ model User {
   instrument    Instrument?
 
   sections UserSection[]
+  notificationReads NotificationRead[]
 
   @@map("users")
 }
@@ -267,6 +268,7 @@ model LabSection {
   qcMaterials QcMaterial[]
   instruments Instrument[]
   users       UserSection[]
+  notifications SectionNotification[]
 
   @@map("lab_sections")
 }
@@ -1528,4 +1530,42 @@ model CashOperation {
   @@index([cashSessionId])
   @@index([categoryId])
   @@map("cash_operations")
+}
+
+/// Notification adressée au personnel d'un service (ex. échantillon envoyé pour analyse).
+model SectionNotification {
+  id          String   @id @default(uuid()) @db.Uuid
+  sectionId   String   @map("section_id") @db.Uuid
+  /// SAMPLE_SENT : échantillon prélevé, envoyé au service pour réception et analyse
+  kind        String   @db.VarChar(40)
+  title       String   @db.VarChar(200)
+  body        String?  @db.VarChar(500)
+  /// Lien interne de l'application (ex. /echantillons?numero=2612180001)
+  link        String?  @db.VarChar(200)
+  urgent      Boolean  @default(false)
+  sampleId    String?  @map("sample_id") @db.Uuid
+  orderId     String?  @map("order_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by_id") @db.Uuid
+
+  section LabSection         @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  reads   NotificationRead[]
+
+  @@index([sectionId, createdAt])
+  @@index([sampleId])
+  @@map("section_notifications")
+}
+
+/// Lecture d'une notification par une personne.
+model NotificationRead {
+  notificationId String   @map("notification_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  readAt         DateTime @default(now()) @map("read_at") @db.Timestamptz(6)
+
+  notification SectionNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([notificationId, userId])
+  @@index([userId])
+  @@map("notification_reads")
 }

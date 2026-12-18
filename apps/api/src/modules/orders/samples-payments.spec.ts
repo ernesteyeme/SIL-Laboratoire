@@ -14,6 +14,7 @@ import type { OrdersService } from './orders.service';
 import { SamplesService } from './samples.service';
 import type { LedgerService } from '../ledger/ledger.service';
 import type { SectionAccessService } from '../../core/security/section-access.service';
+import type { NotificationsService } from '../notifications/notifications.service';
 
 const tx = {
   tx: true,
@@ -70,7 +71,8 @@ describe('SamplesService – règles', () => {
   const lab = { settings: jest.fn(), userNames: jest.fn().mockResolvedValue(new Map()) } as unknown as jest.Mocked<LabContextService>;
   const results = { initializeForSample: jest.fn(), resetForSample: jest.fn() } as unknown as ResultsService;
   const sections = { allowedSections: jest.fn().mockResolvedValue(null) } as unknown as SectionAccessService;
-  const service = new SamplesService(prisma, repo, orders, numbering, lab, audit, results, sections);
+  const notifications = { sampleSent: jest.fn() } as unknown as NotificationsService;
+  const service = new SamplesService(prisma, repo, orders, numbering, lab, audit, results, sections, notifications);
 
   beforeEach(() => jest.clearAllMocks());
 

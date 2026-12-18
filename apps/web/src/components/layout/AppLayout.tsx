@@ -8,9 +8,10 @@ import { CHANGE_PASSWORD_PATH } from '@/auth/RequireAuth';
 import { NAV_GROUP_LABELS, NAV_ITEMS, canAccess, type NavItem } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
 import { cn } from '@/lib/utils';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 
 export function AppLayout() {
-  const { user, logout } = useAuth();
+  const { user, logout, allowedSectionIds, hasModule } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -97,6 +98,7 @@ export function AppLayout() {
           </button>
           <div className="flex-1" />
           <div className="flex items-center gap-4">
+            {allowedSectionIds && hasModule('paillasses') && <NotificationBell />}
             <div className="text-right">
               <p className="text-sm font-medium text-slate-900">{user.fullName}</p>
               <p className="text-xs text-slate-500">{user.roles.map((r) => ROLE_LABELS[r]).join(' · ')}</p>
