@@ -22,7 +22,8 @@ import { BusinessRuleError, DomainException, NotFoundError } from '../../core/er
 import { LabContextService } from '../../core/common/lab-context.service';
 import { NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
-import { healthZonesOf, patientOptionLists } from '../settings/settings.service';
+import { GeoService } from '../geo/geo.service';
+import { patientOptionLists } from '../settings/settings.service';
 import { DUPLICATE_THRESHOLD, scoreDuplicate } from './duplicate-scoring';
 import { toPatientAuditView, toPatientDto } from './patients.mapper';
 import { PatientsRepository } from './patients.repository';
@@ -35,6 +36,7 @@ export class PatientsService {
     private readonly audit: AuditService,
     private readonly numbering: NumberingService,
     private readonly lab: LabContextService,
+    private readonly geo: GeoService,
   ) {}
 
   async list(query: ListPatientsQuery): Promise<Paginated<PatientDto>> {
@@ -171,9 +173,8 @@ export class PatientsService {
     const zoneChanged = input.healthZone !== undefined || input.province !== undefined;
     if (zone && zoneChanged && !(zone === current?.healthZone && province === current?.province)) {
       if (!province) throw new BusinessRuleError('VALUE_NOT_IN_LIST', 'Zone de santé : choisissez d’abord la province.');
-      const zones = healthZonesOf(settings)[province as keyof ReturnType<typeof healthZonesOf>] ?? [];
-      if (!zones.includes(zone)) {
-        throw new BusinessRuleError('VALUE_NOT_IN_LIST', `Zone de santé : « ${zone} » ne figure pas parmi les zones de ${province} (Paramètres du laboratoire).`);
+      if (!(await this.geo.zoneExists(province, zone, db))) {
+        throw new BusinessRuleError('VALUE_NOT_IN_LIST', `Zone de santé : « ${zone} » ne figure pas parmi les zones de ${province} (référentiel des zones de santé, Paramètres du laboratoire).`);
       }
     }
   }
