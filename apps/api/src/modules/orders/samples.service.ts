@@ -116,6 +116,21 @@ export class SamplesService {
     return this.getById(id, actor);
   }
 
+  /**
+   * Prélèvement automatique : enregistre le prélèvement de tous les tubes encore « à prélever » de la demande
+   * (après l'encaissement, ou dès l'enregistrement quand le paiement préalable n'est pas exigé). Mêmes règles que
+   * le prélèvement d'un tube (paiement préalable, demande active, notifications aux services).
+   */
+  async collectPending(orderId: string, actor: RequestUser): Promise<{ collected: number }> {
+    const pending = await this.prisma.sample.findMany({
+      where: { orderId, status: 'PENDING_COLLECTION', items: { some: {} } },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    for (const s of pending) await this.collect(s.id, {}, actor);
+    return { collected: pending.length };
+  }
+
   async receive(id: string, actor: RequestUser): Promise<SampleContextDto> {
     await this.prisma.$transaction(async (tx) => {
       const sample = await this.lockAndLoad(id, tx);
@@ -239,7 +254,12 @@ export class SamplesService {
       });
       return replacement.id;
     });
-    return this.getById(newId, actor);
+    // Le nouveau tube est prélevé à ce moment : prélèvement enregistré automatiquement (sinon il reste « à prélever »).
+    try {
+      return await this.collect(newId, {}, actor);
+    } catch {
+      return this.getById(newId, actor);
+    }
   }
 
   private async getById(id: string, actor: RequestUser): Promise<SampleContextDto> {

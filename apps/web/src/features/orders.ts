@@ -82,6 +82,10 @@ export const useNonConformity = () =>
   useLabMutation(({ id, body }: { id: string; body: NonConformityInput }) =>
     api<SampleContextDto>(`/samples/${id}/non-conformities`, { method: 'POST', body }),
   );
+/** Prélèvement automatique de tous les tubes « à prélever » d'une demande (après encaissement). */
+export const useCollectPending = () =>
+  useLabMutation((orderId: string) => api<{ collected: number }>(`/samples/order/${orderId}/collect-pending`, { method: 'POST', body: {} }));
+
 export const useRecollect = () =>
   useLabMutation(({ id, reason }: { id: string; reason: string }) =>
     api<SampleContextDto>(`/samples/${id}/recollect`, { method: 'POST', body: { reason } }),
