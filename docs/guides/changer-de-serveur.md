@@ -33,7 +33,7 @@ sudo lims restore --from-destination
 3. Saisissez la clé de sauvegarde de l'ancien serveur.
 4. Confirmez avec `o`.
 
-La base et la configuration de l'ancien serveur sont restaurées : clé `INTEROP_SECRET_KEY` (secrets DHIS2, VLSM et OpenHIM), secret des jetons. La nouvelle machine garde son propre mot de passe de base, son adresse web et son certificat. La destination et la clé de sauvegarde restent enregistrées : les sauvegardes de la nouvelle machine continuent dans le même dossier.
+La base et la configuration de l'ancien serveur sont restaurées : clé `INTEROP_SECRET_KEY` (secrets DHIS2 et OpenHIM), secret des jetons. La nouvelle machine garde son propre mot de passe de base, son adresse web et son certificat. La destination et la clé de sauvegarde restent enregistrées : les sauvegardes de la nouvelle machine continuent dans le même dossier.
 
 ## 4. Vérifier
 
