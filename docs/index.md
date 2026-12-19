@@ -1,6 +1,6 @@
 # LIMS — documentation d'exploitation
 
-Le LIMS est un système d'information de laboratoire conforme à l'ISO 15189. Il couvre les demandes, les échantillons, la caisse en CDF et en USD, les résultats, le contrôle qualité, les automates, ainsi que les échanges avec DHIS2, VLSM et OpenHIM.
+Le LIMS est un système d'information de laboratoire conforme à l'ISO 15189. Il couvre les demandes, les échantillons, la caisse en CDF et en USD, les résultats, le contrôle qualité, les automates, ainsi que les échanges avec DHIS2 et OpenHIM.
 
 Il s'installe sur une machine **Ubuntu 24.04 LTS** avec un seul script, téléchargé depuis GitHub :
 

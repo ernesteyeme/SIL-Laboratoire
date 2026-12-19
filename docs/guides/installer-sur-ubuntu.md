@@ -8,7 +8,7 @@ Ce qu'il faut :
 - un compte avec les droits `sudo` ;
 - un accès à Internet pendant l'installation, pour les paquets Ubuntu, Node.js et le LIMS lui-même, publié sur GitHub ([ernesteyeme/SIL-Laboratoire](https://github.com/ernesteyeme/SIL-Laboratoire/releases)).
 
-La machine doit être **réservée au LIMS**. Les ports 80 et 443 ne doivent pas être pris par un autre site : une installation de VLSM sur la même machine utilise déjà ces ports, et l'installateur s'arrête alors avec un message clair.
+La machine doit être **réservée au LIMS**. Les ports 80 et 443 ne doivent pas être pris par un autre site ; sinon, l'installateur s'arrête avec un message clair.
 
 Pour déplacer un laboratoire existant, avec ses données, vers une nouvelle machine, suivez plutôt [Changer de serveur](changer-de-serveur.md).
 

@@ -39,7 +39,7 @@ sudo lims restore --from-destination
 
 4. Confirmez avec `o`.
 
-Restaurée depuis la destination, la sauvegarde ramène aussi la **configuration** de l'ancien serveur. C'est elle qui contient la clé `INTEROP_SECRET_KEY` : sans elle, les mots de passe des connexions DHIS2, VLSM et OpenHIM devraient être ressaisis. Ce qui appartient à la nouvelle machine est conservé : mot de passe de la base, adresse web, mode HTTPS.
+Restaurée depuis la destination, la sauvegarde ramène aussi la **configuration** de l'ancien serveur. C'est elle qui contient la clé `INTEROP_SECRET_KEY` : sans elle, les mots de passe des connexions DHIS2 et OpenHIM devraient être ressaisis. Ce qui appartient à la nouvelle machine est conservé : mot de passe de la base, adresse web, mode HTTPS.
 
 ## Vérifier après une restauration
 
