@@ -5,11 +5,13 @@ import {
   AUDIT_ACTIONS,
   AUDIT_ENTITIES,
   AUDIT_ENTITY_LABELS,
+  PAYROLL_AUDIT_ENTITIES,
   ROLE_LABELS,
   type AuditAction,
   type AuditEntity,
   type AuditLogDto,
 } from '@lims/shared';
+import { useAuth } from '@/auth/useAuth';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { Alert, Badge, EmptyState, LoadingBlock } from '@/components/ui/feedback';
@@ -32,6 +34,7 @@ const ACTION_TONE: Partial<Record<AuditAction, 'success' | 'info' | 'danger' | '
 };
 
 export function AuditPage() {
+  const payroll = useAuth().hasModule('paie');
   const [filter, setFilter] = useState<AuditFilter>(EMPTY_FILTER);
   const [expanded, setExpanded] = useState<string | null>(null);
   const { data, isLoading, isError, error, isFetching } = useAuditLog(filter);
@@ -86,7 +89,7 @@ export function AuditPage() {
         <div className="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-6">
           <SelectField label="Entité" value={filter.entity} onChange={(e) => update({ entity: e.target.value })}>
             <option value="">Toutes</option>
-            {AUDIT_ENTITIES.map((en) => (
+            {AUDIT_ENTITIES.filter((en) => payroll || !PAYROLL_AUDIT_ENTITIES.includes(en)).map((en) => (
               <option key={en} value={en}>
                 {AUDIT_ENTITY_LABELS[en]}
               </option>
@@ -210,7 +213,7 @@ function display(v: unknown): string {
   return typeof v === 'string' ? v : JSON.stringify(v);
 }
 
-function AuditDetail({ row }: { row: AuditLogDto }) {
+export function AuditDetail({ row }: { row: AuditLogDto }) {
   const before = asRecord(row.before);
   const after = asRecord(row.after);
   const keys = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])].sort();

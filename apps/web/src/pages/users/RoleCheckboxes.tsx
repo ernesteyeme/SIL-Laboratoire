@@ -8,7 +8,8 @@ const ROLE_HELP: Record<Role, string> = {
   TECHNICIEN: 'Saisie, validation et impression des résultats, CIQ',
   BIOLOGISTE: 'Saisie, validation, corrections, catalogue technique',
   QUALITE: 'Non-conformités, documents, audit',
-  COMPTABLE: 'États financiers',
+  COMPTABLE: 'États financiers, paie des agents',
+  DIRECTION: 'Paie et primes des agents',
 };
 
 interface Props {

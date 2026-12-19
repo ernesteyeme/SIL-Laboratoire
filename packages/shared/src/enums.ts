@@ -6,6 +6,7 @@ export const ROLES = [
   'BIOLOGISTE',
   'QUALITE',
   'COMPTABLE',
+  'DIRECTION',
 ] as const;
 
 export type Role = (typeof ROLES)[number];
@@ -18,6 +19,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   BIOLOGISTE: 'Biologiste',
   QUALITE: 'Qualité',
   COMPTABLE: 'Comptable',
+  DIRECTION: 'Direction',
 };
 
 export const AUDIT_ACTIONS = [
@@ -95,6 +97,13 @@ export const AUDIT_ENTITIES = [
   'CashOperation',
   'CashOperationCategory',
   'LabEquipment',
+  'PayrollAgent',
+  'PayrollScale',
+  'PayrollGrade',
+  'PayrollPointValue',
+  'PayrollPeriod',
+  'PayrollSlip',
+  'PayrollAdvance',
 ] as const;
 export type AuditEntity = (typeof AUDIT_ENTITIES)[number];
 
@@ -138,7 +147,17 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntity, string> = {
   CashOperation: 'Opération de caisse',
   CashOperationCategory: 'Rubrique de caisse',
   LabEquipment: 'Appareil et technique',
+  PayrollAgent: 'Paie : agent',
+  PayrollScale: 'Paie : indice et pourcentage',
+  PayrollGrade: 'Paie : grade',
+  PayrollPointValue: 'Paie : valeur du point',
+  PayrollPeriod: 'Paie : mois',
+  PayrollSlip: 'Paie : bulletin',
+  PayrollAdvance: 'Paie : avance ou prêt',
 };
+
+/** Traces de la paie (montants individuels) : visibles seulement des comptes qui ont le module Paie. */
+export const PAYROLL_AUDIT_ENTITIES = AUDIT_ENTITIES.filter((e) => e.startsWith('Payroll'));
 
 // ---------------------------------------------------------------------------
 // Étape 3 — Demandes, échantillons, facturation

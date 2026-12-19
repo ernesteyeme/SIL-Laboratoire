@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { formatPatientCode, patientCodePeriod, type PatientCodeReset } from '@lims/shared';
 import type { Db } from '../prisma/prisma.service';
 
-export type CounterKey = 'PATIENT' | 'ORDER' | 'SAMPLE' | 'INVOICE' | 'RECEIPT' | 'CASH_SESSION' | 'REPORT' | 'QUALITY_ISSUE' | 'PRESCRIBER_PAYOUT' | 'CASH_OPERATION' | `JRN_${string}`;
+export type CounterKey = 'PATIENT' | 'ORDER' | 'SAMPLE' | 'INVOICE' | 'RECEIPT' | 'CASH_SESSION' | 'REPORT' | 'QUALITY_ISSUE' | 'PRESCRIBER_PAYOUT' | 'CASH_OPERATION' | 'PAYROLL_AGENT' | 'PAYROLL_SLIP' | 'PAYROLL_ADVANCE' | `JRN_${string}`;
 
 /** Date « civile » dans le fuseau du laboratoire (les compteurs repartent à 1 chaque année / chaque jour local). */
 export function labPeriods(date: Date, timeZone: string): { year: string; yymmdd: string; isoDate: string } {
@@ -112,6 +112,23 @@ export class NumberingService {
   async journalEntryNumber(db: Db, journalCode: string, entryDate: string): Promise<string> {
     const year = entryDate.slice(0, 4);
     return `${journalCode}-${year}-${String(await this.next(db, `JRN_${journalCode}`, year)).padStart(6, '0')}`;
+  }
+
+  /** AG-0001 (matricule d'un agent payé), séquence continue */
+  async payrollMatricule(db: Db): Promise<string> {
+    return `AG-${String(await this.next(db, 'PAYROLL_AGENT', 'ALL')).padStart(4, '0')}`;
+  }
+
+  /** BP-2026-000001 (bulletin de paie), par année du mois payé */
+  async payrollSlipNumber(db: Db, period: string): Promise<string> {
+    const year = period.slice(0, 4);
+    return `BP-${year}-${String(await this.next(db, 'PAYROLL_SLIP', year)).padStart(6, '0')}`;
+  }
+
+  /** AV-2026-000001 (avance ou prêt à un agent) */
+  async payrollAdvanceNumber(db: Db, timeZone: string, now = new Date()): Promise<string> {
+    const { year } = labPeriods(now, timeZone);
+    return `AV-${year}-${String(await this.next(db, 'PAYROLL_ADVANCE', year)).padStart(6, '0')}`;
   }
 
   /** CS-2026-0001 */

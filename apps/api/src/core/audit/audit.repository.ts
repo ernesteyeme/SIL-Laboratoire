@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { AuditIssueType, ListAuditQuery } from '@lims/shared';
+import { PAYROLL_AUDIT_ENTITIES, type AuditIssueType, type ListAuditQuery } from '@lims/shared';
 import { Prisma, type AuditLog } from '../../generated/prisma/client';
 import { PrismaService, type Db } from '../prisma/prisma.service';
 
@@ -17,6 +17,9 @@ export interface AuditInsert {
   ip?: string | null;
   userAgent?: string | null;
 }
+
+/** Portée de consultation : tout, sans la paie (défaut), ou la paie seule. */
+export type AuditScope = 'all' | 'without-payroll' | 'payroll';
 
 @Injectable()
 export class AuditRepository {
@@ -41,9 +44,10 @@ export class AuditRepository {
     });
   }
 
-  async findMany(query: ListAuditQuery): Promise<[AuditLog[], number]> {
+  async findMany(query: ListAuditQuery, scope: AuditScope): Promise<[AuditLog[], number]> {
     const where: Prisma.AuditLogWhereInput = {
       entity: query.entity ?? undefined,
+      AND: scope === 'all' ? undefined : { entity: scope === 'payroll' ? { in: [...PAYROLL_AUDIT_ENTITIES] } : { notIn: [...PAYROLL_AUDIT_ENTITIES] } },
       entityId: query.entityId ?? undefined,
       actorId: query.actorId,
       action: query.action,

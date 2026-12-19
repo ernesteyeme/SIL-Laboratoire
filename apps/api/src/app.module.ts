@@ -22,6 +22,7 @@ import { GeoModule } from './modules/geo/geo.module';
 import { PatientsModule } from './modules/patients/patients.module';
 import { PrescribersModule } from './modules/prescribers/prescribers.module';
 import { PrescriberCommissionsModule } from './modules/prescriber-commissions/prescriber-commissions.module';
+import { PayrollModule } from './modules/payroll/payroll.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { QualityModule } from './modules/quality/quality.module';
 import { StatisticsModule } from './modules/statistics/statistics.module';
@@ -76,6 +77,7 @@ class ConfigModule {}
     BillingModule,
     PrescriberCommissionsModule,
     FinanceModule,
+    PayrollModule,
     OrdersModule,
     QualityModule,
     StatisticsModule,
