@@ -89,6 +89,15 @@ export class SamplesController {
     return this.samples.getByNumber(number, actor);
   }
 
+  /** Prélèvement automatique de tous les tubes à prélever d'une demande (après encaissement). */
+  @Post('order/:orderId/collect-pending')
+  @HttpCode(HttpStatus.OK)
+  // La caisse aussi : le prélèvement est enregistré automatiquement dès que la facture est soldée.
+  @Roles(...rolesOf(ROLE_GROUPS.SAMPLE_COLLECT), 'CAISSE')
+  collectPending(@Param('orderId', uuidPipe) orderId: string, @CurrentUser() actor: RequestUser): Promise<{ collected: number }> {
+    return this.samples.collectPending(orderId, actor);
+  }
+
   @Post(':id/collect')
   @HttpCode(HttpStatus.OK)
   @Roles(...rolesOf(ROLE_GROUPS.SAMPLE_COLLECT))

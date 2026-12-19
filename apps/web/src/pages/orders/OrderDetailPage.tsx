@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Ban, EyeOff, FlaskConical, Info, Printer, Wallet } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { computeAge, RESULTS_PRINT_ROLES, SEX_LABELS } from '@lims/shared';
-import { CASHIER_ROLES, REGISTRATION_WRITE_ROLES } from '@/auth/navigation';
+import { CASHIER_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
 import { InvoiceStatusBadge, OrderStatusBadge, PriorityBadge } from '@/components/labels';
 import { SampleCard } from '@/components/samples/SampleCard';
@@ -13,7 +13,7 @@ import { Card } from '@/components/ui/PageHeader';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import { openPrint } from '@/features/billing';
 import { openResultsPrint } from '@/features/results';
-import { orderQuery, useCancelOrder } from '@/features/orders';
+import { orderQuery, useCancelOrder, useCollectPending } from '@/features/orders';
 import { settingsQuery } from '@/features/settings';
 import { errorMessage, formatDateTime, formatMoney, formatTurnaround } from '@/lib/utils';
 import { InvoiceModal } from '../cashier/CashierPage';
@@ -34,6 +34,22 @@ export function OrderDetailPage() {
   const isCashier = hasRole(...CASHIER_ROLES) && hasModule('caisse');
   /** Caisse intégrée à la réception : la facture s'ouvre pour encaissement dès l'enregistrement de la demande. */
   const [payOpen, setPayOpen] = useState(justCreated);
+
+  // Prélèvement automatique dès l'enregistrement quand le paiement préalable n'est pas exigé (ou demande urgente,
+  // ou facture déjà soldée) ; sinon il est enregistré automatiquement à l'encaissement complet.
+  const collectPending = useCollectPending();
+  const autoCollected = useRef(false);
+  useEffect(() => {
+    if (!justCreated || autoCollected.current || !order || !settings.data || !hasRole(...SAMPLE_COLLECT_ROLES)) return;
+    const pending = order.samples.some((s) => s.status === 'PENDING_COLLECTION');
+    const paymentFirst = settings.data.requirePaymentBeforeCollection && order.priority !== 'URGENT' && order.invoice?.status !== 'PAID';
+    if (!pending || paymentFirst) return;
+    autoCollected.current = true;
+    collectPending
+      .mutateAsync(order.id)
+      .then((r) => r.collected > 0 && setNotice(`Demande enregistrée. Prélèvement enregistré automatiquement (${r.collected} tube${r.collected > 1 ? 's' : ''}).`))
+      .catch((err: unknown) => setNotice(`Demande enregistrée. Prélèvement non enregistré : ${errorMessage(err)}`));
+  }, [justCreated, order, settings.data, hasRole, collectPending]);
 
   if (isLoading) return <LoadingBlock />;
   if (isError) return (error as { status?: number })?.status === 404 ? <NotFoundPage /> : <Alert tone="error">{errorMessage(error)}</Alert>;

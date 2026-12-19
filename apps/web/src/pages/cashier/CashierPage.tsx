@@ -48,6 +48,7 @@ import {
   useSetTodayRate,
   type InvoicesFilter,
 } from '@/features/billing';
+import { useCollectPending } from '@/features/orders';
 import { settingsQuery } from '@/features/settings';
 import { cn, errorMessage, formatDate, formatDateTime, formatMoney, zodFieldErrors } from '@/lib/utils';
 
@@ -691,6 +692,27 @@ export function InvoiceModal({
   onClose: () => void;
   onNotice: (m: string) => void;
 }) {
+  const collectPending = useCollectPending();
+  /**
+   * Après un paiement : reçu imprimé ; si la facture est soldée, le prélèvement des tubes est enregistré
+   * automatiquement et la fenêtre se ferme.
+   */
+  const afterPayment = async (paymentId: string, paid: InvoiceDetailDto) => {
+    openPrint(`/impression/recu/${paymentId}`);
+    if (paid.status !== 'PAID') {
+      onNotice(`Paiement enregistré sur ${paid.number} : reste ${formatMoney(paid.balance, currency)} à régler.`);
+      return;
+    }
+    let collected = '';
+    try {
+      const r = await collectPending.mutateAsync(paid.orderId);
+      if (r.collected > 0) collected = ` Prélèvement enregistré automatiquement (${r.collected} tube${r.collected > 1 ? 's' : ''}).`;
+    } catch (err) {
+      collected = ` Prélèvement non enregistré : ${errorMessage(err)}`;
+    }
+    onNotice(`Facture ${paid.number} soldée, reçu imprimé.${collected}`);
+    onClose();
+  };
   const { hasRole } = useAuth();
   const isCashier = hasRole(...CASHIER_ROLES);
   const isAdmin = hasRole('ADMIN');
@@ -771,7 +793,7 @@ export function InvoiceModal({
 
           {isCashier && invoice.status !== 'CANCELLED' && invoice.status !== 'PAID' && (
             session.data ? (
-              <PaymentForm invoice={invoice} currency={currency} secondary={secondary} onPaid={(paymentId) => { onNotice(`Paiement enregistré sur ${invoice.number}.`); openPrint(`/impression/recu/${paymentId}`); }} />
+              <PaymentForm invoice={invoice} currency={currency} secondary={secondary} onPaid={(paymentId, paid) => void afterPayment(paymentId, paid)} />
             ) : session.isLoading ? (
               <LoadingBlock label="Session de caisse…" />
             ) : (
@@ -807,7 +829,7 @@ function TotalRow({ label, value, strong }: { label: string; value: string; stro
   );
 }
 
-function PaymentForm({ invoice, currency, secondary, onPaid }: { invoice: InvoiceDetailDto; currency?: string; secondary: string | null; onPaid: (paymentId: string) => void }) {
+function PaymentForm({ invoice, currency, secondary, onPaid }: { invoice: InvoiceDetailDto; currency?: string; secondary: string | null; onPaid: (paymentId: string, invoice: InvoiceDetailDto) => void }) {
   const pay = usePay();
   const base = currency ?? 'CDF';
   const rateQ = useQuery({ ...todayRateQuery, enabled: !!secondary });
@@ -857,7 +879,7 @@ function PaymentForm({ invoice, currency, secondary, onPaid }: { invoice: Invoic
     setErrors({});
     try {
       const result = await pay.mutateAsync({ id: invoice.id, body: parsed.data });
-      onPaid(result.paymentId);
+      onPaid(result.paymentId, result.invoice);
     } catch (err) {
       setFormError(errorMessage(err));
     }
