@@ -5,13 +5,11 @@ import { AdvancesTab } from './AdvancesTab';
 import { AgentsTab } from './AgentsTab';
 import { JournalTab } from './JournalTab';
 import { MonthTab } from './MonthTab';
-import { ScalesTab } from './ScalesTab';
 
 const TABS = [
   { id: 'mois', label: 'Paie mensuelle', content: MonthTab },
   { id: 'agents', label: 'Agents', content: AgentsTab },
   { id: 'avances', label: 'Avances et prêts', content: AdvancesTab },
-  { id: 'baremes', label: 'Barèmes', content: ScalesTab },
   { id: 'journal', label: 'Journal', content: JournalTab },
 ] as const;
 
@@ -22,7 +20,7 @@ export function PayrollPage() {
   const Content = tab.content;
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Paie et primes" description="Salaire de base = indice × valeur du point. Prime = enveloppe du mois × pourcentage de l’agent." />
+      <PageHeader title="Paie et primes" description="Prime = enveloppe du mois × pourcentage de l’agent, en francs congolais, en dollars ou dans les deux." />
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist">
         {TABS.map((t) => (
           <button

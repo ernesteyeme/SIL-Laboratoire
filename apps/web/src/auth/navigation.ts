@@ -140,7 +140,7 @@ const NAV_DEFINITIONS: Omit<NavItem, 'roles'>[] = [
     module: 'paie',
     label: 'Paie et primes',
     icon: Banknote,
-    description: 'Agents, barèmes, paie mensuelle, bulletins',
+    description: 'Agents, primes du mois, avances, bulletins',
     group: 'activity',
   },
   {

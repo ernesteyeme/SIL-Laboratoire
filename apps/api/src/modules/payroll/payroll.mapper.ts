@@ -3,17 +3,17 @@ import {
   formatPayrollMonth,
   fromCents,
   percentToBasisPoints,
-  scaleForPeriod,
+  latestScale,
+  payrollConvert,
+  secondaryCurrencyFor,
   toCents,
   type PayrollAdvanceDto,
+  type PayrollAmountsDto,
   type PayrollAgentDto,
-  type PayrollGradeDto,
   type PayrollPeriodDto,
-  type PayrollPointValueDto,
   type PayrollScaleDto,
   type PayrollSlipDto,
 } from '@lims/shared';
-import type { PayrollGrade } from '../../generated/prisma/client';
 import type { AdvanceRow, AgentRow, PeriodRow, ScaleRow, SlipRow } from './payroll.repository';
 
 type Dec = { toFixed(dp: number): string };
@@ -24,22 +24,18 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 export function toScaleDto(s: ScaleRow): PayrollScaleDto {
   return {
     id: s.id,
-    grade: s.grade,
-    payIndex: s.payIndex.toFixed(2),
     bonusPercent: s.bonusPercent.toFixed(2),
-    effectiveFrom: s.effectiveFrom,
     reason: s.reason,
     createdBy: s.createdBy.fullName,
     createdAt: s.createdAt.toISOString(),
   };
 }
 
+/** Pourcentage en vigueur, « 0.00 » si aucun. */
+export const percentOf = (a: AgentRow) => latestScale(a.scales)?.bonusPercent.toFixed(2) ?? '0.00';
+
 /** `today` : jour local du laboratoire (AAAA-MM-JJ). */
 export function toAgentDto(a: AgentRow, today: string): PayrollAgentDto {
-  const month = today.slice(0, 7);
-  const current = scaleForPeriod(a.scales, month);
-  const future = a.scales.filter((s) => s.effectiveFrom > month).map((s) => s.effectiveFrom).sort();
-  const next = future.length > 0 ? scaleForPeriod(a.scales, future[0]) : null;
   const leftOn = a.leftOn ? isoDay(a.leftOn) : null;
   return {
     id: a.id,
@@ -50,8 +46,7 @@ export function toAgentDto(a: AgentRow, today: string): PayrollAgentDto {
     hiredOn: isoDay(a.hiredOn),
     leftOn,
     isActive: leftOn === null || leftOn >= today,
-    scale: current ? toScaleDto(current) : next ? toScaleDto(next) : null,
-    nextScale: current && next ? toScaleDto(next) : null,
+    bonusPercent: percentOf(a),
   };
 }
 
@@ -64,27 +59,9 @@ export const agentAuditView = (a: AgentRow) => ({
   leftOn: a.leftOn ? isoDay(a.leftOn) : null,
 });
 
-export const toGradeDto = (g: PayrollGrade): PayrollGradeDto => ({
-  id: g.id,
-  code: g.code,
-  label: g.label,
-  defaultIndex: g.defaultIndex.toFixed(2),
-  defaultPercent: g.defaultPercent.toFixed(2),
-  isActive: g.isActive,
-});
-
-export const toPointValueDto = (p: { id: string; value: Dec; effectiveFrom: string; reason: string; createdAt: Date; createdBy: { fullName: string } }): PayrollPointValueDto => ({
-  id: p.id,
-  value: p.value.toFixed(4),
-  effectiveFrom: p.effectiveFrom,
-  reason: p.reason,
-  createdBy: p.createdBy.fullName,
-  createdAt: p.createdAt.toISOString(),
-});
-
-/** Montant déjà retenu sur les paies clôturées (jusqu'au mois `through` inclus si précisé). */
+/** Montant déjà retenu sur les paies clôturées, dans la devise de l'avance (jusqu'au mois `through` inclus si précisé). */
 export const repaidCents = (a: AdvanceRow, through?: string) =>
-  sum(a.repayments.filter((r) => !through || r.slip.period.period <= through).map((r) => cents(r.amount)));
+  sum(a.repayments.filter((r) => !through || r.slip.period.period <= through).map((r) => cents(r.advanceAmount)));
 
 export function toAdvanceDto(a: AdvanceRow): PayrollAdvanceDto {
   const repaid = repaidCents(a);
@@ -93,6 +70,7 @@ export function toAdvanceDto(a: AdvanceRow): PayrollAdvanceDto {
     number: a.number,
     agent: a.agent,
     kind: a.kind,
+    currency: a.currency,
     amount: a.amount.toFixed(2),
     installment: a.installment.toFixed(2),
     repaid: fromCents(repaid),
@@ -106,7 +84,49 @@ export function toAdvanceDto(a: AdvanceRow): PayrollAdvanceDto {
   };
 }
 
-export function toSlipDto(s: SlipRow, period: { period: string; status: string }): PayrollSlipDto {
+type PeriodCurrencies = Pick<PeriodRow, 'period' | 'status' | 'currency' | 'secondaryCurrency' | 'cdfPerUsd'>;
+
+/** Montants d'un bulletin dans la devise principale, puis dans la seconde. */
+function amountsOf(s: SlipRow, p: PeriodCurrencies): PayrollAmountsDto[] {
+  const main: PayrollAmountsDto = {
+    currency: p.currency,
+    base: s.baseSalary.toFixed(2),
+    otherGain: s.otherGain.toFixed(2),
+    bonus: s.bonus.toFixed(2),
+    gross: s.gross.toFixed(2),
+    absence: s.absenceDeduction.toFixed(2),
+    sanction: s.sanction.toFixed(2),
+    advances: s.advanceRepayment.toFixed(2),
+    deductions: s.totalDeductions.toFixed(2),
+    net: s.net.toFixed(2),
+  };
+  if (!p.secondaryCurrency) return [main];
+  return [
+    main,
+    {
+      currency: p.secondaryCurrency,
+      base: '0.00',
+      otherGain: '0.00',
+      bonus: s.secondaryBonus.toFixed(2),
+      gross: s.secondaryBonus.toFixed(2),
+      absence: s.secondaryAbsenceDeduction.toFixed(2),
+      sanction: s.secondarySanction.toFixed(2),
+      advances: s.secondaryAdvanceRepayment.toFixed(2),
+      deductions: fromCents(cents(s.secondaryBonus) - cents(s.secondaryNet)),
+      net: s.secondaryNet.toFixed(2),
+    },
+  ];
+}
+
+/** Total des nets converti dans une devise, au taux du mois ; null sans taux (ou pour un net négatif de brouillon). */
+function equivalent(amounts: PayrollAmountsDto[], target: string | null, rate: Dec | null): string | null {
+  if (!target || !rate) return null;
+  const converted = amounts.map((a) => (toCents(a.net) < 0 ? null : payrollConvert(toCents(a.net), a.currency, target, rate.toFixed(4))));
+  return converted.some((c) => c === null) ? null : fromCents(sum(converted as number[]));
+}
+
+function toSlipDto(s: SlipRow, p: PeriodCurrencies, currencies: string[], equivalentCurrency: string | null): PayrollSlipDto {
+  const amounts = amountsOf(s, p).filter((a) => currencies.includes(a.currency));
   return {
     id: s.id,
     number: s.number,
@@ -115,87 +135,93 @@ export function toSlipDto(s: SlipRow, period: { period: string; status: string }
     fullName: s.fullName,
     jobTitle: s.jobTitle,
     gradeLabel: s.gradeLabel,
-    payIndex: s.payIndex.toFixed(2),
-    pointValue: s.pointValue.toFixed(4),
-    bonusPercent: s.bonusPercent.toFixed(2),
-    baseSalary: s.baseSalary.toFixed(2),
-    bonus: s.bonus.toFixed(2),
-    otherGain: s.otherGain.toFixed(2),
+    payIndex: s.payIndex?.toFixed(2) ?? null,
+    pointValue: s.pointValue?.toFixed(4) ?? null,
     otherGainLabel: s.otherGainLabel,
-    gross: s.gross.toFixed(2),
+    bonusPercent: s.bonusPercent.toFixed(2),
     absenceDays: s.absenceDays.toFixed(1),
-    absenceDeduction: s.absenceDeduction.toFixed(2),
-    sanction: s.sanction.toFixed(2),
     sanctionLabel: s.sanctionLabel,
-    advanceRepayment: s.advanceRepayment.toFixed(2),
-    totalDeductions: s.totalDeductions.toFixed(2),
-    net: s.net.toFixed(2),
+    amounts,
+    netEquivalent: equivalent(amounts, equivalentCurrency, p.cdfPerUsd),
     repayments: s.repayments.map((r) => ({
       advanceId: r.advanceId,
       advanceNumber: r.advance.number,
       kind: r.advance.kind,
       amount: r.amount.toFixed(2),
+      currency: r.currency,
       isManual: r.isManual,
+      advanceCurrency: r.advance.currency,
+      advanceAmount: r.advanceAmount.toFixed(2),
       // Solde après ce bulletin. Les mois suivants ne doivent pas changer un bulletin réimprimé plus tard.
-      balanceAfter: fromCents(cents(r.advance.amount) - repaidCents(r.advance, period.period) - (period.status === 'CLOSED' ? 0 : cents(r.amount))),
+      balanceAfter: fromCents(cents(r.advance.amount) - repaidCents(r.advance, p.period) - (p.status === 'CLOSED' ? 0 : cents(r.advanceAmount))),
     })),
   };
 }
 
-export function toPeriodDto(p: PeriodRow, agentsWithoutScale: string[] = []): PayrollPeriodDto {
-  const slips = p.slips.map((s) => toSlipDto(s, p));
-  const total = (key: 'baseSalary' | 'bonus' | 'otherGain' | 'gross' | 'absenceDeduction' | 'sanction' | 'advanceRepayment' | 'totalDeductions' | 'net') =>
-    sum(slips.map((s) => toCents(s[key])));
+const AMOUNT_KEYS = ['base', 'otherGain', 'bonus', 'gross', 'absence', 'sanction', 'advances', 'deductions', 'net'] as const;
+
+export function toPeriodDto(p: PeriodRow): PayrollPeriodDto {
+  const envelopeOf = (currency: string) => cents(currency === p.currency ? p.bonusEnvelope : p.secondaryEnvelope);
+  // Une devise sans enveloppe ni montant n'est pas affichée.
+  const all = [p.currency, ...(p.secondaryCurrency ? [p.secondaryCurrency] : [])];
+  const used = all.filter(
+    (c) => envelopeOf(c) > 0 || p.slips.some((s) => amountsOf(s, p).some((a) => a.currency === c && AMOUNT_KEYS.some((k) => toCents(a[k]) !== 0))),
+  );
+  const currencies = used.length > 0 ? used : [p.currency];
+  const equivalentCurrency = !p.cdfPerUsd ? null : currencies.length > 1 ? 'CDF' : secondaryCurrencyFor(currencies[0], true);
+
+  const slips = p.slips.map((s) => toSlipDto(s, p, currencies, equivalentCurrency));
+  const totals = currencies.map((currency, i) => {
+    const total = { currency } as PayrollAmountsDto;
+    for (const k of AMOUNT_KEYS) total[k] = fromCents(sum(slips.map((s) => toCents(s.amounts[i][k]))));
+    return total;
+  });
   const basisPoints = sum(slips.map((s) => percentToBasisPoints(s.bonusPercent)));
   const percent = fromCents(basisPoints);
-  const envelope = cents(p.bonusEnvelope);
-  const remaining = envelope - total('bonus');
+  const envelopes = currencies.map((currency, i) => ({
+    currency,
+    amount: fromCents(envelopeOf(currency)),
+    undistributed: fromCents(Math.max(0, envelopeOf(currency) - toCents(totals[i].bonus))),
+  }));
 
   const blockers: string[] = [];
   const warnings: string[] = [];
   if (p.status === 'DRAFT') {
     if (slips.length === 0) blockers.push('Aucun agent à payer ce mois-ci.');
     if (basisPoints > 10_000) blockers.push(`Le total des pourcentages (${percent.replace('.', ',')} %) dépasse 100 % : les primes dépasseraient l’enveloppe.`);
-    const negative = slips.filter((s) => toCents(s.net) < 0);
-    if (negative.length > 0) blockers.push(`Net négatif : ${negative.map((s) => s.fullName).join(', ')}. Réduisez les retenues.`);
-    if (agentsWithoutScale.length > 0) warnings.push(`Sans indice ni pourcentage pour ${formatPayrollMonth(p.period)}, donc absents du calcul : ${agentsWithoutScale.join(', ')}.`);
-    if (envelope === 0) warnings.push('Enveloppe de primes à zéro : aucune prime ne sera versée.');
-    else if (basisPoints < 10_000 && remaining > 0) warnings.push(`Total des pourcentages : ${percent.replace('.', ',')} %. Une partie de l’enveloppe n’est pas attribuée.`);
+    const negative = slips.flatMap((s) => s.amounts.filter((a) => toCents(a.net) < 0).map((a) => `${s.fullName} (${a.currency})`));
+    if (negative.length > 0) blockers.push(`Net négatif : ${negative.join(', ')}. Réduisez les retenues.`);
+    if (!p.cdfPerUsd && slips.some((s) => s.repayments.some((r) => r.advanceCurrency !== r.currency))) {
+      blockers.push('Une avance est dans une devise sans enveloppe ce mois-ci : saisissez le taux du mois pour calculer sa retenue.');
+    }
+    const noPercent = slips.filter((s) => percentToBasisPoints(s.bonusPercent) === 0);
+    if (noPercent.length > 0) warnings.push(`Pourcentage à 0, donc sans prime : ${noPercent.map((s) => s.fullName).join(', ')}.`);
+    if (envelopes.every((e) => toCents(e.amount) === 0)) warnings.push('Aucune enveloppe de primes : aucune prime ne sera versée.');
+    else if (basisPoints < 10_000) warnings.push(`Total des pourcentages : ${percent.replace('.', ',')} %. Une partie de l’enveloppe n’est pas attribuée.`);
   }
   const fingerprint = createHash('sha256')
-    .update(JSON.stringify([p.period, p.pointValue.toFixed(4), p.bonusEnvelope.toFixed(2), p.workingDays, slips.map(({ number: _number, ...s }) => s)]))
+    .update(JSON.stringify([p.period, envelopes, p.cdfPerUsd?.toFixed(4), p.workingDays, slips.map(({ number: _number, ...s }) => s)]))
     .digest('hex');
 
   return {
     id: p.id,
     period: p.period,
     status: p.status,
-    currency: p.currency,
     agentCount: slips.length,
-    gross: fromCents(total('gross')),
-    deductions: fromCents(total('totalDeductions')),
-    net: fromCents(total('net')),
     createdAt: p.createdAt.toISOString(),
+    createdBy: p.createdBy.fullName,
     closedAt: p.closedAt?.toISOString() ?? null,
     closedBy: p.closedBy?.fullName ?? null,
-    pointValue: p.pointValue.toFixed(4),
-    bonusEnvelope: p.bonusEnvelope.toFixed(2),
+    currencies,
+    envelopes,
+    cdfPerUsd: p.cdfPerUsd?.toFixed(4) ?? null,
+    equivalentCurrency,
+    netEquivalent: equivalent(totals, equivalentCurrency, p.cdfPerUsd),
+    pointValue: p.pointValue?.toFixed(4) ?? null,
     workingDays: p.workingDays,
     note: p.note,
-    createdBy: p.createdBy.fullName,
-    totals: {
-      base: fromCents(total('baseSalary')),
-      bonus: fromCents(total('bonus')),
-      otherGain: fromCents(total('otherGain')),
-      gross: fromCents(total('gross')),
-      absence: fromCents(total('absenceDeduction')),
-      sanction: fromCents(total('sanction')),
-      advances: fromCents(total('advanceRepayment')),
-      deductions: fromCents(total('totalDeductions')),
-      net: fromCents(total('net')),
-      percent,
-    },
-    undistributedBonus: fromCents(Math.max(0, remaining)),
+    percent,
+    totals,
     slips,
     fingerprint,
     blockers,
@@ -207,10 +233,10 @@ export function toPeriodDto(p: PeriodRow, agentsWithoutScale: string[] = []): Pa
 export const periodAuditView = (d: PayrollPeriodDto) => ({
   period: d.period,
   status: d.status,
-  pointValue: d.pointValue,
-  bonusEnvelope: d.bonusEnvelope,
+  envelopes: d.envelopes,
+  cdfPerUsd: d.cdfPerUsd,
   workingDays: d.workingDays,
   note: d.note,
   totals: d.totals,
-  slips: d.slips.map((s) => ({ number: s.number, matricule: s.matricule, fullName: s.fullName, gross: s.gross, deductions: s.totalDeductions, net: s.net })),
+  slips: d.slips.map((s) => ({ number: s.number, matricule: s.matricule, fullName: s.fullName, amounts: s.amounts.map((a) => ({ currency: a.currency, gross: a.gross, deductions: a.deductions, net: a.net })) })),
 });
