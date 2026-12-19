@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
-  baseSalaryCents,
   computeSlip,
   distributeBonus,
   formatPayrollMonth,
   fromCents,
+  latestScale,
+  payrollConvert,
   payrollMonthBounds,
-  scaleForPeriod,
+  repaymentInAdvanceCurrency,
   toCents,
   type ClosePayrollPeriodInput,
   type CreatePayrollPeriodInput,
@@ -23,15 +24,15 @@ import type { RequestUser } from '../../core/context/request-context';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../core/errors/domain.exception';
 import { labPeriods, NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
-import { cents, isoDay, periodAuditView, repaidCents, toPeriodDto, toPointValueDto } from './payroll.mapper';
+import { cents, isoDay, periodAuditView, repaidCents, toPeriodDto } from './payroll.mapper';
 import { PayrollRepository, type AgentRow, type PeriodRow } from './payroll.repository';
 
 /** Agents en service pendant le mois (au moins un jour). */
 const inService = (a: AgentRow, month: { start: string; end: string }) => isoDay(a.hiredOn) <= month.end && (!a.leftOn || isoDay(a.leftOn) >= month.start);
 
 /**
- * Paie mensuelle. Un brouillon est toujours recalculé avec les barèmes en vigueur pour son mois ; seules les saisies
- * du brouillon (absences, sanction, autre gain, retenues imposées) sont conservées. À la clôture, les bulletins sont
+ * Paie mensuelle. Un brouillon est toujours recalculé avec les pourcentages en vigueur ; seules les saisies
+ * du brouillon (absences, sanction, retenues imposées) sont conservées. À la clôture, les bulletins sont
  * numérotés et figés : la base refuse ensuite toute modification (triggers de la migration « paie »).
  */
 @Injectable()
@@ -59,7 +60,15 @@ export class PayrollPeriodsService {
     return labPeriods(new Date(), (await this.lab.settings(db)).timezone).isoDate;
   }
 
-  /** Un barème ou une avance ne peut pas prendre effet sur un mois déjà payé. */
+  /** Premier mois que touche un changement de pourcentage : le brouillon, sinon le mois suivant la dernière clôture. */
+  async nextPeriod(db: Db): Promise<string> {
+    const draft = await this.repo.draft(db);
+    if (draft) return draft.period;
+    const last = await this.repo.lastClosed(db);
+    return last ? nextMonth(last) : (await this.today(db)).slice(0, 7);
+  }
+
+  /** Une avance ne peut pas être retenue sur un mois déjà payé. */
   async assertPeriodOpen(period: string, db: Db): Promise<void> {
     const last = await this.repo.lastClosed(db);
     if (last && period <= last) {
@@ -68,15 +77,14 @@ export class PayrollPeriodsService {
   }
 
   async overview(): Promise<PayrollOverviewDto> {
-    const [settings, rows, points, last] = await Promise.all([this.lab.settings(), this.repo.periodSummaries(), this.repo.pointValues(), this.repo.lastClosed()]);
+    const [settings, rows, rate, last] = await Promise.all([this.lab.settings(), this.repo.periodSummaries(), this.repo.lastRate(), this.repo.lastClosed()]);
     const currentPeriod = labPeriods(new Date(), settings.timezone).isoDate.slice(0, 7);
-    const point = scaleForPeriod(points, currentPeriod);
     const total = (values: { toFixed(dp: number): string }[]) => fromCents(values.reduce<number>((a, v) => a + cents(v), 0));
     return {
       currency: settings.currency,
+      lastRate: rate ? { cdfPerUsd: rate.cdfPerUsd.toFixed(4), date: rate.effectiveDate.toISOString().slice(0, 10) } : null,
       currentPeriod,
       firstOpenPeriod: last ? nextMonth(last) : null,
-      pointValue: point ? toPointValueDto(point) : null,
       periods: rows.map((p) => ({
         id: p.id,
         period: p.period,
@@ -96,13 +104,25 @@ export class PayrollPeriodsService {
   async get(period: string, db?: Db): Promise<PayrollPeriodDto> {
     const p = await this.repo.period(period, db);
     if (!p) throw new NotFoundError(`Paie de ${formatPayrollMonth(period)}`);
-    if (p.status === 'CLOSED') return toPeriodDto(p);
-    const month = payrollMonthBounds(period);
-    const agents = await this.repo.agents(db);
-    return toPeriodDto(
-      p,
-      agents.filter((a) => inService(a, month) && !scaleForPeriod(a.scales, period)).map((a) => a.fullName),
-    );
+    return toPeriodDto(p);
+  }
+
+  /**
+   * Consultation. Un brouillon commencé avec la version 1.37.0 (salaire de base, autre gain) est d'abord recalculé
+   * avec la règle actuelle : prime seule.
+   */
+  async view(period: string): Promise<PayrollPeriodDto> {
+    const dto = await this.get(period);
+    const legacy = dto.status === 'DRAFT' && (dto.pointValue !== null || Number(dto.totals.base) > 0 || Number(dto.totals.otherGain) > 0);
+    if (!legacy) return dto;
+    return this.run(async (tx) => {
+      if ((await this.repo.draft(tx))?.period !== period) return this.get(period, tx);
+      const before = await this.get(period, tx);
+      await this.recalculate(period, tx);
+      const after = await this.get(period, tx);
+      await this.audit.record(tx, { action: 'UPDATE', entity: 'PayrollPeriod', entityId: after.id, before: periodAuditView(before), after: periodAuditView(after), reason: 'Brouillon recalculé sans salaire de base ni autre gain (mise à jour 1.38.0)' });
+      return after;
+    });
   }
 
   private async draft(period: string, db: Db): Promise<PeriodRow> {
@@ -115,7 +135,6 @@ export class PayrollPeriodsService {
   /** Crée le brouillon du mois : un bulletin par agent en service. */
   async create(input: CreatePayrollPeriodInput, actor: RequestUser): Promise<PayrollPeriodDto> {
     return this.run(async (tx) => {
-      const settings = await this.lab.settings(tx);
       const current = (await this.today(tx)).slice(0, 7);
       if (input.period > current) throw new BusinessRuleError('PAYROLL_PERIOD_IN_FUTURE', 'La paie d’un mois futur ne peut pas être préparée.');
       const draft = await this.repo.draft(tx);
@@ -125,8 +144,8 @@ export class PayrollPeriodsService {
       const row = await tx.payrollPeriod.create({
         data: {
           period: input.period,
-          currency: settings.currency,
-          pointValue: (await this.pointValue(input.period, tx)).value,
+          currency: input.currency,
+          cdfPerUsd: input.cdfPerUsd,
           bonusEnvelope: input.bonusEnvelope,
           workingDays: input.workingDays,
           note: input.note ?? null,
@@ -144,7 +163,7 @@ export class PayrollPeriodsService {
     return this.run(async (tx) => {
       const p = await this.draft(period, tx);
       const before = await this.get(period, tx);
-      await tx.payrollPeriod.update({ where: { id: p.id }, data: { bonusEnvelope: input.bonusEnvelope, workingDays: input.workingDays, note: input.note ?? null } });
+      await tx.payrollPeriod.update({ where: { id: p.id }, data: { bonusEnvelope: input.bonusEnvelope, cdfPerUsd: input.cdfPerUsd, workingDays: input.workingDays, note: input.note ?? null } });
       await this.recalculate(period, tx);
       const after = await this.get(period, tx);
       await this.audit.record(tx, { action: 'UPDATE', entity: 'PayrollPeriod', entityId: p.id, before: periodAuditView(before), after: periodAuditView(after), reason: `Paramètres de la paie de ${formatPayrollMonth(period)}` });
@@ -152,7 +171,7 @@ export class PayrollPeriodsService {
     });
   }
 
-  /** Saisies d'un agent dans le brouillon : absences, sanction, autre gain, retenues imposées. */
+  /** Saisies d'un agent dans le brouillon : absences, sanction, retenues imposées. */
   async updateSlip(period: string, slipId: string, input: UpdatePayrollSlipInput): Promise<PayrollPeriodDto> {
     return this.run(async (tx) => {
       const p = await this.draft(period, tx);
@@ -166,8 +185,9 @@ export class PayrollPeriodsService {
         if (!advance) throw new BusinessRuleError('ADVANCE_NOT_DUE', 'Cette avance n’est pas à retenir sur ce bulletin.');
         if (r.amount === null) continue;
         const amount = toCents(r.amount);
-        const balance = cents(advance.amount) - repaidCents(advance);
-        if (amount > balance) throw new BusinessRuleError('REPAYMENT_ABOVE_BALANCE', `Retenue supérieure au solde de ${advance.number} (${fromCents(balance)}).`);
+        const balance = payrollConvert(cents(advance.amount) - repaidCents(advance), advance.currency, p.currency, p.cdfPerUsd?.toFixed(4) ?? null);
+        if (balance === null) throw new BusinessRuleError('PAYROLL_RATE_MISSING', `Saisissez le taux du mois : ${advance.number} est en ${advance.currency}.`);
+        if (amount > balance) throw new BusinessRuleError('REPAYMENT_ABOVE_BALANCE', `Retenue supérieure au solde de ${advance.number} (${fromCents(balance)} ${p.currency}).`);
         manual.set(r.advanceId, amount);
       }
       // Les montants sont remplacés par le recalcul ; on enregistre ici uniquement les saisies.
@@ -176,8 +196,6 @@ export class PayrollPeriodsService {
         absenceDays: input.absenceDays,
         sanctionCents: toCents(input.sanction),
         sanctionLabel: Number(input.sanction) > 0 ? (input.sanctionLabel ?? null) : null,
-        otherGainCents: toCents(input.otherGain),
-        otherGainLabel: Number(input.otherGain) > 0 ? (input.otherGainLabel ?? null) : null,
         manual,
       });
       const dto = await this.get(period, tx);
@@ -217,38 +235,31 @@ export class PayrollPeriodsService {
     return result;
   }
 
-  /** Met à jour le brouillon ouvert après un changement d'agent, de barème ou d'avance. */
+  /** Met à jour le brouillon ouvert après un changement d'agent, de pourcentage ou d'avance. */
   async refreshDraft(db: Db): Promise<void> {
     const draft = await this.repo.draft(db);
     if (draft) await this.recalculate(draft.period, db);
   }
 
-  private async pointValue(period: string, db: Db) {
-    const point = scaleForPeriod(await this.repo.pointValues(db), period);
-    if (!point) throw new BusinessRuleError('POINT_VALUE_MISSING', `Aucune valeur du point en vigueur pour ${formatPayrollMonth(period)} : saisissez-la dans Barèmes.`);
-    return point;
-  }
-
   private async recalculate(
     period: string,
     db: Db,
-    edit?: { agentId: string; absenceDays: string; sanctionCents: number; sanctionLabel: string | null; otherGainCents: number; otherGainLabel: string | null; manual: Map<string, number> },
+    edit?: { agentId: string; absenceDays: string; sanctionCents: number; sanctionLabel: string | null; manual: Map<string, number> },
   ): Promise<void> {
     const p = await this.draft(period, db);
     const month = payrollMonthBounds(period);
-    const point = (await this.pointValue(period, db)).value.toFixed(4);
+    const rate = p.cdfPerUsd?.toFixed(4) ?? null;
     const advances = await this.repo.advancesDue(period, db);
     const previous = new Map(p.slips.map((s) => [s.agentId, s]));
     const paid = (await this.repo.agents(db))
       .filter((a) => inService(a, month))
-      .map((agent) => ({ agent, scale: scaleForPeriod(agent.scales, period) }))
-      .filter((x): x is { agent: AgentRow; scale: NonNullable<typeof x.scale> } => x.scale !== null)
+      .map((agent) => ({ agent, percent: latestScale(agent.scales)?.bonusPercent.toFixed(2) ?? '0.00' }))
       .sort((a, b) => a.agent.matricule.localeCompare(b.agent.matricule));
-    const bonuses = distributeBonus(cents(p.bonusEnvelope), paid.map((x) => x.scale.bonusPercent.toFixed(2)));
+    const bonuses = distributeBonus(cents(p.bonusEnvelope), paid.map((x) => x.percent));
 
     const slips: Prisma.PayrollSlipCreateManyInput[] = [];
     const repayments: Prisma.PayrollRepaymentCreateManyInput[] = [];
-    paid.forEach(({ agent, scale }, i) => {
+    paid.forEach(({ agent, percent }, i) => {
       const old = previous.get(agent.id);
       const own = edit?.agentId === agent.id ? edit : null;
       const manual = own?.manual ?? new Map((old?.repayments ?? []).filter((r) => r.isManual).map((r) => [r.advanceId, cents(r.amount)]));
@@ -256,21 +267,23 @@ export class PayrollPeriodsService {
         absenceDays: own ? own.absenceDays : (old?.absenceDays.toFixed(1) ?? '0'),
         sanctionCents: own ? own.sanctionCents : old ? cents(old.sanction) : 0,
         sanctionLabel: own ? own.sanctionLabel : (old?.sanctionLabel ?? null),
-        otherGainCents: own ? own.otherGainCents : old ? cents(old.otherGain) : 0,
-        otherGainLabel: own ? own.otherGainLabel : (old?.otherGainLabel ?? null),
       };
-      const baseCents = baseSalaryCents(scale.payIndex.toFixed(2), point);
+      // Avances de l'agent : soldes et mensualités, dans la devise de l'avance puis dans celle de la paie.
+      const dues = advances
+        .filter((a) => a.agentId === agent.id)
+        .map((a) => {
+          const source = { balanceCents: cents(a.amount) - repaidCents(a), installmentCents: cents(a.installment) };
+          const convert = (c: number) => payrollConvert(c, a.currency, p.currency, rate);
+          // Sans taux, la retenue est à zéro et la clôture est bloquée (voir toPeriodDto).
+          return { id: a.id, currency: a.currency, source, paid: { balanceCents: convert(source.balanceCents) ?? 0, installmentCents: convert(source.installmentCents) ?? 0 } };
+        })
+        .filter((a) => a.source.balanceCents > 0);
       const r = computeSlip({
-        baseCents,
         bonusCents: bonuses[i],
-        otherGainCents: entry.otherGainCents,
         absenceDays: entry.absenceDays,
         workingDays: p.workingDays,
         sanctionCents: entry.sanctionCents,
-        advances: advances
-          .filter((a) => a.agentId === agent.id)
-          .map((a) => ({ id: a.id, balanceCents: cents(a.amount) - repaidCents(a), installmentCents: cents(a.installment), manualCents: manual.get(a.id) ?? null }))
-          .filter((a) => a.balanceCents > 0),
+        advances: dues.map((a) => ({ id: a.id, ...a.paid, manualCents: manual.get(a.id) ?? null })),
       });
       const id = old?.id ?? randomUUID();
       slips.push({
@@ -280,15 +293,9 @@ export class PayrollPeriodsService {
         matricule: agent.matricule,
         fullName: agent.fullName,
         jobTitle: agent.jobTitle,
-        gradeLabel: scale.grade?.label ?? null,
-        payIndex: scale.payIndex,
-        pointValue: point,
-        bonusPercent: scale.bonusPercent,
-        baseSalary: fromCents(baseCents),
+        bonusPercent: percent,
         bonus: fromCents(bonuses[i]),
-        otherGain: fromCents(entry.otherGainCents),
-        otherGainLabel: entry.otherGainLabel,
-        gross: fromCents(r.grossCents),
+        gross: fromCents(bonuses[i]),
         absenceDays: entry.absenceDays,
         absenceDeduction: fromCents(r.absenceCents),
         sanction: fromCents(entry.sanctionCents),
@@ -298,9 +305,13 @@ export class PayrollPeriodsService {
         net: fromCents(r.netCents),
         createdAt: old?.createdAt ?? new Date(),
       });
-      for (const x of r.repayments) repayments.push({ slipId: id, advanceId: x.id, amount: fromCents(x.cents), isManual: x.isManual });
+      r.repayments.forEach((x, k) => {
+        const a = dues[k];
+        const advanceCents = repaymentInAdvanceCurrency(x.cents, a.paid, a.source, (c) => payrollConvert(c, p.currency, a.currency, rate) ?? 0);
+        repayments.push({ slipId: id, advanceId: x.id, amount: fromCents(x.cents), advanceAmount: fromCents(advanceCents), isManual: x.isManual });
+      });
     });
-    await db.payrollPeriod.update({ where: { id: p.id }, data: { pointValue: point } });
+    await db.payrollPeriod.update({ where: { id: p.id }, data: { pointValue: null } });
     await this.repo.replaceSlips(p.id, slips, repayments, db);
   }
 }

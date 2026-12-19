@@ -4,7 +4,7 @@ import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 
 const by = { select: { fullName: true } } as const;
 
-export const scaleInclude = { grade: { select: { id: true, label: true } }, createdBy: by } as const satisfies Prisma.PayrollScaleInclude;
+export const scaleInclude = { createdBy: by } as const satisfies Prisma.PayrollScaleInclude;
 export type ScaleRow = Prisma.PayrollScaleGetPayload<{ include: typeof scaleInclude }>;
 
 export const agentInclude = { user: { select: { id: true, username: true } }, scales: { include: scaleInclude } } as const satisfies Prisma.PayrollAgentInclude;
@@ -14,7 +14,7 @@ export const advanceInclude = {
   agent: { select: { id: true, matricule: true, fullName: true } },
   createdBy: by,
   // Seules les retenues des paies clôturées réduisent le solde.
-  repayments: { where: { slip: { period: { status: 'CLOSED' } } }, select: { amount: true, slip: { select: { period: { select: { period: true } } } } } },
+  repayments: { where: { slip: { period: { status: 'CLOSED' } } }, select: { advanceAmount: true, slip: { select: { period: { select: { period: true } } } } } },
 } as const satisfies Prisma.PayrollAdvanceInclude;
 export type AdvanceRow = Prisma.PayrollAdvanceGetPayload<{ include: typeof advanceInclude }>;
 
@@ -43,12 +43,6 @@ export class PayrollRepository {
   }
   agent(id: string, db: Db = this.prisma): Promise<AgentRow | null> {
     return db.payrollAgent.findUnique({ where: { id }, include: agentInclude });
-  }
-  grades(db: Db = this.prisma) {
-    return db.payrollGrade.findMany({ orderBy: { label: 'asc' } });
-  }
-  pointValues(db: Db = this.prisma) {
-    return db.payrollPointValue.findMany({ include: { createdBy: by }, orderBy: [{ effectiveFrom: 'desc' }, { seq: 'desc' }] });
   }
   advances(db: Db = this.prisma): Promise<AdvanceRow[]> {
     return db.payrollAdvance.findMany({ include: advanceInclude, orderBy: { number: 'desc' } });
@@ -80,6 +74,14 @@ export class PayrollRepository {
     await db.payrollSlip.deleteMany({ where: { periodId } });
     await db.payrollSlip.createMany({ data: slips });
     await db.payrollRepayment.createMany({ data: repayments });
+  }
+
+  /** Agent portant déjà ce matricule (sans tenir compte de la casse). */
+  matriculeOwner(matricule: string, db: Db) {
+    return db.payrollAgent.findFirst({ where: { matricule: { equals: matricule, mode: 'insensitive' } }, select: { id: true, fullName: true } });
+  }
+  lastRate() {
+    return this.prisma.exchangeRate.findFirst({ orderBy: { effectiveDate: 'desc' } });
   }
 
   linkableUsers() {

@@ -6,10 +6,7 @@ import {
   createPayrollAgentSchema,
   createPayrollPeriodSchema,
   payrollAuditQuerySchema,
-  payrollGradeSchema,
-  payrollPointValueSchema,
   payrollReasonSchema,
-  payrollScaleSchema,
   periodParamSchema,
   updatePayrollAgentSchema,
   updatePayrollPeriodSchema,
@@ -23,16 +20,11 @@ import {
   type PaginationQuery,
   type PayrollAdvanceDto,
   type PayrollAgentDto,
-  type PayrollGradeDto,
-  type PayrollGradeInput,
   type PayrollLinkableUserDto,
   type PayrollOverviewDto,
   type PayrollPeriodDto,
-  type PayrollPointValueDto,
-  type PayrollPointValueInput,
   type PayrollReasonInput,
   type PayrollScaleDto,
-  type PayrollScaleInput,
   type UpdatePayrollAgentInput,
   type UpdatePayrollPeriodInput,
   type UpdatePayrollSlipInput,
@@ -90,49 +82,13 @@ export class PayrollController {
   }
 
   @Put('agents/:id')
-  updateAgent(@Param('id', uuidPipe) id: string, @Body(new ZodValidationPipe(updatePayrollAgentSchema)) body: UpdatePayrollAgentInput): Promise<PayrollAgentDto> {
-    return this.settings.updateAgent(id, body);
+  updateAgent(@Param('id', uuidPipe) id: string, @Body(new ZodValidationPipe(updatePayrollAgentSchema)) body: UpdatePayrollAgentInput, @CurrentUser() actor: RequestUser): Promise<PayrollAgentDto> {
+    return this.settings.updateAgent(id, body, actor);
   }
 
   @Get('agents/:id/scales')
   scaleHistory(@Param('id', uuidPipe) id: string): Promise<PayrollScaleDto[]> {
     return this.settings.scaleHistory(id);
-  }
-
-  @Post('agents/:id/scales')
-  assignScale(
-    @Param('id', uuidPipe) id: string,
-    @Body(new ZodValidationPipe(payrollScaleSchema)) body: PayrollScaleInput,
-    @CurrentUser() actor: RequestUser,
-  ): Promise<PayrollAgentDto> {
-    return this.settings.assignScale(id, body, actor);
-  }
-
-  // --- Barèmes -----------------------------------------------------------------------------
-
-  @Get('grades')
-  grades(): Promise<PayrollGradeDto[]> {
-    return this.settings.grades();
-  }
-
-  @Post('grades')
-  createGrade(@Body(new ZodValidationPipe(payrollGradeSchema)) body: PayrollGradeInput): Promise<PayrollGradeDto> {
-    return this.settings.saveGrade(null, body);
-  }
-
-  @Put('grades/:id')
-  updateGrade(@Param('id', uuidPipe) id: string, @Body(new ZodValidationPipe(payrollGradeSchema)) body: PayrollGradeInput): Promise<PayrollGradeDto> {
-    return this.settings.saveGrade(id, body);
-  }
-
-  @Get('point-values')
-  pointValues(): Promise<PayrollPointValueDto[]> {
-    return this.settings.pointValues();
-  }
-
-  @Post('point-values')
-  setPointValue(@Body(new ZodValidationPipe(payrollPointValueSchema)) body: PayrollPointValueInput, @CurrentUser() actor: RequestUser): Promise<PayrollPointValueDto[]> {
-    return this.settings.setPointValue(body, actor);
   }
 
   // --- Avances et prêts ----------------------------------------------------------------------
@@ -176,7 +132,7 @@ export class PayrollController {
 
   @Get('periods/:period')
   period(@Param('period', periodPipe) period: string): Promise<PayrollPeriodDto> {
-    return this.periods.get(period);
+    return this.periods.view(period);
   }
 
   @Put('periods/:period')
@@ -219,26 +175,26 @@ export class PayrollController {
 
   @Get('periods/:period/report.pdf')
   async reportPdf(@Param('period', periodPipe) period: string, @Res() res: Response): Promise<void> {
-    sendFile(res, await buildPayrollPdf(await this.periods.get(period), await this.context()), 'pdf', `etat-paie_${period}`);
+    sendFile(res, await buildPayrollPdf(await this.periods.view(period), await this.context()), 'pdf', `etat-paie_${period}`);
   }
 
   @Get('periods/:period/report.xlsx')
   async reportXlsx(@Param('period', periodPipe) period: string, @Res() res: Response): Promise<void> {
-    const [p, s] = await Promise.all([this.periods.get(period), this.lab.settings()]);
+    const [p, s] = await Promise.all([this.periods.view(period), this.lab.settings()]);
     const lab = { name: s.name, address: s.address, city: s.city, phone: s.phone, email: s.email, currency: s.currency };
     sendFile(res, await reportToXlsx(payrollReportDocument(p, lab, new Date().toISOString())), 'xlsx', `etat-paie_${period}`);
   }
 
   @Get('periods/:period/slips.pdf')
   async slipsPdf(@Param('period', periodPipe) period: string, @Res() res: Response): Promise<void> {
-    const p = await this.periods.get(period);
+    const p = await this.periods.view(period);
     if (p.slips.length === 0) throw new NotFoundError('Bulletin');
     sendFile(res, await buildSlipsPdf(p, p.slips, await this.context()), 'pdf', `bulletins_${period}`);
   }
 
   @Get('periods/:period/slips/:slipId/pdf')
   async slipPdf(@Param('period', periodPipe) period: string, @Param('slipId', uuidPipe) slipId: string, @Res() res: Response): Promise<void> {
-    const p = await this.periods.get(period);
+    const p = await this.periods.view(period);
     const slip = p.slips.find((s) => s.id === slipId);
     if (!slip) throw new NotFoundError('Bulletin', slipId);
     sendFile(res, await buildSlipsPdf(p, [slip], await this.context()), 'pdf', `bulletin_${period}_${slip.matricule}`);

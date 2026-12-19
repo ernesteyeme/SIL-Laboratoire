@@ -1,23 +1,9 @@
-import { absenceDeductionCents, allocateRepayments, baseSalaryCents, computeSlip, distributeBonus, payrollMonthBounds, scaleForPeriod } from '@lims/shared';
-
-describe('paie : salaire de base', () => {
-  it('indice × valeur du point, sans erreur de virgule flottante', () => {
-    expect(baseSalaryCents('250', '1250')).toBe(31_250_000);
-    expect(baseSalaryCents('250,5', '1250.1234')).toBe(31_315_591); // 313 155,9117 → 313 155,91
-    expect(baseSalaryCents('1.5', '0.01')).toBe(2); // 0,015 → 0,02
-  });
-  it('refuse une valeur négative ou trop précise', () => {
-    expect(() => baseSalaryCents('-1', '10')).toThrow();
-    expect(() => baseSalaryCents('1.234', '10')).toThrow();
-  });
-});
+import { absenceDeductionCents, allocateRepayments, computeSlip, createPayrollAgentSchema, distributeBonus, latestScale, payrollConvert, payrollMonthBounds, repaymentInAdvanceCurrency } from '@lims/shared';
 
 describe('paie : répartition de l’enveloppe de primes', () => {
   it('total 100 % : la somme des primes est exactement l’enveloppe', () => {
-    const parts = distributeBonus(100_000, ['33.33', '33.33', '33.34']);
-    expect(parts).toEqual([33_330, 33_330, 33_340]);
-    const tiny = distributeBonus(100, ['33.33', '33.33', '33.34']);
-    expect(tiny.reduce((a, b) => a + b, 0)).toBe(100);
+    expect(distributeBonus(100_000, ['33.33', '33.33', '33.34'])).toEqual([33_330, 33_330, 33_340]);
+    expect(distributeBonus(100, ['33.33', '33.33', '33.34']).reduce((a, b) => a + b, 0)).toBe(100);
   });
   it('total inférieur à 100 % : le reste n’est pas attribué', () => {
     expect(distributeBonus(1_000_000, ['10', '25'])).toEqual([100_000, 250_000]);
@@ -29,7 +15,7 @@ describe('paie : répartition de l’enveloppe de primes', () => {
 });
 
 describe('paie : retenues', () => {
-  it('absence : base × jours / jours ouvrés, demi-journées admises, plafonnée au salaire de base', () => {
+  it('absence : prime × jours / jours ouvrés, demi-journées admises, plafonnée à la prime', () => {
     expect(absenceDeductionCents(2_600_000, '2', 26)).toBe(200_000);
     expect(absenceDeductionCents(2_600_000, '0,5', 26)).toBe(50_000);
     expect(absenceDeductionCents(2_600_000, '31', 26)).toBe(2_600_000);
@@ -41,23 +27,43 @@ describe('paie : retenues', () => {
     expect(allocateRepayments(5_000, [a('x', 9_000, 3_000), a('y', 9_000, 3_000, 4_000)]).map((r) => r.cents)).toEqual([1_000, 4_000]);
     expect(allocateRepayments(-500, [a('x', 9_000, 3_000)]).map((r) => r.cents)).toEqual([0]);
   });
-  it('net = brut − retenues, négatif possible si la sanction dépasse le brut', () => {
-    const r = computeSlip({ baseCents: 2_600_000, bonusCents: 400_000, otherGainCents: 0, absenceDays: '1', workingDays: 26, sanctionCents: 50_000, advances: [{ id: 'x', balanceCents: 300_000, installmentCents: 100_000, manualCents: null }] });
-    expect(r).toMatchObject({ grossCents: 3_000_000, absenceCents: 100_000, repaymentCents: 100_000, deductionCents: 250_000, netCents: 2_750_000 });
-    expect(computeSlip({ baseCents: 100, bonusCents: 0, otherGainCents: 0, absenceDays: 0, workingDays: 26, sanctionCents: 500, advances: [] }).netCents).toBe(-400);
+  it('net = prime − retenues, négatif possible si la sanction dépasse la prime', () => {
+    const r = computeSlip({ bonusCents: 2_600_000, absenceDays: '1', workingDays: 26, sanctionCents: 50_000, advances: [{ id: 'x', balanceCents: 300_000, installmentCents: 100_000, manualCents: null }] });
+    expect(r).toMatchObject({ absenceCents: 100_000, repaymentCents: 100_000, deductionCents: 250_000, netCents: 2_350_000 });
+    expect(computeSlip({ bonusCents: 100, absenceDays: 0, workingDays: 26, sanctionCents: 500, advances: [] }).netCents).toBe(-400);
   });
 });
 
-describe('paie : barème applicable', () => {
-  const rows = [
-    { effectiveFrom: '2026-01', seq: 1n, v: 'a' },
-    { effectiveFrom: '2026-06', seq: 2n, v: 'b' },
-    { effectiveFrom: '2026-06', seq: 3n, v: 'c' },
-  ];
-  it('dernière date d’effet ≤ mois ; à date égale, la dernière saisie', () => {
-    expect(scaleForPeriod(rows, '2025-12')).toBeNull();
-    expect(scaleForPeriod(rows, '2026-05')?.v).toBe('a');
-    expect(scaleForPeriod(rows, '2026-06')?.v).toBe('c');
+describe('paie : CDF et USD', () => {
+  it('conversion au taux du mois ; impossible sans taux, inutile dans la même devise', () => {
+    expect(payrollConvert(10_000, 'USD', 'CDF', '2800')).toBe(28_000_000);
+    expect(payrollConvert(28_000_000, 'CDF', 'USD', '2800')).toBe(10_000);
+    expect(payrollConvert(5_000, 'USD', 'CDF', null)).toBeNull();
+    expect(payrollConvert(5_000, 'USD', 'USD', null)).toBe(5_000);
+  });
+  it('une avance en CDF retenue en USD est soldée sans reliquat d’arrondi', () => {
+    const advance = { balanceCents: 10_000_100, installmentCents: 5_000_000 };
+    const convert = (c: number) => payrollConvert(c, 'CDF', 'USD', '2800')!;
+    const back = (c: number) => payrollConvert(c, 'USD', 'CDF', '2800')!;
+    const paid = { balanceCents: convert(advance.balanceCents), installmentCents: convert(advance.installmentCents) };
+    expect(repaymentInAdvanceCurrency(paid.balanceCents, paid, advance, back)).toBe(10_000_100);
+    expect(repaymentInAdvanceCurrency(paid.installmentCents, paid, advance, back)).toBe(5_000_000);
+    expect(repaymentInAdvanceCurrency(1_000, paid, advance, back)).toBe(2_800_000);
+    expect(repaymentInAdvanceCurrency(0, paid, advance, back)).toBe(0);
+  });
+});
+
+describe('paie : agents', () => {
+  it('le dernier pourcentage saisi s’applique', () => {
+    expect(latestScale([])).toBeNull();
+    expect(latestScale([{ seq: 2n, v: 'b' }, { seq: 3n, v: 'c' }, { seq: 1n, v: 'a' }])?.v).toBe('c');
+  });
+  it('matricule libre, facultatif à la création', () => {
+    const base = { fullName: 'Agent', hiredOn: '2024-01-01', bonusPercent: '12,5' };
+    expect(createPayrollAgentSchema.parse({ ...base, matricule: ' 1.234/B ' }).matricule).toBe('1.234/B');
+    expect(createPayrollAgentSchema.parse({ ...base, matricule: '' }).matricule).toBeNull();
+    expect(createPayrollAgentSchema.safeParse({ ...base, matricule: 'x'.repeat(21) }).success).toBe(false);
+    expect(createPayrollAgentSchema.safeParse({ ...base, matricule: '<b>' }).success).toBe(false);
   });
   it('bornes du mois', () => {
     expect(payrollMonthBounds('2028-02')).toEqual({ start: '2028-02-01', end: '2028-02-29' });

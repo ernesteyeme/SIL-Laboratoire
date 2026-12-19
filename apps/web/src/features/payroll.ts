@@ -7,15 +7,10 @@ import type {
   Paginated,
   PayrollAdvanceDto,
   PayrollAgentDto,
-  PayrollGradeDto,
-  PayrollGradeInput,
   PayrollLinkableUserDto,
   PayrollOverviewDto,
   PayrollPeriodDto,
-  PayrollPointValueDto,
-  PayrollPointValueInput,
   PayrollScaleDto,
-  PayrollScaleInput,
   UpdatePayrollAgentInput,
   UpdatePayrollPeriodInput,
   UpdatePayrollSlipInput,
@@ -26,8 +21,6 @@ const list = <T>(key: string, path: string) => queryOptions({ queryKey: ['payrol
 
 export const payrollOverviewQuery = list<PayrollOverviewDto>('overview', 'periods');
 export const payrollAgentsQuery = list<PayrollAgentDto[]>('agents', 'agents');
-export const payrollGradesQuery = list<PayrollGradeDto[]>('grades', 'grades');
-export const payrollPointValuesQuery = list<PayrollPointValueDto[]>('point-values', 'point-values');
 export const payrollAdvancesQuery = list<PayrollAdvanceDto[]>('advances', 'advances');
 export const payrollLinkableUsersQuery = list<PayrollLinkableUserDto[]>('linkable-users', 'linkable-users');
 export const payrollPeriodQuery = (period: string) =>
@@ -43,7 +36,7 @@ export function usePayrollAudit(page: number) {
   });
 }
 
-/** Un changement de barème, d'agent ou d'avance recalcule aussi le brouillon : toutes les données de paie sont rechargées. */
+/** Un changement d'agent, de pourcentage ou d'avance recalcule aussi le brouillon : toutes les données de paie sont rechargées. */
 function usePayrollMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResult>) {
   const qc = useQueryClient();
   return useMutation({
@@ -56,13 +49,6 @@ function usePayrollMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResult
 export const useCreatePayrollAgent = () => usePayrollMutation((body: CreatePayrollAgentInput) => api<PayrollAgentDto>('/payroll/agents', { method: 'POST', body }));
 export const useUpdatePayrollAgent = () =>
   usePayrollMutation(({ id, body }: { id: string; body: UpdatePayrollAgentInput }) => api<PayrollAgentDto>(`/payroll/agents/${id}`, { method: 'PUT', body }));
-export const useAssignPayrollScale = () =>
-  usePayrollMutation(({ id, body }: { id: string; body: PayrollScaleInput }) => api<PayrollAgentDto>(`/payroll/agents/${id}/scales`, { method: 'POST', body }));
-export const useSavePayrollGrade = () =>
-  usePayrollMutation(({ id, body }: { id?: string; body: PayrollGradeInput }) =>
-    api<PayrollGradeDto>(id ? `/payroll/grades/${id}` : '/payroll/grades', { method: id ? 'PUT' : 'POST', body }),
-  );
-export const useSetPayrollPointValue = () => usePayrollMutation((body: PayrollPointValueInput) => api<PayrollPointValueDto[]>('/payroll/point-values', { method: 'POST', body }));
 export const useCreatePayrollAdvance = () => usePayrollMutation((body: CreatePayrollAdvanceInput) => api<PayrollAdvanceDto>('/payroll/advances', { method: 'POST', body }));
 export const useCancelPayrollAdvance = () =>
   usePayrollMutation(({ id, reason }: { id: string; reason: string }) => api<PayrollAdvanceDto>(`/payroll/advances/${id}/cancel`, { method: 'POST', body: { reason } }));

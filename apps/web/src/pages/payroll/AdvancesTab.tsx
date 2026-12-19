@@ -10,7 +10,7 @@ import { Card } from '@/components/ui/PageHeader';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import { payrollAdvancesQuery, payrollAgentsQuery, payrollOverviewQuery, useCancelPayrollAdvance, useCreatePayrollAdvance } from '@/features/payroll';
 import { errorMessage, zodFieldErrors } from '@/lib/utils';
-import { formatAmount, FormModal, newRequestKey, Td, Th } from './common';
+import { currencyOptions, formatAmount, FormModal, newRequestKey, Td, Th, toPayrollCurrency, type PayrollCurrency } from './common';
 
 export function AdvancesTab() {
   const advances = useQuery(payrollAdvancesQuery);
@@ -40,6 +40,7 @@ export function AdvancesTab() {
                 <Th>N°</Th>
                 <Th>Agent</Th>
                 <Th>Nature et motif</Th>
+                <Th>Devise</Th>
                 <Th right>Montant</Th>
                 <Th right>Par mois</Th>
                 <Th>Première retenue</Th>
@@ -56,6 +57,7 @@ export function AdvancesTab() {
                   <Td>
                     {PAYROLL_ADVANCE_KIND_LABELS[a.kind]} <span className="block text-xs text-slate-500">{a.reason}</span>
                   </Td>
+                  <Td>{a.currency}</Td>
                   <Td right>{formatAmount(a.amount)}</Td>
                   <Td right>{formatAmount(a.installment)}</Td>
                   <Td>{formatPayrollMonth(a.firstPeriod)}</Td>
@@ -89,14 +91,14 @@ function AdvanceModal({ open, onClose }: { open: boolean; onClose: () => void })
   const overview = useQuery(payrollOverviewQuery);
   const create = useCreatePayrollAdvance();
   const [requestKey, setRequestKey] = useState('');
-  const [form, setForm] = useState({ agentId: '', kind: 'ADVANCE' as PayrollAdvanceKind, amount: '', installment: '', firstPeriod: '', reason: '' });
+  const [form, setForm] = useState({ agentId: '', kind: 'ADVANCE' as PayrollAdvanceKind, currency: 'CDF' as PayrollCurrency, amount: '', installment: '', firstPeriod: '', reason: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
     const o = overview.data;
     setRequestKey(newRequestKey());
-    setForm({ agentId: '', kind: 'ADVANCE', amount: '', installment: '', firstPeriod: o ? (o.firstOpenPeriod && o.firstOpenPeriod > o.currentPeriod ? o.firstOpenPeriod : o.currentPeriod) : '', reason: '' });
+    setForm({ agentId: '', kind: 'ADVANCE', currency: toPayrollCurrency(o?.currency), amount: '', installment: '', firstPeriod: o ? (o.firstOpenPeriod && o.firstOpenPeriod > o.currentPeriod ? o.firstOpenPeriod : o.currentPeriod) : '', reason: '' });
     setErrors({});
     setError(null);
     // Les valeurs sont reprises à l'ouverture seulement.
@@ -113,7 +115,7 @@ function AdvanceModal({ open, onClose }: { open: boolean; onClose: () => void })
       setError(errorMessage(err));
     }
   };
-  const currency = overview.data?.currency ?? '';
+  const currency = form.currency;
   return (
     <FormModal open={open} size="lg" title="Nouvelle avance ou nouveau prêt" pending={create.isPending} error={error} onClose={onClose} onSubmit={submit}>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -133,6 +135,9 @@ function AdvanceModal({ open, onClose }: { open: boolean; onClose: () => void })
               {PAYROLL_ADVANCE_KIND_LABELS[k]}
             </option>
           ))}
+        </SelectField>
+        <SelectField label="Devise" value={form.currency} onChange={(e) => set({ currency: e.target.value as PayrollCurrency })} error={errors.currency} hint="Si la paie est dans l’autre devise, la retenue est convertie au taux du mois." containerClassName="sm:col-span-2">
+          {currencyOptions}
         </SelectField>
         <TextField label={`Montant (${currency})`} required inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} error={errors.amount} />
         <TextField label={`Retenue par mois (${currency})`} required={form.kind === 'LOAN'} inputMode="decimal" value={form.installment} onChange={(e) => set({ installment: e.target.value })} error={errors.installment} hint={form.kind === 'ADVANCE' ? 'Vide : retenue en une seule fois.' : undefined} />

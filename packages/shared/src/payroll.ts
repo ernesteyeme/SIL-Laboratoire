@@ -1,11 +1,12 @@
 /**
  * Calcul de la paie en centimes entiers (jamais en virgule flottante).
  *
- *   Salaire de base = indice × valeur du point
- *   Prime           = enveloppe mensuelle × pourcentage de l'agent
- *   Net             = base + prime + autre gain − absences − sanction − avances et prêts
+ *   Prime = enveloppe mensuelle × pourcentage de l'agent
+ *   Net   = prime − absences − sanction − avances et prêts
+ *
+ * Une paie est en CDF ou en USD ; une avance dans l'autre devise est convertie au taux du mois.
  */
-import { percentToBasisPoints } from './money';
+import { convertCents, percentToBasisPoints } from './money';
 
 /** « 250,5 » avec `decimals` = 2 → 25050n. Lève une erreur si le format est invalide. */
 function toScaled(value: string | number, decimals: number): bigint {
@@ -17,11 +18,6 @@ function toScaled(value: string | number, decimals: number): bigint {
 }
 
 const divRound = (n: bigint, d: bigint): bigint => (n * 2n + d) / (d * 2n);
-
-/** Indice (2 décimales) × valeur du point (4 décimales), arrondi au centime. */
-export function baseSalaryCents(payIndex: string | number, pointValue: string | number): number {
-  return Number(divRound(toScaled(payIndex, 2) * toScaled(pointValue, 4), 10_000n));
-}
 
 /**
  * Répartit l'enveloppe de primes : chaque agent reçoit enveloppe × pourcentage.
@@ -42,10 +38,10 @@ export function distributeBonus(envelopeCents: number, percents: (string | numbe
   return shares.map((s) => Number(s.cents));
 }
 
-/** Retenue pour absence : base × jours d'absence / jours ouvrés, au plus le salaire de base. */
-export function absenceDeductionCents(baseCents: number, absenceDays: string | number, workingDays: number): number {
+/** Retenue pour absence : prime × jours d'absence / jours ouvrés, au plus la prime. */
+export function absenceDeductionCents(bonusCents: number, absenceDays: string | number, workingDays: number): number {
   const tenths = toScaled(absenceDays, 1);
-  return Math.min(baseCents, Number(divRound(BigInt(baseCents) * tenths, BigInt(workingDays) * 10n)));
+  return Math.min(bonusCents, Number(divRound(BigInt(bonusCents) * tenths, BigInt(workingDays) * 10n)));
 }
 
 export interface AdvanceDue {
@@ -72,9 +68,7 @@ export function allocateRepayments(availableCents: number, advances: AdvanceDue[
 }
 
 export interface SlipInput {
-  baseCents: number;
   bonusCents: number;
-  otherGainCents: number;
   absenceDays: string | number;
   workingDays: number;
   sanctionCents: number;
@@ -82,7 +76,6 @@ export interface SlipInput {
 }
 
 export interface SlipAmounts {
-  grossCents: number;
   absenceCents: number;
   repayments: { id: string; cents: number; isManual: boolean }[];
   repaymentCents: number;
@@ -92,22 +85,38 @@ export interface SlipAmounts {
 }
 
 export function computeSlip(i: SlipInput): SlipAmounts {
-  const grossCents = i.baseCents + i.bonusCents + i.otherGainCents;
-  const absenceCents = absenceDeductionCents(i.baseCents, i.absenceDays, i.workingDays);
-  const repayments = allocateRepayments(grossCents - absenceCents - i.sanctionCents, i.advances);
+  const absenceCents = absenceDeductionCents(i.bonusCents, i.absenceDays, i.workingDays);
+  const repayments = allocateRepayments(i.bonusCents - absenceCents - i.sanctionCents, i.advances);
   const repaymentCents = repayments.reduce((s, r) => s + r.cents, 0);
   const deductionCents = absenceCents + i.sanctionCents + repaymentCents;
-  return { grossCents, absenceCents, repayments, repaymentCents, deductionCents, netCents: grossCents - deductionCents };
+  return { absenceCents, repayments, repaymentCents, deductionCents, netCents: i.bonusCents - deductionCents };
 }
 
-/** Barème applicable à un mois : dernière date d'effet ≤ mois ; à date égale, la dernière saisie. */
-export function scaleForPeriod<T extends { effectiveFrom: string; seq: bigint | number }>(rows: T[], period: string): T | null {
-  let best: T | null = null;
-  for (const r of rows) {
-    if (r.effectiveFrom > period) continue;
-    if (!best || r.effectiveFrom > best.effectiveFrom || (r.effectiveFrom === best.effectiveFrom && r.seq > best.seq)) best = r;
-  }
-  return best;
+/** Conversion entre CDF et USD ; null si le taux manque. Même devise : montant inchangé. */
+export function payrollConvert(cents: number, from: string, to: string, cdfPerUsd: string | null): number | null {
+  if (from === to) return cents;
+  return cdfPerUsd ? convertCents(cents, from, to, cdfPerUsd) : null;
+}
+
+/**
+ * Retenue exprimée dans la devise de l'avance. Une retenue qui vaut tout le solde ou la mensualité reprend le montant
+ * exact de l'avance, pour qu'un arrondi de change ne laisse pas de reliquat.
+ */
+export function repaymentInAdvanceCurrency(
+  cents: number,
+  paid: { balanceCents: number; installmentCents: number },
+  advance: { balanceCents: number; installmentCents: number },
+  convertBack: (cents: number) => number,
+): number {
+  if (cents <= 0) return 0;
+  if (cents === paid.balanceCents) return advance.balanceCents;
+  if (cents === paid.installmentCents) return Math.min(advance.installmentCents, advance.balanceCents);
+  return Math.min(convertBack(cents), advance.balanceCents);
+}
+
+/** Pourcentage en vigueur : la dernière saisie (les paies clôturées gardent leur propre copie). */
+export function latestScale<T extends { seq: bigint | number }>(rows: T[]): T | null {
+  return rows.reduce<T | null>((best, r) => (!best || r.seq > best.seq ? r : best), null);
 }
 
 /** « 2026-12 » → « 2026-12-01 » et « 2026-12-31 ». */

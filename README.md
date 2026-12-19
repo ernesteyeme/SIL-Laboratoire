@@ -188,7 +188,7 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | Finance : opérations de caisse, journal de caisse | ✔ | — | ✔ | — | — | — | ✔ |
 | Comptabilité : écritures, rapport financier, états, plan comptable, clôture | ✔ | — | — | — | — | — | ✔ |
 | Comptabilité : annulation d’opération, réouverture d’un mois | ✔ | — | — | — | — | — | — |
-| Paie et primes : agents, barèmes, calcul, clôture, bulletins, journal (aussi le rôle **DIRECTION**, voir la section 7 quater) | ✔ | — | — | — | — | — | ✔ |
+| Paie et primes : agents, calcul, clôture, bulletins, journal (aussi le rôle **DIRECTION**, voir la section 7 quater) | ✔ | — | — | — | — | — | ✔ |
 | Paillasses : saisie, validation (étape unique), renvoi en saisie, correction — dans ses services | — | — | — | ✔ | ✔ | — | — |
 | Communication d'une valeur critique | — | — | — | ✔ | ✔ | — | — |
 | Résultats : lecture (techniciens et biologistes : leurs services seulement) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | — |
@@ -431,21 +431,24 @@ Les capitaux, immobilisations et soldes de départ se saisissent une fois en éc
 
 ---
 
-## 7 quater. Paie et primes des agents (version 1.37.0)
+## 7 quater. Paie et primes des agents (versions 1.37.0 et 1.38.0)
 
 Écran **Paie et primes** (`/paie`), réservé aux rôles ADMIN, COMPTABLE et **DIRECTION** (nouveau rôle, qui ne voit que ce module). Module attribuable par compte : `paie`.
 
 **Calcul** (centimes entiers, `packages/shared/src/payroll.ts`) :
-- salaire de base = indice × valeur du point ;
 - prime = enveloppe du mois × pourcentage de l'agent. À 100 %, la somme des primes est exactement l'enveloppe. Au-delà de 100 %, la clôture est refusée ; en dessous, le reste n'est pas attribué ;
-- retenue pour absence = base × jours d'absence / jours ouvrés du mois ;
-- net = base + prime + autre gain − absences − sanction − avances et prêts.
+- retenue pour absence = prime × jours d'absence / jours ouvrés du mois ;
+- net = prime − absences − sanction − avances et prêts.
 
-**Tables** (migration `20261221100000_paie`) : `agents_paie` (reliée à `users` si l'agent a un compte), `grades_paie`, `grille_paie`, `valeurs_point_paie`, `periodes_paie`, `bulletins_paie`, `avances_paie`, `remboursements_paie`, et la vue `audit_paie`.
+**Devises** : chaque paie est en CDF ou en USD, au choix à la préparation. Le taux du mois (CDF pour 1 USD, proposé d'après la caisse) est figé avec la paie ; il donne le net dans l'autre devise et convertit la retenue d'une avance accordée dans l'autre devise. Une avance garde toujours son solde dans sa propre devise. Sans taux, la clôture est refusée si une conversion est nécessaire.
 
-**Historisation** : la grille (indice, pourcentage) et la valeur du point sont en ajout seul, avec un mois d'effet. Un bulletin garde une copie de tous ses paramètres. Un barème ne peut pas prendre effet sur un mois déjà clôturé.
+**Agents** : matricule saisi librement, unique et modifiable (vide à la création : `AG-NNNN`) ; pourcentage modifiable dans la fiche.
 
-**Cycle** : un seul brouillon à la fois, recalculé à chaque changement de barème, d'agent ou d'avance ; les saisies du brouillon (absences, sanction, autre gain, retenue imposée) sont conservées. La clôture numérote les bulletins (`BP-AAAA-NNNNNN`) et verrouille le mois. Des triggers PostgreSQL refusent ensuite toute modification, même hors de l'API. Il n'y a pas de réouverture : une erreur se corrige le mois suivant.
+**Tables** (migrations `20261221100000_paie` et `20261222100000_paie_prime_devises`) : `agents_paie` (reliée à `users` si l'agent a un compte), `grille_paie` (pourcentages successifs), `periodes_paie`, `bulletins_paie`, `avances_paie`, `remboursements_paie`, et la vue `audit_paie`.
+
+**Historisation** : les pourcentages sont en ajout seul. Un changement s'applique au brouillon ouvert et aux paies suivantes ; un bulletin garde une copie du matricule, du nom et du pourcentage. L'indice, la valeur du point, le salaire de base, l'autre gain et les grades ont été retirés en 1.38.0 : leurs colonnes (et les tables `grades_paie`, `valeurs_point_paie`) restent en base, et les paies clôturées en 1.37.0 les affichent toujours.
+
+**Cycle** : un seul brouillon à la fois, recalculé à chaque changement d'agent, de pourcentage ou d'avance ; les saisies du brouillon (absences, sanction, retenue imposée) sont conservées. La clôture numérote les bulletins (`BP-AAAA-NNNNNN`) et verrouille le mois. Des triggers PostgreSQL refusent ensuite toute modification, même hors de l'API. Il n'y a pas de réouverture : une erreur se corrige le mois suivant.
 
 **Audit** : chaque opération est inscrite dans la piste d'audit chaînée, avec l'état avant et après. Ces traces contiennent des salaires : elles ne sont visibles que des comptes qui ont le module Paie (le rôle QUALITE ne les voit pas).
 
@@ -454,13 +457,13 @@ Les capitaux, immobilisations et soldes de départ se saisissent une fois en éc
 | Méthode | Route (`/api/payroll`) |
 |---|---|
 | GET · POST · PUT | `/agents` · `/agents/:id` · `/linkable-users` |
-| GET · POST | `/agents/:id/scales` (grille) · `/point-values` · `/advances` · `/advances/:id/cancel` |
-| GET · POST · PUT | `/grades` · `/grades/:id` |
+| GET | `/agents/:id/scales` (historique du pourcentage) |
+| GET · POST | `/advances` · `/advances/:id/cancel` |
 | GET · POST · PUT | `/periods` · `/periods/:period` · `/periods/:period/slips/:id` |
 | POST | `/periods/:period/close` (`{ fingerprint }`) · `/periods/:period/discard` |
 | GET | `/periods/:period/report.pdf` · `report.xlsx` · `slips.pdf` · `slips/:id/pdf` · `/audit` |
 
-Test de fumée : `node --env-file=.env scripts/smoke-test-payroll.mjs` (57 contrôles, base de test sans paie existante).
+Test de fumée : `node --env-file=.env scripts/smoke-test-payroll.mjs` (71 contrôles, base de test sans paie existante).
 
 ## 8. Étape 4 — Cœur analytique
 

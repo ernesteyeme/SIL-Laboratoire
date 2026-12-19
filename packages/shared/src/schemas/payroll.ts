@@ -22,8 +22,16 @@ const decimal = (int: number, dec: number, message: string) =>
     .transform((v) => String(v).trim().replace(/\s/g, '').replace(',', '.'))
     .refine((v) => new RegExp(`^\\d{1,${int}}(\\.\\d{1,${dec}})?$`).test(v), message);
 
-export const payIndexSchema = decimal(6, 2, 'Indice invalide (nombre positif, 2 décimales au plus).');
-const pointSchema = decimal(8, 4, 'Valeur du point invalide (4 décimales au plus).').refine((v) => Number(v) > 0, 'La valeur du point doit être supérieure à zéro.');
+const matriculeSchema = z
+  .string()
+  .trim()
+  .regex(/^[\p{L}\p{N}][\p{L}\p{N} ./_-]{0,19}$/u, 'Matricule : 20 caractères au plus (lettres, chiffres, espace, - / . _).');
+const payrollCurrencySchema = z.enum(['CDF', 'USD'], { errorMap: () => ({ message: 'Choisissez CDF ou USD.' }) });
+/** CDF pour 1 USD ; vide = pas de conversion. */
+const rateSchema = z
+  .union([z.literal('').transform(() => null), z.null(), decimal(8, 4, 'Taux invalide (4 décimales au plus).').refine((v) => Number(v) > 0, 'Le taux doit être supérieur à zéro.')])
+  .optional()
+  .transform((v) => v ?? null);
 const positiveMoney = moneySchema.refine((v) => Number(v) > 0, 'Le montant doit être supérieur à zéro.');
 
 const agentIdentity = {
@@ -34,45 +42,29 @@ const agentIdentity = {
   hiredOn: isoDateSchema,
 };
 
-const scaleFields = {
-  gradeId: z.string().uuid().nullish(),
-  payIndex: payIndexSchema,
-  bonusPercent: commissionPercentSchema,
-  effectiveFrom: periodParamSchema,
-};
-
-export const createPayrollAgentSchema = z.object({ ...agentIdentity, ...scaleFields }).strict();
+export const createPayrollAgentSchema = z
+  .object({
+    ...agentIdentity,
+    /** Vide : numéro automatique AG-NNNN. */
+    matricule: z.union([z.literal('').transform(() => null), matriculeSchema]).nullish(),
+    bonusPercent: commissionPercentSchema,
+  })
+  .strict();
 export type CreatePayrollAgentInput = z.infer<typeof createPayrollAgentSchema>;
 
 export const updatePayrollAgentSchema = z
-  .object({ ...agentIdentity, leftOn: isoDateSchema.nullish() })
+  .object({ ...agentIdentity, matricule: matriculeSchema, bonusPercent: commissionPercentSchema, leftOn: isoDateSchema.nullish() })
   .strict()
   .refine((d) => !d.leftOn || !isValidIsoDate(d.hiredOn) || d.leftOn >= d.hiredOn, { message: 'La date de départ doit suivre la date d’engagement.', path: ['leftOn'] });
 export type UpdatePayrollAgentInput = z.infer<typeof updatePayrollAgentSchema>;
 
-export const payrollScaleSchema = z.object({ ...scaleFields, reason: reasonSchema }).strict();
-export type PayrollScaleInput = z.infer<typeof payrollScaleSchema>;
-
-export const payrollGradeSchema = z
-  .object({
-    code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{1,20}$/, 'Code : lettres, chiffres, - et _ (20 au plus).'),
-    label: z.string().trim().min(2, 'Libellé obligatoire.').max(100),
-    defaultIndex: payIndexSchema,
-    defaultPercent: commissionPercentSchema,
-    isActive: z.boolean().default(true),
-  })
-  .strict();
-export type PayrollGradeInput = z.infer<typeof payrollGradeSchema>;
-
-export const payrollPointValueSchema = z.object({ value: pointSchema, effectiveFrom: periodParamSchema, reason: reasonSchema }).strict();
-export type PayrollPointValueInput = z.infer<typeof payrollPointValueSchema>;
-
 const periodSettings = {
   bonusEnvelope: moneySchema,
+  cdfPerUsd: rateSchema,
   workingDays: z.coerce.number({ invalid_type_error: 'Nombre de jours attendu.' }).int('Nombre entier attendu.').min(1, 'Au moins 1 jour.').max(31, 'Au plus 31 jours.').default(26),
   note: optionalText(500),
 };
-export const createPayrollPeriodSchema = z.object({ period: periodParamSchema, ...periodSettings }).strict();
+export const createPayrollPeriodSchema = z.object({ period: periodParamSchema, currency: payrollCurrencySchema, ...periodSettings }).strict();
 export type CreatePayrollPeriodInput = z.infer<typeof createPayrollPeriodSchema>;
 export const updatePayrollPeriodSchema = z.object(periodSettings).strict();
 export type UpdatePayrollPeriodInput = z.infer<typeof updatePayrollPeriodSchema>;
@@ -92,14 +84,11 @@ export const updatePayrollSlipSchema = z
     absenceDays: decimal(2, 1, 'Nombre de jours invalide (demi-journées : 0,5).').refine((v) => Number(v) <= 31, 'Au plus 31 jours.'),
     sanction: moneySchema,
     sanctionLabel: optionalText(200),
-    otherGain: moneySchema,
-    otherGainLabel: optionalText(200),
-    /** Retenues imposées par avance ; `amount` null = retenue automatique (mensualité). */
+    /** Retenues imposées par avance, dans la devise de la paie ; `amount` null = retenue automatique (mensualité). */
     repayments: z.array(z.object({ advanceId: z.string().uuid(), amount: moneySchema.nullable() }).strict()).max(50).default([]),
   })
   .strict()
-  .refine((d) => Number(d.sanction) === 0 || !!d.sanctionLabel, { message: 'Motif de la sanction obligatoire.', path: ['sanctionLabel'] })
-  .refine((d) => Number(d.otherGain) === 0 || !!d.otherGainLabel, { message: 'Libellé du gain obligatoire.', path: ['otherGainLabel'] });
+  .refine((d) => Number(d.sanction) === 0 || !!d.sanctionLabel, { message: 'Motif de la sanction obligatoire.', path: ['sanctionLabel'] });
 export type UpdatePayrollSlipInput = z.infer<typeof updatePayrollSlipSchema>;
 
 export const createPayrollAdvanceSchema = z
@@ -108,6 +97,7 @@ export const createPayrollAdvanceSchema = z
     requestKey: z.string().uuid(),
     agentId: z.string().uuid({ message: 'Choisissez un agent.' }),
     kind: z.enum(PAYROLL_ADVANCE_KINDS),
+    currency: payrollCurrencySchema,
     amount: positiveMoney,
     installment: positiveMoney,
     firstPeriod: periodParamSchema,
@@ -125,10 +115,7 @@ export const payrollAuditQuerySchema = paginationQuerySchema;
 
 export interface PayrollScaleDto {
   id: string;
-  grade: { id: string; label: string } | null;
-  payIndex: string;
   bonusPercent: string;
-  effectiveFrom: string;
   reason: string;
   createdBy: string;
   createdAt: string;
@@ -143,28 +130,7 @@ export interface PayrollAgentDto {
   hiredOn: string;
   leftOn: string | null;
   isActive: boolean;
-  /** Barème du mois en cours (ou le premier à venir si aucun n'est encore en vigueur). */
-  scale: PayrollScaleDto | null;
-  /** Changement déjà enregistré pour un mois futur. */
-  nextScale: PayrollScaleDto | null;
-}
-
-export interface PayrollGradeDto {
-  id: string;
-  code: string;
-  label: string;
-  defaultIndex: string;
-  defaultPercent: string;
-  isActive: boolean;
-}
-
-export interface PayrollPointValueDto {
-  id: string;
-  value: string;
-  effectiveFrom: string;
-  reason: string;
-  createdBy: string;
-  createdAt: string;
+  bonusPercent: string;
 }
 
 export interface PayrollSlipDto {
@@ -175,13 +141,14 @@ export interface PayrollSlipDto {
   fullName: string;
   jobTitle: string | null;
   gradeLabel: string | null;
-  payIndex: string;
-  pointValue: string;
-  bonusPercent: string;
+  /** Indice, point, salaire de base et autre gain : paies clôturées avec la version 1.37.0 seulement. */
+  payIndex: string | null;
+  pointValue: string | null;
   baseSalary: string;
-  bonus: string;
   otherGain: string;
   otherGainLabel: string | null;
+  bonusPercent: string;
+  bonus: string;
   gross: string;
   absenceDays: string;
   absenceDeduction: string;
@@ -190,7 +157,20 @@ export interface PayrollSlipDto {
   advanceRepayment: string;
   totalDeductions: string;
   net: string;
-  repayments: { advanceId: string; advanceNumber: string; kind: PayrollAdvanceKind; amount: string; isManual: boolean; balanceAfter: string }[];
+  /** Net dans l'autre devise, au taux du mois ; null sans taux. */
+  netEquivalent: string | null;
+  repayments: {
+    advanceId: string;
+    advanceNumber: string;
+    kind: PayrollAdvanceKind;
+    /** Retenue dans la devise de la paie */
+    amount: string;
+    isManual: boolean;
+    /** Devise de l'avance, retenue et solde dans cette devise */
+    currency: string;
+    advanceAmount: string;
+    balanceAfter: string;
+  }[];
 }
 
 export interface PayrollPeriodSummaryDto {
@@ -208,7 +188,12 @@ export interface PayrollPeriodSummaryDto {
 }
 
 export interface PayrollPeriodDto extends PayrollPeriodSummaryDto {
-  pointValue: string;
+  /** Version 1.37.0 seulement */
+  pointValue: string | null;
+  cdfPerUsd: string | null;
+  /** Autre devise (CDF ou USD) et net total converti ; null sans taux */
+  equivalentCurrency: string | null;
+  netEquivalent: string | null;
   bonusEnvelope: string;
   workingDays: number;
   note: string | null;
@@ -229,6 +214,7 @@ export interface PayrollAdvanceDto {
   number: string;
   agent: { id: string; matricule: string; fullName: string };
   kind: PayrollAdvanceKind;
+  currency: string;
   amount: string;
   installment: string;
   /** Retenues des paies clôturées. */
@@ -243,11 +229,13 @@ export interface PayrollAdvanceDto {
 }
 
 export interface PayrollOverviewDto {
+  /** Devise du laboratoire, proposée par défaut */
   currency: string;
+  /** Dernier taux saisi à la caisse (CDF pour 1 USD), proposé par défaut */
+  lastRate: { cdfPerUsd: string; date: string } | null;
   currentPeriod: string;
   /** Premier mois modifiable (suivant la dernière paie clôturée) ; null si aucune paie n'est clôturée. */
   firstOpenPeriod: string | null;
-  pointValue: PayrollPointValueDto | null;
   periods: PayrollPeriodSummaryDto[];
 }
 

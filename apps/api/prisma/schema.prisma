@@ -1669,7 +1669,7 @@ enum PayrollAdvanceStatus {
   CANCELLED
 }
 
-/// Grade ou catégorie : indice et pourcentage proposés à l'affectation (sans effet sur les agents déjà affectés).
+/// Grade (version 1.37.0 seulement) : conservé pour les paies déjà clôturées, plus utilisé.
 model PayrollGrade {
   id             String   @id @default(uuid()) @db.Uuid
   code           String   @unique @db.VarChar(20)
@@ -1706,15 +1706,15 @@ model PayrollAgent {
   @@map("agents_paie")
 }
 
-/// Grille de paie : indice et pourcentage d'un agent à partir d'un mois. Ajout seul (trigger).
+/// Pourcentages successifs d'un agent. Ajout seul (trigger) : la dernière ligne s'applique aux paies non clôturées.
 model PayrollScale {
   id            String   @id @default(uuid()) @db.Uuid
   seq           BigInt   @default(autoincrement())
   agentId       String   @map("agent_id") @db.Uuid
   gradeId       String?  @map("grade_id") @db.Uuid
-  payIndex      Decimal  @map("pay_index") @db.Decimal(10, 2)
+  payIndex      Decimal? @map("pay_index") @db.Decimal(10, 2)
   bonusPercent  Decimal  @map("bonus_percent") @db.Decimal(5, 2)
-  /// AAAA-MM
+  /// Premier mois non clôturé au moment de la saisie (AAAA-MM), pour information.
   effectiveFrom String   @map("effective_from") @db.VarChar(7)
   reason        String   @db.VarChar(500)
   createdById   String   @map("created_by_id") @db.Uuid
@@ -1728,7 +1728,7 @@ model PayrollScale {
   @@map("grille_paie")
 }
 
-/// Valeur du point indiciaire à partir d'un mois. Ajout seul (trigger).
+/// Valeur du point (version 1.37.0 seulement) : conservée pour l'historique, plus utilisée.
 model PayrollPointValue {
   id            String   @id @default(uuid()) @db.Uuid
   seq           BigInt   @default(autoincrement())
@@ -1751,7 +1751,9 @@ model PayrollPeriod {
   period        String              @unique @db.VarChar(7)
   status        PayrollPeriodStatus @default(DRAFT)
   currency      String              @db.VarChar(3)
-  pointValue    Decimal             @map("point_value") @db.Decimal(14, 4)
+  pointValue    Decimal?            @map("point_value") @db.Decimal(14, 4)
+  /// Taux du mois (CDF pour 1 USD), figé avec la paie.
+  cdfPerUsd     Decimal?            @map("cdf_per_usd") @db.Decimal(14, 4)
   bonusEnvelope Decimal             @default(0) @map("bonus_envelope") @db.Decimal(14, 2)
   /// Jours ouvrés du mois : base de la retenue pour absence.
   workingDays   Int                 @default(26) @map("working_days") @db.SmallInt
@@ -1780,10 +1782,10 @@ model PayrollSlip {
   fullName         String   @map("full_name") @db.VarChar(120)
   jobTitle         String?  @map("job_title") @db.VarChar(100)
   gradeLabel       String?  @map("grade_label") @db.VarChar(100)
-  payIndex         Decimal  @map("pay_index") @db.Decimal(10, 2)
-  pointValue       Decimal  @map("point_value") @db.Decimal(14, 4)
+  payIndex         Decimal? @map("pay_index") @db.Decimal(10, 2)
+  pointValue       Decimal? @map("point_value") @db.Decimal(14, 4)
   bonusPercent     Decimal  @map("bonus_percent") @db.Decimal(5, 2)
-  baseSalary       Decimal  @map("base_salary") @db.Decimal(14, 2)
+  baseSalary       Decimal  @default(0) @map("base_salary") @db.Decimal(14, 2)
   bonus            Decimal  @db.Decimal(14, 2)
   otherGain        Decimal  @default(0) @map("other_gain") @db.Decimal(14, 2)
   otherGainLabel   String?  @map("other_gain_label") @db.VarChar(200)
@@ -1815,6 +1817,7 @@ model PayrollAdvance {
   requestKey         String               @unique @map("request_key") @db.Uuid
   agentId            String               @map("agent_id") @db.Uuid
   kind               PayrollAdvanceKind
+  currency           String               @db.VarChar(3)
   amount             Decimal              @db.Decimal(14, 2)
   installment        Decimal              @db.Decimal(14, 2)
   firstPeriod        String               @map("first_period") @db.VarChar(7)
@@ -1839,7 +1842,10 @@ model PayrollRepayment {
   id        String  @id @default(uuid()) @db.Uuid
   slipId    String  @map("slip_id") @db.Uuid
   advanceId String  @map("advance_id") @db.Uuid
+  /// Retenue dans la devise de la paie.
   amount    Decimal @db.Decimal(14, 2)
+  /// Même retenue dans la devise de l'avance : c'est elle qui réduit le solde.
+  advanceAmount Decimal @map("advance_amount") @db.Decimal(14, 2)
   /// Montant saisi dans le brouillon : conservé lors des recalculs.
   isManual  Boolean @default(false) @map("is_manual")
 

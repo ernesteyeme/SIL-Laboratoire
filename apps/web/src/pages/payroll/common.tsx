@@ -71,3 +71,12 @@ export function newRequestKey(): string {
   const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
+
+export const CURRENCY_LABELS = { CDF: 'Franc congolais (CDF)', USD: 'Dollar américain (USD)' } as const;
+export type PayrollCurrency = keyof typeof CURRENCY_LABELS;
+export const toPayrollCurrency = (c?: string): PayrollCurrency => (c === 'USD' ? 'USD' : 'CDF');
+export const currencyOptions = (Object.keys(CURRENCY_LABELS) as PayrollCurrency[]).map((c) => (
+  <option key={c} value={c}>
+    {CURRENCY_LABELS[c]}
+  </option>
+));
