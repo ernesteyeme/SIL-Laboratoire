@@ -9,10 +9,10 @@ Monorepo du logiciel de gestion de laboratoire médical.
 | 4 — Résultats et validation | Paillasses, saisie, validations, valeurs critiques, comptes rendus PDF | ✔ livrée |
 | 5 — Qualité | CIQ et Westgard, non-conformités, indicateurs de délais | ✔ livrée |
 | 6 — Automates | ASTM, HL7, CSV, connecteur de poste, appariement, CIQ automatiques | ✔ livrée |
-| 7 — Interopérabilité | DHIS2, VLSM / InteLIS, OpenHIM | ✔ livrée |
+| 7 — Interopérabilité | DHIS2, VLSM, OpenHIM | ✔ livrée |
 | Déploiement | Installateur Ubuntu, commande `lims`, assistant du navigateur, sauvegardes chiffrées hors machine, mises à jour avec retour arrière, Docker, installateurs du connecteur | ✔ livré |
 
-> **Installer un laboratoire** (Ubuntu 24.04 LTS), comme InteLIS :
+> **Installer un laboratoire** (Ubuntu 24.04 LTS) :
 >
 > ```bash
 > cd ~ && wget -O install.sh "https://raw.githubusercontent.com/ernesteyeme/SIL-Laboratoire/main/scripts/install.sh?v=$(date +%s)" && sudo bash install.sh
@@ -105,7 +105,7 @@ lims/
 │           ├── results/           # saisie, validations, alertes critiques, comptes rendus PDF
 │           ├── quality/           # CIQ (Westgard), non-conformités, indicateurs
 │           ├── instruments/       # automates, analyseurs ASTM/HL7/CSV, appariement, passerelle
-│           ├── interop/           # DHIS2 (agrégats), VLSM/InteLIS (CV, EID), OpenHIM, journal des échanges
+│           ├── interop/           # DHIS2 (agrégats), VLSM (CV, EID), OpenHIM, journal des échanges
 │           └── health/
 ├── apps/web/src/
 │   ├── auth/                      # AuthProvider, RequireAuth, navigation par rôle
@@ -610,9 +610,9 @@ La file **« À traiter »** regroupe les conflits, les non appariés et les exa
 
 ---
 
-## 11. Étape 7 — Interopérabilité DHIS2, VLSM / InteLIS et OpenHIM
+## 11. Étape 7 — Interopérabilité DHIS2, VLSM et OpenHIM
 
-Le LIMS alimente les deux systèmes nationaux du programme VIH : **DHIS2** reçoit les agrégats mensuels (canevas CV), **VLSM / InteLIS** reçoit chaque résultat de charge virale et d'EID. Chaque connexion est directe ou passe par un **canal OpenHIM**. L'API VLSM suivie est celle d'InteLIS v1.1, dont le contrat OpenAPI est publié dans `deforay/intelis` (`docs/api/openapi.yaml`). Pour DHIS2, c'est la ressource `POST /api/dataValueSets`, avec un résumé d'importation au format WebMessage (DHIS2 ≥ 2.38) ou ImportSummary (versions antérieures).
+Le LIMS alimente les deux systèmes nationaux du programme VIH : **DHIS2** reçoit les agrégats mensuels (canevas CV), **VLSM** reçoit chaque résultat de charge virale et d'EID. Chaque connexion est directe ou passe par un **canal OpenHIM**. L'API VLSM suivie est la v1.1, dont le contrat OpenAPI est publié par l'éditeur de VLSM (`docs/api/openapi.yaml`). Pour DHIS2, c'est la ressource `POST /api/dataValueSets`, avec un résumé d'importation au format WebMessage (DHIS2 ≥ 2.38) ou ImportSummary (versions antérieures).
 
 ### Connexions et secrets
 - Chaque connexion a un système (DHIS2 ou VLSM) et un acheminement (direct ou OpenHIM). Son adresse de base est la racine de DHIS2, l'API du STS (`…/api/v1.1`) ou l'URL du canal OpenHIM.
@@ -645,7 +645,7 @@ Le LIMS alimente les deux systèmes nationaux du programme VIH : **DHIS2** reço
   - **envoi** (`CREATE_AND_UPDATE`) : une période future est refusée.
 - Le résumé d'importation est conservé (importées, mises à jour, ignorées, supprimées, conflits avec leur code, ex. E7610). Un envoi avec conflits est un succès partiel. Une valeur inchangée est « ignorée » par DHIS2, sans avertissement.
 
-### Résultats CV et EID vers VLSM / InteLIS
+### Résultats CV et EID vers VLSM
 - Un paramètre est déclaré **VL** (charge virale, `/vl/save-request.php`) ou **EID** (`/eid/save-request.php`). Pour l'EID, on indique les valeurs du paramètre qui correspondent à `positive`, `negative` et `indeterminate`. Le catalogue de démarrage ajoute l'examen *PCR ADN VIH-1 (EID)* sur DBS.
 - La **file d'envoi** contient les examens biologiquement validés (30 derniers jours par défaut) qui ne sont pas encore acceptés par VLSM dans leur version actuelle. Un résultat incomplet y apparaît avec sa raison et ne peut pas être envoyé : N° TARV ou code de l'enfant manquant (identifiant externe du dossier patient), date de prélèvement inconnue, valeur EID sans correspondance.
 - Chaque enregistrement contient :
@@ -794,11 +794,11 @@ L'installateur Ubuntu applique d'office tous ces points, sauf les imprimantes et
 
 ---
 
-## 15. Déploiement et exploitation (comme InteLIS)
+## 15. Déploiement et exploitation
 
-Le déploiement reprend la démarche d'InteLIS :
+Le déploiement repose sur :
 - un **installateur unique** pour Ubuntu LTS ;
-- une **commande unique** pour l'entretien (`lims`, l'équivalent d'`intelis`) ;
+- une **commande unique** pour l'entretien (`lims`) ;
 - un **assistant dans le navigateur** pour le premier démarrage ;
 - des **sauvegardes hors machine** et des **mises à jour sûres**.
 

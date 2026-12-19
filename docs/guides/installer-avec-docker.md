@@ -2,7 +2,7 @@
 
 Docker démarre le LIMS en quelques minutes. Il convient à l'évaluation, à la formation et aux petits sites qui ont déjà Docker.
 
-Comme pour InteLIS, **l'installation Ubuntu reste recommandée pour un laboratoire en production** : `lims check`, `lims doctor`, les sauvegardes hors machine chiffrées et la restauration guidée n'y existent que là. Une installation Docker se met à jour avec son propre script, `lims-docker.sh`.
+**L'installation Ubuntu reste recommandée pour un laboratoire en production** : `lims check`, `lims doctor`, les sauvegardes hors machine chiffrées et la restauration guidée n'y existent que là. Une installation Docker se met à jour avec son propre script, `lims-docker.sh`.
 
 Ce qu'il faut : Docker Engine 24 ou plus, avec `docker compose`, et l'archive de version décompressée.
 
