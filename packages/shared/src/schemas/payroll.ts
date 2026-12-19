@@ -58,13 +58,18 @@ export const updatePayrollAgentSchema = z
   .refine((d) => !d.leftOn || !isValidIsoDate(d.hiredOn) || d.leftOn >= d.hiredOn, { message: 'La date de départ doit suivre la date d’engagement.', path: ['leftOn'] });
 export type UpdatePayrollAgentInput = z.infer<typeof updatePayrollAgentSchema>;
 
+/** Montant facultatif : vide = 0. */
+const optionalMoney = z.preprocess((v) => (v === undefined || v === null || (typeof v === 'string' && v.trim() === '') ? '0' : v), moneySchema);
+
 const periodSettings = {
-  bonusEnvelope: moneySchema,
+  /** Enveloppes de primes : l'une, l'autre ou les deux. */
+  envelopeCdf: optionalMoney,
+  envelopeUsd: optionalMoney,
   cdfPerUsd: rateSchema,
   workingDays: z.coerce.number({ invalid_type_error: 'Nombre de jours attendu.' }).int('Nombre entier attendu.').min(1, 'Au moins 1 jour.').max(31, 'Au plus 31 jours.').default(26),
   note: optionalText(500),
 };
-export const createPayrollPeriodSchema = z.object({ period: periodParamSchema, currency: payrollCurrencySchema, ...periodSettings }).strict();
+export const createPayrollPeriodSchema = z.object({ period: periodParamSchema, ...periodSettings }).strict();
 export type CreatePayrollPeriodInput = z.infer<typeof createPayrollPeriodSchema>;
 export const updatePayrollPeriodSchema = z.object(periodSettings).strict();
 export type UpdatePayrollPeriodInput = z.infer<typeof updatePayrollPeriodSchema>;
@@ -82,13 +87,14 @@ export type PayrollReasonInput = z.infer<typeof payrollReasonSchema>;
 export const updatePayrollSlipSchema = z
   .object({
     absenceDays: decimal(2, 1, 'Nombre de jours invalide (demi-journées : 0,5).').refine((v) => Number(v) <= 31, 'Au plus 31 jours.'),
-    sanction: moneySchema,
+    sanctionCdf: optionalMoney,
+    sanctionUsd: optionalMoney,
     sanctionLabel: optionalText(200),
-    /** Retenues imposées par avance, dans la devise de la paie ; `amount` null = retenue automatique (mensualité). */
+    /** Retenues imposées par avance, dans la devise de prélèvement affichée ; `amount` null = retenue automatique (mensualité). */
     repayments: z.array(z.object({ advanceId: z.string().uuid(), amount: moneySchema.nullable() }).strict()).max(50).default([]),
   })
   .strict()
-  .refine((d) => Number(d.sanction) === 0 || !!d.sanctionLabel, { message: 'Motif de la sanction obligatoire.', path: ['sanctionLabel'] });
+  .refine((d) => (Number(d.sanctionCdf) === 0 && Number(d.sanctionUsd) === 0) || !!d.sanctionLabel, { message: 'Motif de la sanction obligatoire.', path: ['sanctionLabel'] });
 export type UpdatePayrollSlipInput = z.infer<typeof updatePayrollSlipSchema>;
 
 export const createPayrollAdvanceSchema = z
@@ -133,6 +139,21 @@ export interface PayrollAgentDto {
   bonusPercent: string;
 }
 
+/** Montants d'un bulletin ou d'un total, dans une devise. */
+export interface PayrollAmountsDto {
+  currency: string;
+  /** Salaire de base et autre gain : paies clôturées avec la version 1.37.0 seulement. */
+  base: string;
+  otherGain: string;
+  bonus: string;
+  gross: string;
+  absence: string;
+  sanction: string;
+  advances: string;
+  deductions: string;
+  net: string;
+}
+
 export interface PayrollSlipDto {
   id: string;
   number: string | null;
@@ -140,34 +161,28 @@ export interface PayrollSlipDto {
   matricule: string;
   fullName: string;
   jobTitle: string | null;
+  /** Grade, indice, point et libellé de gain : version 1.37.0 seulement. */
   gradeLabel: string | null;
-  /** Indice, point, salaire de base et autre gain : paies clôturées avec la version 1.37.0 seulement. */
   payIndex: string | null;
   pointValue: string | null;
-  baseSalary: string;
-  otherGain: string;
   otherGainLabel: string | null;
   bonusPercent: string;
-  bonus: string;
-  gross: string;
   absenceDays: string;
-  absenceDeduction: string;
-  sanction: string;
   sanctionLabel: string | null;
-  advanceRepayment: string;
-  totalDeductions: string;
-  net: string;
-  /** Net dans l'autre devise, au taux du mois ; null sans taux. */
+  /** Une entrée par devise de la paie, dans l'ordre de `currencies`. */
+  amounts: PayrollAmountsDto[];
+  /** Net total converti dans `equivalentCurrency` ; null sans taux. */
   netEquivalent: string | null;
   repayments: {
     advanceId: string;
     advanceNumber: string;
     kind: PayrollAdvanceKind;
-    /** Retenue dans la devise de la paie */
+    /** Retenue, dans la devise où elle est prélevée */
     amount: string;
+    currency: string;
     isManual: boolean;
     /** Devise de l'avance, retenue et solde dans cette devise */
-    currency: string;
+    advanceCurrency: string;
     advanceAmount: string;
     balanceAfter: string;
   }[];
@@ -177,30 +192,27 @@ export interface PayrollPeriodSummaryDto {
   id: string;
   period: string;
   status: PayrollPeriodStatus;
-  currency: string;
   agentCount: number;
-  gross: string;
-  deductions: string;
-  net: string;
-  createdAt: string;
   closedAt: string | null;
   closedBy: string | null;
 }
 
 export interface PayrollPeriodDto extends PayrollPeriodSummaryDto {
-  /** Version 1.37.0 seulement */
-  pointValue: string | null;
+  createdAt: string;
+  createdBy: string;
+  /** Devises utilisées ce mois-ci : une ou deux. */
+  currencies: string[];
+  envelopes: { currency: string; amount: string; /** Part non attribuée (pourcentages < 100 %) */ undistributed: string }[];
   cdfPerUsd: string | null;
-  /** Autre devise (CDF ou USD) et net total converti ; null sans taux */
+  /** Paie en une devise : l'autre devise. En deux devises : CDF, pour un total unique. Null sans taux. */
   equivalentCurrency: string | null;
   netEquivalent: string | null;
-  bonusEnvelope: string;
+  /** Version 1.37.0 seulement */
+  pointValue: string | null;
   workingDays: number;
   note: string | null;
-  createdBy: string;
-  totals: { base: string; bonus: string; otherGain: string; gross: string; absence: string; sanction: string; advances: string; deductions: string; net: string; percent: string };
-  /** Part de l'enveloppe non attribuée (total des pourcentages < 100 %). */
-  undistributedBonus: string;
+  percent: string;
+  totals: PayrollAmountsDto[];
   slips: PayrollSlipDto[];
   /** Empreinte SHA-256 du contenu, à renvoyer pour clôturer. */
   fingerprint: string;

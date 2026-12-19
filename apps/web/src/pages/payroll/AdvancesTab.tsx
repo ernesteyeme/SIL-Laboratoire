@@ -136,7 +136,7 @@ function AdvanceModal({ open, onClose }: { open: boolean; onClose: () => void })
             </option>
           ))}
         </SelectField>
-        <SelectField label="Devise" value={form.currency} onChange={(e) => set({ currency: e.target.value as PayrollCurrency })} error={errors.currency} hint="Si la paie est dans l’autre devise, la retenue est convertie au taux du mois." containerClassName="sm:col-span-2">
+        <SelectField label="Devise" value={form.currency} onChange={(e) => set({ currency: e.target.value as PayrollCurrency })} error={errors.currency} hint="Retenue sur la prime dans cette devise ; si le mois n’a pas d’enveloppe dans cette devise, convertie au taux du mois." containerClassName="sm:col-span-2">
           {currencyOptions}
         </SelectField>
         <TextField label={`Montant (${currency})`} required inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} error={errors.amount} />

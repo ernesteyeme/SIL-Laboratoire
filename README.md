@@ -440,7 +440,7 @@ Les capitaux, immobilisations et soldes de départ se saisissent une fois en éc
 - retenue pour absence = prime × jours d'absence / jours ouvrés du mois ;
 - net = prime − absences − sanction − avances et prêts.
 
-**Devises** : chaque paie est en CDF ou en USD, au choix à la préparation. Le taux du mois (CDF pour 1 USD, proposé d'après la caisse) est figé avec la paie ; il donne le net dans l'autre devise et convertit la retenue d'une avance accordée dans l'autre devise. Une avance garde toujours son solde dans sa propre devise. Sans taux, la clôture est refusée si une conversion est nécessaire.
+**Devises** : une paie peut avoir une enveloppe en CDF, une en USD, ou les deux. Chaque devise est calculée séparément : même pourcentage, sa prime, ses retenues, son net. Les absences s'appliquent aux deux primes ; une sanction se saisit dans l'une ou l'autre devise. Une avance est retenue dans sa devise si le mois a une enveloppe dans cette devise, sinon dans l'autre au taux du mois. Le taux (CDF pour 1 USD, proposé d'après la caisse) est figé avec la paie et donne aussi un net total converti ; sans taux, la clôture est refusée si une conversion est nécessaire. Le solde d'une avance reste toujours dans sa propre devise.
 
 **Agents** : matricule saisi librement, unique et modifiable (vide à la création : `AG-NNNN`) ; pourcentage modifiable dans la fiche.
 
@@ -463,7 +463,7 @@ Les capitaux, immobilisations et soldes de départ se saisissent une fois en éc
 | POST | `/periods/:period/close` (`{ fingerprint }`) · `/periods/:period/discard` |
 | GET | `/periods/:period/report.pdf` · `report.xlsx` · `slips.pdf` · `slips/:id/pdf` · `/audit` |
 
-Test de fumée : `node --env-file=.env scripts/smoke-test-payroll.mjs` (71 contrôles, base de test sans paie existante).
+Test de fumée : `node --env-file=.env scripts/smoke-test-payroll.mjs` (83 contrôles, base de test sans paie existante).
 
 ## 8. Étape 4 — Cœur analytique
 

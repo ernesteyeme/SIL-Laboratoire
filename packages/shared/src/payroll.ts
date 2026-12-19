@@ -4,7 +4,8 @@
  *   Prime = enveloppe mensuelle × pourcentage de l'agent
  *   Net   = prime − absences − sanction − avances et prêts
  *
- * Une paie est en CDF ou en USD ; une avance dans l'autre devise est convertie au taux du mois.
+ * Une paie peut avoir une enveloppe en CDF et une autre en USD : chaque devise est calculée séparément.
+ * Une avance est retenue dans sa devise si la paie en a une enveloppe, sinon dans l'autre, au taux du mois.
  */
 import { convertCents, percentToBasisPoints } from './money';
 

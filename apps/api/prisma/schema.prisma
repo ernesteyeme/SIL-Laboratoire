@@ -1755,6 +1755,9 @@ model PayrollPeriod {
   /// Taux du mois (CDF pour 1 USD), figé avec la paie.
   cdfPerUsd     Decimal?            @map("cdf_per_usd") @db.Decimal(14, 4)
   bonusEnvelope Decimal             @default(0) @map("bonus_envelope") @db.Decimal(14, 2)
+  /// Autre devise et sa propre enveloppe ; null pour les paies de la version 1.37.0.
+  secondaryCurrency String?         @map("secondary_currency") @db.VarChar(3)
+  secondaryEnvelope Decimal         @default(0) @map("secondary_envelope") @db.Decimal(14, 2)
   /// Jours ouvrés du mois : base de la retenue pour absence.
   workingDays   Int                 @default(26) @map("working_days") @db.SmallInt
   note          String?             @db.VarChar(500)
@@ -1797,6 +1800,12 @@ model PayrollSlip {
   advanceRepayment Decimal  @default(0) @map("advance_repayment") @db.Decimal(14, 2)
   totalDeductions  Decimal  @default(0) @map("total_deductions") @db.Decimal(14, 2)
   net              Decimal  @db.Decimal(14, 2)
+  /// Mêmes montants dans la seconde devise de la paie.
+  secondaryBonus            Decimal @default(0) @map("secondary_bonus") @db.Decimal(14, 2)
+  secondaryAbsenceDeduction Decimal @default(0) @map("secondary_absence_deduction") @db.Decimal(14, 2)
+  secondarySanction         Decimal @default(0) @map("secondary_sanction") @db.Decimal(14, 2)
+  secondaryAdvanceRepayment Decimal @default(0) @map("secondary_advance_repayment") @db.Decimal(14, 2)
+  secondaryNet              Decimal @default(0) @map("secondary_net") @db.Decimal(14, 2)
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -1842,8 +1851,9 @@ model PayrollRepayment {
   id        String  @id @default(uuid()) @db.Uuid
   slipId    String  @map("slip_id") @db.Uuid
   advanceId String  @map("advance_id") @db.Uuid
-  /// Retenue dans la devise de la paie.
+  /// Retenue, dans la devise où elle est prélevée.
   amount    Decimal @db.Decimal(14, 2)
+  currency  String  @db.VarChar(3)
   /// Même retenue dans la devise de l'avance : c'est elle qui réduit le solde.
   advanceAmount Decimal @map("advance_amount") @db.Decimal(14, 2)
   /// Montant saisi dans le brouillon : conservé lors des recalculs.

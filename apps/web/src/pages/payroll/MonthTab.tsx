@@ -8,6 +8,7 @@ import {
   PAYROLL_PERIOD_STATUS_LABELS,
   updatePayrollPeriodSchema,
   updatePayrollSlipSchema,
+  type PayrollAmountsDto,
   type PayrollOverviewDto,
   type PayrollPeriodDto,
   type PayrollSlipDto,
@@ -31,7 +32,7 @@ import {
   useUpdatePayrollSlip,
 } from '@/features/payroll';
 import { cn, errorMessage, formatDate, formatDateTime, formatMoney, zodFieldErrors } from '@/lib/utils';
-import { currencyOptions, formatAmount, FormModal, formatNumber, Td, Th, toPayrollCurrency, type PayrollCurrency } from './common';
+import { formatAmount, FormModal, formatNumber, Td, Th } from './common';
 
 export function MonthTab() {
   const overview = useQuery(payrollOverviewQuery);
@@ -87,13 +88,13 @@ export function MonthTab() {
 
 function PeriodModal({ open, overview, onClose, onCreated }: { open: boolean; overview: PayrollOverviewDto; onClose: () => void; onCreated: (period: string) => void }) {
   const create = useCreatePayrollPeriod();
-  const [form, setForm] = useState({ period: '', currency: 'CDF' as PayrollCurrency, cdfPerUsd: '', bonusEnvelope: '', workingDays: '26' });
+  const [form, setForm] = useState({ period: '', envelopeCdf: '', envelopeUsd: '', cdfPerUsd: '', workingDays: '26' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
     const first = overview.firstOpenPeriod;
-    setForm({ period: first && first < overview.currentPeriod ? first : overview.currentPeriod, currency: toPayrollCurrency(overview.currency), cdfPerUsd: plainRate(overview.lastRate?.cdfPerUsd), bonusEnvelope: '', workingDays: '26' });
+    setForm({ period: first && first < overview.currentPeriod ? first : overview.currentPeriod, envelopeCdf: '', envelopeUsd: '', cdfPerUsd: plainRate(overview.lastRate?.cdfPerUsd), workingDays: '26' });
     setErrors({});
     setError(null);
     // Les valeurs sont reprises à l'ouverture seulement.
@@ -112,16 +113,14 @@ function PeriodModal({ open, overview, onClose, onCreated }: { open: boolean; ov
   return (
     <FormModal open={open} title="Préparer une paie" description="Un brouillon est calculé pour tous les agents en service ce mois-là." submitLabel="Générer le brouillon" pending={create.isPending} error={error} onClose={onClose} onSubmit={submit}>
       <TextField label="Mois" type="month" required min={overview.firstOpenPeriod ?? undefined} max={overview.currentPeriod} value={form.period} onChange={(e) => setForm({ ...form, period: e.target.value })} error={errors.period} />
-      <SelectField label="Devise de la paie" required value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value as PayrollCurrency })} error={errors.currency} hint="Primes, retenues et bulletins du mois seront dans cette devise.">
-        {currencyOptions}
-      </SelectField>
-      <EnvelopeFields form={form} errors={errors} currency={form.currency} rateDate={overview.lastRate?.date} onChange={(patch) => setForm({ ...form, ...patch })} />
+      <EnvelopeFields form={form} errors={errors} rateDate={overview.lastRate?.date} onChange={(patch) => setForm({ ...form, ...patch })} />
     </FormModal>
   );
 }
 
 interface EnvelopeForm {
-  bonusEnvelope: string;
+  envelopeCdf: string;
+  envelopeUsd: string;
   cdfPerUsd: string;
   workingDays: string;
 }
@@ -129,12 +128,14 @@ interface EnvelopeForm {
 /** « 2800.0000 » → « 2800 » */
 const plainRate = (v?: string | null) => (v ? String(Number(v)) : '');
 
-function EnvelopeFields({ form, errors, currency, rateDate, onChange }: { form: EnvelopeForm; errors: Record<string, string>; currency: string; rateDate?: string; onChange: (patch: Partial<EnvelopeForm>) => void }) {
+function EnvelopeFields({ form, errors, rateDate, onChange }: { form: EnvelopeForm; errors: Record<string, string>; rateDate?: string; onChange: (patch: Partial<EnvelopeForm>) => void }) {
   return (
     <>
-      <TextField label={`Enveloppe de primes (${currency})`} required inputMode="decimal" value={form.bonusEnvelope} onChange={(e) => onChange({ bonusEnvelope: e.target.value })} error={errors.bonusEnvelope} hint="Répartie selon le pourcentage de chaque agent." />
+      <p className="text-sm text-slate-600">Remplissez une enveloppe ou les deux. Chacune est répartie selon le pourcentage de chaque agent.</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="Taux : CDF pour 1 USD" inputMode="decimal" value={form.cdfPerUsd} onChange={(e) => onChange({ cdfPerUsd: e.target.value })} error={errors.cdfPerUsd} hint={`${rateDate ? `Proposé : taux de la caisse du ${formatDate(rateDate)}. ` : ''}Affiche aussi le net dans l’autre devise ; obligatoire si une avance est dans l’autre devise.`} />
+        <TextField label="Enveloppe en francs (CDF)" inputMode="decimal" placeholder="0" value={form.envelopeCdf} onChange={(e) => onChange({ envelopeCdf: e.target.value })} error={errors.envelopeCdf} />
+        <TextField label="Enveloppe en dollars (USD)" inputMode="decimal" placeholder="0" value={form.envelopeUsd} onChange={(e) => onChange({ envelopeUsd: e.target.value })} error={errors.envelopeUsd} />
+        <TextField label="Taux : CDF pour 1 USD" inputMode="decimal" value={form.cdfPerUsd} onChange={(e) => onChange({ cdfPerUsd: e.target.value })} error={errors.cdfPerUsd} hint={`${rateDate ? `Proposé : taux de la caisse du ${formatDate(rateDate)}. ` : ''}Sert à afficher le net converti et à retenir une avance dont la devise n’a pas d’enveloppe.`} />
         <TextField label="Jours ouvrés du mois" required inputMode="numeric" value={form.workingDays} onChange={(e) => onChange({ workingDays: e.target.value })} error={errors.workingDays} hint="Sert à calculer la retenue pour absence." />
       </div>
     </>
@@ -156,7 +157,7 @@ function PeriodView({ period }: { period: string }) {
   const p = q.data!;
   const draft = p.status === 'DRAFT';
   // Salaire de base et autre gain : seulement dans les paies clôturées avec la version 1.37.0.
-  const legacy = Number(p.totals.base) > 0 || Number(p.totals.otherGain) > 0;
+  const legacy = p.totals.some((t) => Number(t.base) > 0 || Number(t.otherGain) > 0);
 
   const file = async (key: string, action: () => Promise<void>) => {
     setError(null);
@@ -190,10 +191,10 @@ function PeriodView({ period }: { period: string }) {
               Paie de {formatPayrollMonth(p.period)} <Badge tone={draft ? 'warning' : 'success'}>{PAYROLL_PERIOD_STATUS_LABELS[p.status]}</Badge>
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              Montants en {p.currency}
+              Enveloppe de primes :{' '}
+              {p.envelopes.map((e) => `${formatAmount(e.amount)} ${e.currency}${Number(e.undistributed) > 0 ? ` (non attribué : ${formatAmount(e.undistributed)})` : ''}`).join(' et ')}
               {p.cdfPerUsd && ` · 1 USD = ${formatNumber(p.cdfPerUsd)} CDF`}
-              {p.pointValue && ` · point ${formatNumber(p.pointValue)}`} · enveloppe de primes {formatAmount(p.bonusEnvelope)}
-              {Number(p.undistributedBonus) > 0 && ` (non attribué : ${formatAmount(p.undistributedBonus)})`} · {p.workingDays} jours ouvrés
+              {p.pointValue && ` · point ${formatNumber(p.pointValue)}`} · {p.workingDays} jours ouvrés
               {p.closedAt && ` · clôturée le ${formatDateTime(p.closedAt)} par ${p.closedBy}`}
             </p>
           </div>
@@ -210,7 +211,7 @@ function PeriodView({ period }: { period: string }) {
             {draft && (
               <>
                 <Button variant="secondary" size="sm" icon={Settings2} onClick={() => setSettings(true)}>
-                  Enveloppe, taux, jours
+                  Enveloppes, taux, jours
                 </Button>
                 <Button variant="secondary" size="sm" icon={Trash2} onClick={() => setDiscarding(true)}>
                   Supprimer le brouillon
@@ -228,6 +229,7 @@ function PeriodView({ period }: { period: string }) {
               <tr>
                 <Th>Agent</Th>
                 <Th right>%</Th>
+                <Th>Devise</Th>
                 {legacy && <Th right>Base</Th>}
                 <Th right>Prime</Th>
                 {legacy && <Th right>Autre gain</Th>}
@@ -235,7 +237,7 @@ function PeriodView({ period }: { period: string }) {
                 <Th right>Sanctions</Th>
                 <Th right>Avances, prêts</Th>
                 <Th right>Net à payer</Th>
-                {p.equivalentCurrency && <Th right>Net en {p.equivalentCurrency}</Th>}
+                {p.equivalentCurrency && <Th right>{p.currencies.length > 1 ? 'Total' : 'Net'} en {p.equivalentCurrency}</Th>}
                 <Th />
               </tr>
             </thead>
@@ -251,15 +253,16 @@ function PeriodView({ period }: { period: string }) {
                     {s.number && <p className="whitespace-nowrap font-mono text-xs text-slate-400">{s.number}</p>}
                   </Td>
                   <Td right>{formatNumber(s.bonusPercent)}</Td>
-                  {legacy && <Td right>{formatAmount(s.baseSalary)}</Td>}
-                  <Td right>{formatAmount(s.bonus)}</Td>
-                  {legacy && <Amount value={s.otherGain} title={s.otherGainLabel} />}
-                  <Amount value={s.absenceDeduction} title={`${formatNumber(s.absenceDays)} jour(s)`} />
-                  <Amount value={s.sanction} title={s.sanctionLabel} />
-                  <Amount value={s.advanceRepayment} title={s.repayments.map((r) => `${r.advanceNumber} : solde ${formatAmount(r.balanceAfter)} ${r.currency}`).join('\n')} />
-                  <Td right className={cn('font-semibold', Number(s.net) < 0 ? 'text-red-700' : 'text-slate-900')}>
-                    {formatAmount(s.net)}
-                  </Td>
+                  <AmountCells
+                    amounts={s.amounts}
+                    legacy={legacy}
+                    titles={{
+                      otherGain: s.otherGainLabel,
+                      absence: `${formatNumber(s.absenceDays)} jour(s)`,
+                      sanction: s.sanctionLabel,
+                      advances: s.repayments.map((r) => `${r.advanceNumber} : solde ${formatAmount(r.balanceAfter)} ${r.advanceCurrency}`).join('\n'),
+                    }}
+                  />
                   {p.equivalentCurrency && (
                     <Td right className="text-slate-600">
                       {s.netEquivalent ? formatAmount(s.netEquivalent) : '—'}
@@ -275,12 +278,9 @@ function PeriodView({ period }: { period: string }) {
             <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-900">
               <tr>
                 <Td>Total ({p.agentCount})</Td>
-                <Td right>{formatNumber(p.totals.percent)}</Td>
-                {[...(legacy ? [p.totals.base] : []), p.totals.bonus, ...(legacy ? [p.totals.otherGain] : []), p.totals.absence, p.totals.sanction, p.totals.advances, p.totals.net, ...(p.equivalentCurrency ? [p.netEquivalent ?? '0'] : [])].map((v, i) => (
-                  <Td key={i} right>
-                    {formatAmount(v)}
-                  </Td>
-                ))}
+                <Td right>{formatNumber(p.percent)}</Td>
+                <AmountCells amounts={p.totals} legacy={legacy} />
+                {p.equivalentCurrency && <Td right>{p.netEquivalent ? formatAmount(p.netEquivalent) : '—'}</Td>}
                 <Td />
               </tr>
             </tfoot>
@@ -327,7 +327,7 @@ function PeriodView({ period }: { period: string }) {
         }
       >
         <p className="text-sm text-slate-700">
-          {p.agentCount} bulletin(s), net à payer : <strong>{formatMoney(p.net, p.currency)}</strong>
+          {p.agentCount} bulletin(s), net à payer : <strong>{p.totals.map((t) => formatMoney(t.net, t.currency)).join(' et ')}</strong>
           {p.netEquivalent && p.equivalentCurrency && ` (soit ${formatMoney(p.netEquivalent, p.equivalentCurrency)})`}.
         </p>
         <p className="mt-2 text-sm text-slate-700">
@@ -338,20 +338,49 @@ function PeriodView({ period }: { period: string }) {
   );
 }
 
-const Amount = ({ value, title }: { value: string; title?: string | null }) => (
-  <Td right className={Number(value) === 0 ? 'text-slate-300' : ''}>
-    <span title={Number(value) === 0 ? undefined : (title ?? undefined)}>{Number(value) === 0 ? '—' : formatAmount(value)}</span>
-  </Td>
-);
+/** Cellules de montants : une ligne par devise dans chaque cellule, alignées avec la colonne « Devise ». */
+function AmountCells({ amounts, legacy, titles = {} }: { amounts: PayrollAmountsDto[]; legacy: boolean; titles?: Partial<Record<keyof PayrollAmountsDto, string | null>> }) {
+  const cell = (key: Exclude<keyof PayrollAmountsDto, 'currency'>, className?: string) => (
+    <Td right className={className}>
+      {amounts.map((a) => {
+        const value = Number(a[key]);
+        return (
+          <p key={a.currency} title={value === 0 ? undefined : (titles[key] ?? undefined)} className={cn('leading-6', value === 0 && 'text-slate-300', value < 0 && 'text-red-700')}>
+            {value === 0 ? '—' : formatAmount(a[key])}
+          </p>
+        );
+      })}
+    </Td>
+  );
+  return (
+    <>
+      <Td>
+        {amounts.map((a) => (
+          <p key={a.currency} className="text-xs font-medium leading-6 text-slate-500">
+            {a.currency}
+          </p>
+        ))}
+      </Td>
+      {legacy && cell('base')}
+      {cell('bonus')}
+      {legacy && cell('otherGain')}
+      {cell('absence')}
+      {cell('sanction')}
+      {cell('advances')}
+      {cell('net', 'font-semibold text-slate-900')}
+    </>
+  );
+}
 
 function SettingsModal({ open, period, onClose }: { open: boolean; period: PayrollPeriodDto; onClose: () => void }) {
   const update = useUpdatePayrollPeriod();
-  const [form, setForm] = useState({ bonusEnvelope: '', cdfPerUsd: '', workingDays: '' });
+  const [form, setForm] = useState({ envelopeCdf: '', envelopeUsd: '', cdfPerUsd: '', workingDays: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
-    setForm({ bonusEnvelope: plain(period.bonusEnvelope), cdfPerUsd: plainRate(period.cdfPerUsd), workingDays: String(period.workingDays) });
+    const envelope = (c: string) => plain(period.envelopes.find((e) => e.currency === c)?.amount ?? '0');
+    setForm({ envelopeCdf: envelope('CDF'), envelopeUsd: envelope('USD'), cdfPerUsd: plainRate(period.cdfPerUsd), workingDays: String(period.workingDays) });
     setErrors({});
     setError(null);
     // Les valeurs sont reprises à l'ouverture seulement.
@@ -367,8 +396,8 @@ function SettingsModal({ open, period, onClose }: { open: boolean; period: Payro
     }
   };
   return (
-    <FormModal open={open} title="Enveloppe, taux et jours ouvrés" description="Pour changer de devise, supprimez le brouillon et préparez la paie de nouveau." pending={update.isPending} error={error} onClose={onClose} onSubmit={submit}>
-      <EnvelopeFields form={form} errors={errors} currency={period.currency} onChange={(patch) => setForm({ ...form, ...patch })} />
+    <FormModal open={open} title="Enveloppes, taux et jours ouvrés" pending={update.isPending} error={error} onClose={onClose} onSubmit={submit}>
+      <EnvelopeFields form={form} errors={errors} onChange={(patch) => setForm({ ...form, ...patch })} />
     </FormModal>
   );
 }
@@ -377,13 +406,14 @@ const plain = (v: string) => (Number(v) === 0 ? '0' : String(Number(v)));
 
 function SlipModal({ period, slip, onClose }: { period: PayrollPeriodDto; slip: PayrollSlipDto | null; onClose: () => void }) {
   const update = useUpdatePayrollSlip();
-  const [form, setForm] = useState({ absenceDays: '0', sanction: '0', sanctionLabel: '' });
+  const [form, setForm] = useState({ absenceDays: '0', sanctionCdf: '0', sanctionUsd: '0', sanctionLabel: '' });
   const [repayments, setRepayments] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!slip) return;
-    setForm({ absenceDays: plain(slip.absenceDays), sanction: plain(slip.sanction), sanctionLabel: slip.sanctionLabel ?? '' });
+    const sanction = (c: string) => plain(slip.amounts.find((a) => a.currency === c)?.sanction ?? '0');
+    setForm({ absenceDays: plain(slip.absenceDays), sanctionCdf: sanction('CDF'), sanctionUsd: sanction('USD'), sanctionLabel: slip.sanctionLabel ?? '' });
     setRepayments(Object.fromEntries(slip.repayments.map((r) => [r.advanceId, r.isManual ? plain(r.amount) : ''])));
     setErrors({});
     setError(null);
@@ -394,7 +424,6 @@ function SlipModal({ period, slip, onClose }: { period: PayrollPeriodDto; slip: 
     const parsed = updatePayrollSlipSchema.safeParse({
       ...form,
       absenceDays: form.absenceDays || '0',
-      sanction: form.sanction || '0',
       repayments: Object.entries(repayments).map(([advanceId, amount]) => ({ advanceId, amount: amount.trim() === '' ? null : amount })),
     });
     if (!parsed.success) return setErrors(zodFieldErrors(parsed.error.issues));
@@ -406,10 +435,13 @@ function SlipModal({ period, slip, onClose }: { period: PayrollPeriodDto; slip: 
     }
   };
   return (
-    <FormModal open={!!slip} size="lg" title={slip ? `${slip.fullName} — ${formatPayrollMonth(period.period)}` : ''} description={`Montants en ${period.currency}. Le net est recalculé à l’enregistrement.`} pending={update.isPending} error={error} onClose={onClose} onSubmit={submit}>
-      <TextField label="Jours d’absence à retenir" inputMode="decimal" value={form.absenceDays} onChange={(e) => set({ absenceDays: e.target.value })} error={errors.absenceDays} hint={`Retenue : prime × jours / ${period.workingDays}. Demi-journées admises (0,5).`} containerClassName="sm:w-1/2" />
+    <FormModal open={!!slip} size="lg" title={slip ? `${slip.fullName} — ${formatPayrollMonth(period.period)}` : ''} description="Le net est recalculé à l’enregistrement." pending={update.isPending} error={error} onClose={onClose} onSubmit={submit}>
+      <TextField label="Jours d’absence à retenir" inputMode="decimal" value={form.absenceDays} onChange={(e) => set({ absenceDays: e.target.value })} error={errors.absenceDays} hint={`Retenue : prime × jours / ${period.workingDays}. Demi-journées admises (0,5).${period.currencies.length > 1 ? ' Appliquée aux deux primes.' : ''}`} containerClassName="sm:w-1/2" />
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="Sanction (montant retenu)" inputMode="decimal" value={form.sanction} onChange={(e) => set({ sanction: e.target.value })} error={errors.sanction} />
+        {period.currencies.map((c) => {
+          const key = c === 'USD' ? 'sanctionUsd' : 'sanctionCdf';
+          return <TextField key={c} label={`Sanction (retenue en ${c})`} inputMode="decimal" value={form[key]} onChange={(e) => set({ [key]: e.target.value })} error={errors[key]} />;
+        })}
         <TextField label="Motif de la sanction" value={form.sanctionLabel} onChange={(e) => set({ sanctionLabel: e.target.value })} error={errors.sanctionLabel} />
       </div>
       {slip && slip.repayments.length > 0 && (
@@ -419,12 +451,12 @@ function SlipModal({ period, slip, onClose }: { period: PayrollPeriodDto; slip: 
           {slip.repayments.map((r) => (
             <TextField
               key={r.advanceId}
-              label={`Retenue sur ${PAYROLL_ADVANCE_KIND_LABELS[r.kind].toLowerCase()} ${r.advanceNumber} (en ${period.currency})`}
+              label={`Retenue sur ${PAYROLL_ADVANCE_KIND_LABELS[r.kind].toLowerCase()} ${r.advanceNumber} (en ${r.currency})`}
               inputMode="decimal"
               placeholder={r.isManual ? undefined : `${formatAmount(r.amount)} (automatique)`}
               value={repayments[r.advanceId] ?? ''}
               onChange={(e) => setRepayments({ ...repayments, [r.advanceId]: e.target.value })}
-              hint={`Solde avant cette paie : ${formatAmount(String(Number(r.advanceAmount) + Number(r.balanceAfter)))} ${r.currency}. Laissez vide pour retenir la mensualité prévue, 0 pour suspendre.`}
+              hint={`Solde avant cette paie : ${formatAmount(String(Number(r.advanceAmount) + Number(r.balanceAfter)))} ${r.advanceCurrency}. Laissez vide pour retenir la mensualité prévue, 0 pour suspendre.`}
             />
           ))}
         </fieldset>

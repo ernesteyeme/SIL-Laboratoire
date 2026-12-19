@@ -59,7 +59,7 @@ export class PayrollRepository {
     return db.payrollPeriod.findUnique({ where: { period }, include: periodInclude });
   }
   periodSummaries(db: Db = this.prisma) {
-    return db.payrollPeriod.findMany({ include: { closedBy: by, slips: { select: { gross: true, totalDeductions: true, net: true } } }, orderBy: { period: 'desc' } });
+    return db.payrollPeriod.findMany({ include: { closedBy: by, _count: { select: { slips: true } } }, orderBy: { period: 'desc' } });
   }
   draft(db: Db) {
     return db.payrollPeriod.findFirst({ where: { status: 'DRAFT' }, select: { period: true } });

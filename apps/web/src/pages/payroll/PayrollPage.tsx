@@ -20,7 +20,7 @@ export function PayrollPage() {
   const Content = tab.content;
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Paie et primes" description="Prime = enveloppe du mois × pourcentage de l’agent, en francs congolais ou en dollars." />
+      <PageHeader title="Paie et primes" description="Prime = enveloppe du mois × pourcentage de l’agent, en francs congolais, en dollars ou dans les deux." />
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist">
         {TABS.map((t) => (
           <button

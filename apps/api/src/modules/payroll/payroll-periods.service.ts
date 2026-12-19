@@ -9,6 +9,7 @@ import {
   payrollConvert,
   payrollMonthBounds,
   repaymentInAdvanceCurrency,
+  secondaryCurrencyFor,
   toCents,
   type ClosePayrollPeriodInput,
   type CreatePayrollPeriodInput,
@@ -26,6 +27,17 @@ import { labPeriods, NumberingService } from '../../core/numbering/numbering.ser
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 import { cents, isoDay, periodAuditView, repaidCents, toPeriodDto } from './payroll.mapper';
 import { PayrollRepository, type AgentRow, type PeriodRow } from './payroll.repository';
+
+/** Les deux devises d'une paie : celle du laboratoire d'abord, puis l'autre. */
+function payrollCurrencies(labCurrency: string): [string, string] {
+  return labCurrency === 'USD' ? ['USD', 'CDF'] : ['CDF', 'USD'];
+}
+
+/** Devise où une avance est retenue : la sienne si la paie en a une enveloppe, sinon l'autre. */
+function withheldIn(advanceCurrency: string, p: PeriodRow): string {
+  const funded = [...(Number(p.bonusEnvelope) > 0 ? [p.currency] : []), ...(p.secondaryCurrency && Number(p.secondaryEnvelope) > 0 ? [p.secondaryCurrency] : [])];
+  return funded.includes(advanceCurrency) ? advanceCurrency : (funded[0] ?? advanceCurrency);
+}
 
 /** Agents en service pendant le mois (au moins un jour). */
 const inService = (a: AgentRow, month: { start: string; end: string }) => isoDay(a.hiredOn) <= month.end && (!a.leftOn || isoDay(a.leftOn) >= month.start);
@@ -79,7 +91,6 @@ export class PayrollPeriodsService {
   async overview(): Promise<PayrollOverviewDto> {
     const [settings, rows, rate, last] = await Promise.all([this.lab.settings(), this.repo.periodSummaries(), this.repo.lastRate(), this.repo.lastClosed()]);
     const currentPeriod = labPeriods(new Date(), settings.timezone).isoDate.slice(0, 7);
-    const total = (values: { toFixed(dp: number): string }[]) => fromCents(values.reduce<number>((a, v) => a + cents(v), 0));
     return {
       currency: settings.currency,
       lastRate: rate ? { cdfPerUsd: rate.cdfPerUsd.toFixed(4), date: rate.effectiveDate.toISOString().slice(0, 10) } : null,
@@ -89,12 +100,7 @@ export class PayrollPeriodsService {
         id: p.id,
         period: p.period,
         status: p.status,
-        currency: p.currency,
-        agentCount: p.slips.length,
-        gross: total(p.slips.map((s) => s.gross)),
-        deductions: total(p.slips.map((s) => s.totalDeductions)),
-        net: total(p.slips.map((s) => s.net)),
-        createdAt: p.createdAt.toISOString(),
+        agentCount: p._count.slips,
         closedAt: p.closedAt?.toISOString() ?? null,
         closedBy: p.closedBy?.fullName ?? null,
       })),
@@ -113,7 +119,7 @@ export class PayrollPeriodsService {
    */
   async view(period: string): Promise<PayrollPeriodDto> {
     const dto = await this.get(period);
-    const legacy = dto.status === 'DRAFT' && (dto.pointValue !== null || Number(dto.totals.base) > 0 || Number(dto.totals.otherGain) > 0);
+    const legacy = dto.status === 'DRAFT' && dto.pointValue !== null;
     if (!legacy) return dto;
     return this.run(async (tx) => {
       if ((await this.repo.draft(tx))?.period !== period) return this.get(period, tx);
@@ -141,12 +147,15 @@ export class PayrollPeriodsService {
       if (draft) throw new BusinessRuleError('PAYROLL_DRAFT_OPEN', `Un brouillon est déjà ouvert pour ${formatPayrollMonth(draft.period)} : clôturez-le ou supprimez-le d’abord.`);
       if (await this.repo.period(input.period, tx)) throw new ConflictError(`La paie de ${formatPayrollMonth(input.period)} existe déjà.`);
       await this.assertPeriodOpen(input.period, tx);
+      const [currency, secondaryCurrency] = payrollCurrencies((await this.lab.settings(tx)).currency);
       const row = await tx.payrollPeriod.create({
         data: {
           period: input.period,
-          currency: input.currency,
+          currency,
+          secondaryCurrency,
+          bonusEnvelope: currency === 'USD' ? input.envelopeUsd : input.envelopeCdf,
+          secondaryEnvelope: currency === 'USD' ? input.envelopeCdf : input.envelopeUsd,
           cdfPerUsd: input.cdfPerUsd,
-          bonusEnvelope: input.bonusEnvelope,
           workingDays: input.workingDays,
           note: input.note ?? null,
           createdById: actor.id,
@@ -163,7 +172,17 @@ export class PayrollPeriodsService {
     return this.run(async (tx) => {
       const p = await this.draft(period, tx);
       const before = await this.get(period, tx);
-      await tx.payrollPeriod.update({ where: { id: p.id }, data: { bonusEnvelope: input.bonusEnvelope, cdfPerUsd: input.cdfPerUsd, workingDays: input.workingDays, note: input.note ?? null } });
+      await tx.payrollPeriod.update({
+        where: { id: p.id },
+        data: {
+          secondaryCurrency: secondaryCurrencyFor(p.currency, true),
+          bonusEnvelope: p.currency === 'USD' ? input.envelopeUsd : input.envelopeCdf,
+          secondaryEnvelope: p.currency === 'USD' ? input.envelopeCdf : input.envelopeUsd,
+          cdfPerUsd: input.cdfPerUsd,
+          workingDays: input.workingDays,
+          note: input.note ?? null,
+        },
+      });
       await this.recalculate(period, tx);
       const after = await this.get(period, tx);
       await this.audit.record(tx, { action: 'UPDATE', entity: 'PayrollPeriod', entityId: p.id, before: periodAuditView(before), after: periodAuditView(after), reason: `Paramètres de la paie de ${formatPayrollMonth(period)}` });
@@ -185,17 +204,18 @@ export class PayrollPeriodsService {
         if (!advance) throw new BusinessRuleError('ADVANCE_NOT_DUE', 'Cette avance n’est pas à retenir sur ce bulletin.');
         if (r.amount === null) continue;
         const amount = toCents(r.amount);
-        const balance = payrollConvert(cents(advance.amount) - repaidCents(advance), advance.currency, p.currency, p.cdfPerUsd?.toFixed(4) ?? null);
+        const currency = withheldIn(advance.currency, p);
+        const balance = payrollConvert(cents(advance.amount) - repaidCents(advance), advance.currency, currency, p.cdfPerUsd?.toFixed(4) ?? null);
         if (balance === null) throw new BusinessRuleError('PAYROLL_RATE_MISSING', `Saisissez le taux du mois : ${advance.number} est en ${advance.currency}.`);
-        if (amount > balance) throw new BusinessRuleError('REPAYMENT_ABOVE_BALANCE', `Retenue supérieure au solde de ${advance.number} (${fromCents(balance)} ${p.currency}).`);
+        if (amount > balance) throw new BusinessRuleError('REPAYMENT_ABOVE_BALANCE', `Retenue supérieure au solde de ${advance.number} (${fromCents(balance)} ${currency}).`);
         manual.set(r.advanceId, amount);
       }
       // Les montants sont remplacés par le recalcul ; on enregistre ici uniquement les saisies.
       await this.recalculate(period, tx, {
         agentId: slip.agentId,
         absenceDays: input.absenceDays,
-        sanctionCents: toCents(input.sanction),
-        sanctionLabel: Number(input.sanction) > 0 ? (input.sanctionLabel ?? null) : null,
+        sanctions: { CDF: toCents(input.sanctionCdf), USD: toCents(input.sanctionUsd) },
+        sanctionLabel: Number(input.sanctionCdf) > 0 || Number(input.sanctionUsd) > 0 ? (input.sanctionLabel ?? null) : null,
         manual,
       });
       const dto = await this.get(period, tx);
@@ -244,7 +264,7 @@ export class PayrollPeriodsService {
   private async recalculate(
     period: string,
     db: Db,
-    edit?: { agentId: string; absenceDays: string; sanctionCents: number; sanctionLabel: string | null; manual: Map<string, number> },
+    edit?: { agentId: string; absenceDays: string; sanctions: Record<string, number>; sanctionLabel: string | null; manual: Map<string, number> },
   ): Promise<void> {
     const p = await this.draft(period, db);
     const month = payrollMonthBounds(period);
@@ -255,36 +275,46 @@ export class PayrollPeriodsService {
       .filter((a) => inService(a, month))
       .map((agent) => ({ agent, percent: latestScale(agent.scales)?.bonusPercent.toFixed(2) ?? '0.00' }))
       .sort((a, b) => a.agent.matricule.localeCompare(b.agent.matricule));
-    const bonuses = distributeBonus(cents(p.bonusEnvelope), paid.map((x) => x.percent));
+    // Chaque devise est calculée séparément : sa prime, ses retenues, son net.
+    const secondaryCurrency = p.secondaryCurrency ?? secondaryCurrencyFor(p.currency, true);
+    const currencies = [p.currency, ...(secondaryCurrency ? [secondaryCurrency] : [])];
+    const percents = paid.map((x) => x.percent);
+    const bonuses = [distributeBonus(cents(p.bonusEnvelope), percents), distributeBonus(cents(p.secondaryEnvelope), percents)];
 
     const slips: Prisma.PayrollSlipCreateManyInput[] = [];
     const repayments: Prisma.PayrollRepaymentCreateManyInput[] = [];
     paid.forEach(({ agent, percent }, i) => {
       const old = previous.get(agent.id);
       const own = edit?.agentId === agent.id ? edit : null;
-      const manual = own?.manual ?? new Map((old?.repayments ?? []).filter((r) => r.isManual).map((r) => [r.advanceId, cents(r.amount)]));
-      const entry = {
-        absenceDays: own ? own.absenceDays : (old?.absenceDays.toFixed(1) ?? '0'),
-        sanctionCents: own ? own.sanctionCents : old ? cents(old.sanction) : 0,
-        sanctionLabel: own ? own.sanctionLabel : (old?.sanctionLabel ?? null),
+      const absenceDays = own ? own.absenceDays : (old?.absenceDays.toFixed(1) ?? '0');
+      // Une retenue saisie dans une devise ne vaut plus si l'avance est désormais retenue dans l'autre.
+      const manualFor = (advanceId: string, currency: string): number | null => {
+        if (own) return own.manual.get(advanceId) ?? null;
+        const r = old?.repayments.find((x) => x.advanceId === advanceId);
+        return r?.isManual && r.currency === currency ? cents(r.amount) : null;
       };
-      // Avances de l'agent : soldes et mensualités, dans la devise de l'avance puis dans celle de la paie.
-      const dues = advances
-        .filter((a) => a.agentId === agent.id)
-        .map((a) => {
-          const source = { balanceCents: cents(a.amount) - repaidCents(a), installmentCents: cents(a.installment) };
-          const convert = (c: number) => payrollConvert(c, a.currency, p.currency, rate);
-          // Sans taux, la retenue est à zéro et la clôture est bloquée (voir toPeriodDto).
-          return { id: a.id, currency: a.currency, source, paid: { balanceCents: convert(source.balanceCents) ?? 0, installmentCents: convert(source.installmentCents) ?? 0 } };
-        })
-        .filter((a) => a.source.balanceCents > 0);
-      const r = computeSlip({
-        bonusCents: bonuses[i],
-        absenceDays: entry.absenceDays,
-        workingDays: p.workingDays,
-        sanctionCents: entry.sanctionCents,
-        advances: dues.map((a) => ({ id: a.id, ...a.paid, manualCents: manual.get(a.id) ?? null })),
+      const parts = currencies.map((currency, k) => {
+        const sanctionCents = own ? (own.sanctions[currency] ?? 0) : old ? cents(k === 0 ? old.sanction : old.secondarySanction) : 0;
+        // Avances retenues dans cette devise : soldes et mensualités dans la devise de l'avance, puis dans celle-ci.
+        const dues = advances
+          .filter((a) => a.agentId === agent.id && withheldIn(a.currency, p) === currency)
+          .map((a) => {
+            const source = { balanceCents: cents(a.amount) - repaidCents(a), installmentCents: cents(a.installment) };
+            const convert = (c: number) => payrollConvert(c, a.currency, currency, rate);
+            // Sans taux, la retenue est à zéro et la clôture est bloquée (voir toPeriodDto).
+            return { id: a.id, currency: a.currency, source, paid: { balanceCents: convert(source.balanceCents) ?? 0, installmentCents: convert(source.installmentCents) ?? 0 } };
+          })
+          .filter((a) => a.source.balanceCents > 0);
+        const result = computeSlip({
+          bonusCents: bonuses[k][i],
+          absenceDays,
+          workingDays: p.workingDays,
+          sanctionCents,
+          advances: dues.map((a) => ({ id: a.id, ...a.paid, manualCents: manualFor(a.id, currency) })),
+        });
+        return { currency, bonusCents: bonuses[k][i], sanctionCents, dues, result };
       });
+      const [main, second] = parts;
       const id = old?.id ?? randomUUID();
       slips.push({
         id,
@@ -294,24 +324,31 @@ export class PayrollPeriodsService {
         fullName: agent.fullName,
         jobTitle: agent.jobTitle,
         bonusPercent: percent,
-        bonus: fromCents(bonuses[i]),
-        gross: fromCents(bonuses[i]),
-        absenceDays: entry.absenceDays,
-        absenceDeduction: fromCents(r.absenceCents),
-        sanction: fromCents(entry.sanctionCents),
-        sanctionLabel: entry.sanctionLabel,
-        advanceRepayment: fromCents(r.repaymentCents),
-        totalDeductions: fromCents(r.deductionCents),
-        net: fromCents(r.netCents),
+        absenceDays,
+        sanctionLabel: own ? own.sanctionLabel : (old?.sanctionLabel ?? null),
+        bonus: fromCents(main.bonusCents),
+        gross: fromCents(main.bonusCents),
+        absenceDeduction: fromCents(main.result.absenceCents),
+        sanction: fromCents(main.sanctionCents),
+        advanceRepayment: fromCents(main.result.repaymentCents),
+        totalDeductions: fromCents(main.result.deductionCents),
+        net: fromCents(main.result.netCents),
+        secondaryBonus: fromCents(second?.bonusCents ?? 0),
+        secondaryAbsenceDeduction: fromCents(second?.result.absenceCents ?? 0),
+        secondarySanction: fromCents(second?.sanctionCents ?? 0),
+        secondaryAdvanceRepayment: fromCents(second?.result.repaymentCents ?? 0),
+        secondaryNet: fromCents(second?.result.netCents ?? 0),
         createdAt: old?.createdAt ?? new Date(),
       });
-      r.repayments.forEach((x, k) => {
-        const a = dues[k];
-        const advanceCents = repaymentInAdvanceCurrency(x.cents, a.paid, a.source, (c) => payrollConvert(c, p.currency, a.currency, rate) ?? 0);
-        repayments.push({ slipId: id, advanceId: x.id, amount: fromCents(x.cents), advanceAmount: fromCents(advanceCents), isManual: x.isManual });
-      });
+      for (const part of parts) {
+        part.result.repayments.forEach((x, k) => {
+          const a = part.dues[k];
+          const advanceCents = repaymentInAdvanceCurrency(x.cents, a.paid, a.source, (c) => payrollConvert(c, part.currency, a.currency, rate) ?? 0);
+          repayments.push({ slipId: id, advanceId: x.id, amount: fromCents(x.cents), currency: part.currency, advanceAmount: fromCents(advanceCents), isManual: x.isManual });
+        });
+      }
     });
-    await db.payrollPeriod.update({ where: { id: p.id }, data: { pointValue: null } });
+    await db.payrollPeriod.update({ where: { id: p.id }, data: { pointValue: null, secondaryCurrency } });
     await this.repo.replaceSlips(p.id, slips, repayments, db);
   }
 }
