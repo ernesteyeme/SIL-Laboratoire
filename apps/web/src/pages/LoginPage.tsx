@@ -1,3 +1,4 @@
+import fondConnexion from '@/assets/connexion-fond.jpg';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
 import { FlaskConical, LogIn } from 'lucide-react';
@@ -47,8 +48,13 @@ export function LoginPage() {
   });
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-gradient-to-br from-brand-900 to-brand-700 px-4 py-12">
-      <div className="w-full max-w-sm">
+    <div
+      className="relative flex min-h-full items-center justify-center bg-brand-900 bg-cover bg-center px-4 py-12"
+      style={{ backgroundImage: `url(${fondConnexion})` }}
+    >
+      {/* Voile aux couleurs du logiciel : lisibilité du formulaire, et l'image (basse résolution) reste nette à l'œil. */}
+      <div className="absolute inset-0 bg-gradient-to-br from-brand-900/90 via-brand-900/70 to-brand-700/55" aria-hidden />
+      <div className="relative w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-2 text-center text-white">
           <div className="rounded-xl bg-white/10 p-3">
             <FlaskConical className="size-8" aria-hidden />
