@@ -194,6 +194,7 @@ export class ReportsService {
             'Échantillon accepté sous réserve'
           : null,
         biologistComment: item.biologistComment,
+        technique: item.technique ? [item.technique, item.equipmentName].filter(Boolean).join(' — ') : null,
       });
     }
 

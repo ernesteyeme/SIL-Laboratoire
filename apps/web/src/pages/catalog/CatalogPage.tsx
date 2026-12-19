@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpenCheck, ChevronRight, FileSpreadsheet, FlaskRound, Layers, Pencil, Plus, RotateCcw, Search, TestTubes, X } from 'lucide-react';
+import { BookOpenCheck, ChevronRight, FileSpreadsheet, FlaskRound, Layers, Microscope, Pencil, Plus, RotateCcw, Search, TestTubes, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -38,13 +38,15 @@ import {
 } from '@/features/catalog';
 import { settingsQuery } from '@/features/settings';
 import { CatalogImportTab } from './CatalogImportTab';
+import { EquipmentTab } from './EquipmentTab';
 import { applyApiFieldErrors, cn, errorMessage, formatMoney, formatTurnaround } from '@/lib/utils';
 
-type Tab = 'exams' | 'sections' | 'samples' | 'import';
+type Tab = 'exams' | 'sections' | 'samples' | 'equipment' | 'import';
 const TABS: { id: Tab; label: string; icon: typeof Layers }[] = [
   { id: 'exams', label: 'Examens', icon: FlaskRound },
   { id: 'sections', label: 'Sections', icon: Layers },
   { id: 'samples', label: 'Types d’échantillon', icon: TestTubes },
+  { id: 'equipment', label: 'Appareils et techniques', icon: Microscope },
   { id: 'import', label: 'Import / export', icon: FileSpreadsheet },
 ];
 
@@ -52,7 +54,8 @@ export function CatalogPage() {
   const [params, setParams] = useSearchParams();
   const { hasRole } = useAuth();
   const isAdmin = hasRole('ADMIN');
-  const tabs = TABS.filter((t) => t.id !== 'import' || isAdmin);
+  const canSeeEquipment = hasRole('ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE');
+  const tabs = TABS.filter((t) => (t.id !== 'import' || isAdmin) && (t.id !== 'equipment' || canSeeEquipment));
   const tab = (tabs.find((t) => t.id === params.get('onglet'))?.id ?? 'exams') as Tab;
 
   return (
@@ -78,6 +81,7 @@ export function CatalogPage() {
       {tab === 'exams' && <ExamsTab />}
       {tab === 'sections' && <SectionsTab />}
       {tab === 'samples' && <SampleTypesTab />}
+      {tab === 'equipment' && <EquipmentTab />}
       {tab === 'import' && <CatalogImportTab />}
     </div>
   );

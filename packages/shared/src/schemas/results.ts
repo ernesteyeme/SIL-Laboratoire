@@ -18,6 +18,8 @@ export const saveResultsSchema = z
       )
       .min(1, 'Aucun résultat à enregistrer.')
       .max(200),
+    /** Appareil utilisé (absent = inchangé, null = aucun) */
+    equipmentId: z.string().uuid().nullish(),
   })
   .strict();
 export type SaveResultsInput = z.infer<typeof saveResultsSchema>;
@@ -121,6 +123,8 @@ export interface AnalysisItemDto {
   results: ResultDto[];
   alerts: CriticalAlertDto[];
   biologistComment: string | null;
+  /** Appareil utilisé et technique (copies figées) */
+  equipment: { id: string | null; name: string; technique: string } | null;
   technicalValidatedBy: string | null;
   technicalValidatedAt: string | null;
   validatedBy: string | null;

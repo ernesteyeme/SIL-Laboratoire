@@ -289,6 +289,7 @@ model LabSection {
   exams Exam[]
   qcMaterials QcMaterial[]
   instruments Instrument[]
+  equipment   LabEquipment[]
   users       UserSection[]
   notifications SectionNotification[]
 
@@ -512,9 +513,14 @@ model OrderItem {
   /// Incrémenté à chaque correction après validation biologique.
   version                Int            @default(1)
   biologistComment       String?        @map("biologist_comment") @db.VarChar(1000)
+  /// Appareil choisi à la saisie et sa technique (copies figées pour le bon de résultats)
+  equipmentId            String?        @map("equipment_id") @db.Uuid
+  equipmentName          String?        @map("equipment_name") @db.VarChar(120)
+  technique              String?        @db.VarChar(150)
 
   order      LabOrder          @relation(fields: [orderId], references: [id], onDelete: Restrict)
   exam       Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
+  equipment  LabEquipment?     @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
   sample     Sample            @relation(fields: [sampleId], references: [id], onDelete: Restrict)
   results    TestResult[]
   alerts     CriticalAlert[]
@@ -1614,4 +1620,20 @@ model HealthFacility {
 
   @@unique([healthZoneId, name])
   @@map("health_facilities")
+}
+
+/// Appareil d'un service et technique utilisée (ex. GeneXpert IV : PCR en temps réel), choisi à la saisie des résultats.
+model LabEquipment {
+  id        String      @id @default(uuid()) @db.Uuid
+  sectionId String      @map("section_id") @db.Uuid
+  section   LabSection  @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  name      String      @db.VarChar(120)
+  technique String      @db.VarChar(150)
+  isActive  Boolean     @default(true) @map("is_active")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  items     OrderItem[]
+
+  @@unique([sectionId, name])
+  @@map("lab_equipment")
 }

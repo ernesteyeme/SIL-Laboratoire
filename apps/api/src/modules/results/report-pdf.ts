@@ -60,6 +60,8 @@ export interface ReportContent {
       }[];
       reservation: string | null;
       biologistComment: string | null;
+      /** « PCR en temps réel — GeneXpert IV » : technique et appareil choisis à la saisie */
+      technique?: string | null;
     }[];
   }[];
   validators: string[];
@@ -183,6 +185,11 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
         ensureSpace(50);
         doc.font('B').fontSize(10).fillColor(COLORS.text).text(exam.name, M, doc.y, { continued: true });
         doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`   ${exam.code} · ${exam.sampleType}`);
+        if (exam.technique) {
+          doc.font('R').fontSize(8).fillColor(COLORS.muted).text('Technique : ', M, doc.y, { continued: true });
+          doc.font('B').fillColor(COLORS.text).text(exam.technique);
+          doc.moveDown(0.15);
+        }
         doc.moveDown(0.2);
         tableHeader();
 

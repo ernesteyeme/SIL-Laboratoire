@@ -230,6 +230,31 @@ export class ResultsService {
         throw new BusinessRuleError('SAMPLE_NOT_RECEIVED', 'L’échantillon n’a pas encore été reçu au laboratoire.');
       }
 
+      // Appareil utilisé : doit appartenir au service de l'examen et être actif (un appareil déjà choisi reste accepté).
+      if (input.equipmentId !== undefined && input.equipmentId !== item.equipmentId) {
+        let equipment: { id: string; name: string; technique: string } | null = null;
+        if (input.equipmentId) {
+          const found = await tx.labEquipment.findUnique({ where: { id: input.equipmentId } });
+          if (!found || found.sectionId !== item.exam.section.id) {
+            throw new BusinessRuleError('EQUIPMENT_INVALID', `Cet appareil n’appartient pas au service ${item.exam.section.name}.`);
+          }
+          if (!found.isActive) throw new BusinessRuleError('EQUIPMENT_INACTIVE', `L’appareil « ${found.name} » est désactivé.`);
+          equipment = found;
+        }
+        await tx.orderItem.update({
+          where: { id: itemId },
+          data: { equipmentId: equipment?.id ?? null, equipmentName: equipment?.name ?? null, technique: equipment?.technique ?? null },
+        });
+        await this.audit.record(tx, {
+          action: 'UPDATE',
+          entity: 'Result',
+          entityId: itemId,
+          before: { equipment: item.equipmentName, technique: item.technique },
+          after: { equipment: equipment?.name ?? null, technique: equipment?.technique ?? null },
+          reason: `${item.examCode} : appareil utilisé (échantillon ${item.sample.number})`,
+        });
+      }
+
       const byId = new Map(item.results.map((r) => [r.id, r]));
       const issues: ValidationIssue[] = [];
       const updates: { result: TestResult; numeric: ParsedNumeric | null; text: string | null; comment: string | null }[] = [];
