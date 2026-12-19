@@ -6,7 +6,7 @@ import { patientCodeWhere } from '../../core/common/patient-search';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 
 export const invoiceListInclude = {
-  order: { select: { id: true, number: true, facilityName: true } },
+  order: { select: { id: true, number: true, facilityName: true, samples: { select: { number: true, replacedBy: { select: { id: true } } }, orderBy: { createdAt: 'asc' } } } },
   patient: true,
 } as const satisfies Prisma.InvoiceInclude;
 

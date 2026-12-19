@@ -111,7 +111,9 @@ export class OrdersService {
           tx,
         );
 
-        // Un échantillon (un tube, un flacon…) par type d'échantillon.
+        // Un échantillon (un tube, un flacon…) par type d'échantillon, tous sous le même n° de code-barres :
+        // c'est le type d'échantillon, imprimé sur l'étiquette, qui distingue les tubes d'une même demande.
+        const sampleCode = await this.numbering.sampleNumber(tx, settings.timezone);
         const byType = new Map<string, typeof exams>();
         for (const exam of exams) byType.set(exam.sampleTypeId, [...(byType.get(exam.sampleTypeId) ?? []), exam]);
 
@@ -119,7 +121,7 @@ export class OrdersService {
         const sampleNumbers: string[] = [];
         for (const [sampleTypeId, group] of byType) {
           const sample = await this.repo.createSample(
-            { number: await this.numbering.sampleNumber(tx, settings.timezone), orderId: order.id, sampleTypeId },
+            { number: sampleCode, orderId: order.id, sampleTypeId },
             tx,
           );
           sampleNumbers.push(sample.number);

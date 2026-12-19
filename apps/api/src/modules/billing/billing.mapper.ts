@@ -54,6 +54,8 @@ export function toInvoiceListItem(i: InvoiceListRow): InvoiceListItemDto {
     orderId: i.order.id,
     orderNumber: i.order.number,
     facilityName: i.order.facilityName,
+    // Code-barres des tubes de la demande (commun ; un tube prélevé à nouveau a son propre n°).
+    sampleNumber: [...new Set(i.order.samples.filter((s) => !s.replacedBy).map((s) => s.number))].join(', ') || null,
     patient: toPatientSummary(i.patient),
     patientAmount: money(i.patientAmount),
     paidAmount: money(i.paidAmount),

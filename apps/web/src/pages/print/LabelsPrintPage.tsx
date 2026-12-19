@@ -52,8 +52,9 @@ export function LabelsPrintPage() {
                 <span>{s.number}</span>
                 <span>{order?.priority === 'URGENT' ? 'URGENT' : date}</span>
               </div>
+              {/* Même code-barres pour tous les tubes de la demande : le type d'échantillon les distingue. */}
               <div className="truncate">
-                {s.sampleType.code} · {s.examCodes.join(' ')}
+                <strong>{s.sampleType.code}</strong> · {s.examCodes.join(' ')}
               </div>
             </div>
           </div>

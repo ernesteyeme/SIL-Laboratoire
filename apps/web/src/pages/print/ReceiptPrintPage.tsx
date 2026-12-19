@@ -51,6 +51,7 @@ export function ReceiptPrintPage() {
               {data.invoice.facilityName && <Kv label="ESS :" value={data.invoice.facilityName} />}
             </div>
             <div>
+              {data.invoice.sampleNumber && <Kv label="N° d’échantillon :" value={data.invoice.sampleNumber} />}
               <Kv label="Reçu n° :" value={data.payment.number} />
               <Kv label="Date :" value={formatDateTime(data.payment.receivedAt)} />
             </div>

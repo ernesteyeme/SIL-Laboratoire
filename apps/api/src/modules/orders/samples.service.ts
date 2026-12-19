@@ -63,12 +63,19 @@ export class SamplesService {
     return toPage(rows.map((r) => toSampleContext(r, names, sections)), total, query);
   }
 
-  /** Lecture par code-barres (douchette) ou par identifiant. */
-  async getByNumber(number: string, actor: RequestUser): Promise<SampleContextDto> {
-    const sample = await this.repo.findSampleContext({ number: number.trim() });
-    if (!sample) throw new NotFoundError('Échantillon', number);
-    await this.assertForActor(sample, actor);
-    return this.toContext(sample, actor);
+  /**
+   * Lecture d'un code-barres (douchette). Les tubes d'une demande partagent le même n° : on ne garde que ceux
+   * destinés aux services de la personne ; s'il en reste plusieurs, c'est à elle de choisir le type d'échantillon.
+   */
+  async getByNumber(number: string, actor: RequestUser): Promise<SampleContextDto[]> {
+    const samples = await this.repo.findSamplesByNumber(number.trim());
+    if (samples.length === 0) throw new NotFoundError('Échantillon', number);
+    const allowed = await this.sections.allowedSections(actor);
+    const visible = allowed ? samples.filter((s) => s.items.some((i) => allowed.has(i.exam.sectionId))) : samples;
+    if (visible.length === 0) await this.assertForActor(samples[0], actor); // message « destiné à un autre service »
+    // Tube remplacé (nouveau prélèvement) : seul le remplaçant reste utile, sauf s'il est le seul.
+    const current = visible.filter((s) => !s.replacedBy);
+    return Promise.all((current.length > 0 ? current : visible).map((s) => this.toContext(s, actor)));
   }
 
   async collect(id: string, input: CollectSampleInput, actor: RequestUser): Promise<SampleContextDto> {

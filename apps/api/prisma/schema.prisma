@@ -535,8 +535,9 @@ model OrderItem {
 
 model Sample {
   id             String       @id @default(uuid()) @db.Uuid
-  /// N° d'échantillon imprimé en code-barres : AAMMJJ + n° du jour (2611220001).
-  number         String       @unique @db.VarChar(20)
+  /// N° d'échantillon imprimé en code-barres : AAMMJJ + n° du jour (2611220001), commun aux tubes d'une demande
+  /// (distingués par le type d'échantillon).
+  number         String       @db.VarChar(20)
   orderId        String       @map("order_id") @db.Uuid
   sampleTypeId   String       @map("sample_type_id") @db.Uuid
   status         SampleStatus @default(PENDING_COLLECTION)
@@ -560,6 +561,8 @@ model Sample {
   nonConformities NonConformity[]
   qualityIssues   QualityIssue[]
 
+  @@unique([number, sampleTypeId])
+  @@index([number])
   @@index([orderId])
   @@index([status])
   @@map("samples")

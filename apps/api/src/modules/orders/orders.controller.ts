@@ -85,7 +85,7 @@ export class SamplesController {
   /** Lecture d'un code-barres. */
   @Get('by-number/:number')
   @Roles(...rolesOf(ROLE_GROUPS.PATIENT_READ))
-  byNumber(@Param('number') number: string, @CurrentUser() actor: RequestUser): Promise<SampleContextDto> {
+  byNumber(@Param('number') number: string, @CurrentUser() actor: RequestUser): Promise<SampleContextDto[]> {
     return this.samples.getByNumber(number, actor);
   }
 
