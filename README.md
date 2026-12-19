@@ -9,10 +9,10 @@ Monorepo du logiciel de gestion de laboratoire médical.
 | 4 — Résultats et validation | Paillasses, saisie, validations, valeurs critiques, comptes rendus PDF | ✔ livrée |
 | 5 — Qualité | CIQ et Westgard, non-conformités, indicateurs de délais | ✔ livrée |
 | 6 — Automates | ASTM, HL7, CSV, connecteur de poste, appariement, CIQ automatiques | ✔ livrée |
-| 7 — Interopérabilité | DHIS2, OpenHIM | ✔ livrée |
+| 7 — Interopérabilité | DHIS2, VLSM / InteLIS, OpenHIM | ✔ livrée |
 | Déploiement | Installateur Ubuntu, commande `lims`, assistant du navigateur, sauvegardes chiffrées hors machine, mises à jour avec retour arrière, Docker, installateurs du connecteur | ✔ livré |
 
-> **Installer un laboratoire** (Ubuntu 24.04 LTS) :
+> **Installer un laboratoire** (Ubuntu 24.04 LTS), comme InteLIS :
 >
 > ```bash
 > cd ~ && wget -O install.sh "https://raw.githubusercontent.com/ernesteyeme/SIL-Laboratoire/main/scripts/install.sh?v=$(date +%s)" && sudo bash install.sh
@@ -105,7 +105,7 @@ lims/
 │           ├── results/           # saisie, validations, alertes critiques, comptes rendus PDF
 │           ├── quality/           # CIQ (Westgard), non-conformités, indicateurs
 │           ├── instruments/       # automates, analyseurs ASTM/HL7/CSV, appariement, passerelle
-│           ├── interop/           # DHIS2 (agrégats), OpenHIM, journal des échanges
+│           ├── interop/           # DHIS2 (agrégats), VLSM/InteLIS (CV, EID), OpenHIM, journal des échanges
 │           └── health/
 ├── apps/web/src/
 │   ├── auth/                      # AuthProvider, RequireAuth, navigation par rôle
@@ -209,8 +209,8 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | Automates : import de fichier, retenir / relancer / écarter | — | — | — | ✔ | ✔ | — | — |
 | Interopérabilité : connexions, aperçus, journal (lecture) | ✔ | — | — | — | ✔ | ✔ | — |
 | Interopérabilité : déclarer / tester une connexion, secrets | ✔ | — | — | — | — | — | — |
-| Interopérabilité : correspondances DHIS2 | ✔ | — | — | — | ✔ | ✔ | — |
-| Interopérabilité : simuler / envoyer à DHIS2 | — | — | — | — | ✔ | ✔ | — |
+| Interopérabilité : correspondances DHIS2 et VLSM | ✔ | — | — | — | ✔ | ✔ | — |
+| Interopérabilité : simuler / envoyer à DHIS2, envoyer à VLSM | — | — | — | — | ✔ | ✔ | — |
 
 **Habilitations par service (version 1.8.0).** Les rôles TECHNICIEN et BIOLOGISTE sont en plus limités aux services (sections) cochés dans leur fiche : voir la section 11 bis.
 
@@ -610,13 +610,15 @@ La file **« À traiter »** regroupe les conflits, les non appariés et les exa
 
 ---
 
-## 11. Étape 7 — Interopérabilité DHIS2 et OpenHIM
+## 11. Étape 7 — Interopérabilité DHIS2, VLSM / InteLIS et OpenHIM
 
-Le LIMS alimente le système national **DHIS2** avec les agrégats mensuels (canevas CV). Chaque connexion est directe ou passe par un **canal OpenHIM**. La ressource utilisée est `POST /api/dataValueSets`, avec un résumé d'importation au format WebMessage (DHIS2 ≥ 2.38) ou ImportSummary (versions antérieures).
+Le LIMS alimente les deux systèmes nationaux du programme VIH : **DHIS2** reçoit les agrégats mensuels (canevas CV), **VLSM / InteLIS** reçoit chaque résultat de charge virale et d'EID. Chaque connexion est directe ou passe par un **canal OpenHIM**. L'API VLSM suivie est celle d'InteLIS v1.1, dont le contrat OpenAPI est publié dans `deforay/intelis` (`docs/api/openapi.yaml`). Pour DHIS2, c'est la ressource `POST /api/dataValueSets`, avec un résumé d'importation au format WebMessage (DHIS2 ≥ 2.38) ou ImportSummary (versions antérieures).
 
 ### Connexions et secrets
-- Chaque connexion a un acheminement (direct ou OpenHIM). Son adresse de base est la racine de DHIS2 ou l'URL du canal OpenHIM.
-- Authentification en direct : DHIS2 accepte Basic ou un jeton d'accès personnel (`ApiToken d2pat_…`).
+- Chaque connexion a un système (DHIS2 ou VLSM) et un acheminement (direct ou OpenHIM). Son adresse de base est la racine de DHIS2, l'API du STS (`…/api/v1.1`) ou l'URL du canal OpenHIM.
+- Authentification en direct :
+  - DHIS2 accepte Basic ou un jeton d'accès personnel (`ApiToken d2pat_…`) ;
+  - VLSM accepte une connexion `/user/login.php`, qui délivre un jeton Bearer et suit sa rotation (`token_updated`), ou un jeton d'API statique.
 - **Via OpenHIM**, le LIMS s'authentifie comme *client OpenHIM* (Basic). Les identifiants du système cible restent dans la route ou le médiateur du canal. L'en-tête `X-OpenHIM-TransactionID` est conservé au journal pour croiser les traces avec la console OpenHIM.
 - Les mots de passe et jetons sont chiffrés en **AES-256-GCM**, avec la clé `INTEROP_SECRET_KEY` (32 octets : `openssl rand -hex 32`). Le code de la connexion sert de donnée authentifiée. Un secret n'est jamais renvoyé par l'API ni écrit dans l'audit : seule sa présence est visible. **Sauvegardez la clé** : sans elle, les secrets enregistrés sont perdus et doivent être saisis à nouveau.
 - Règles :
@@ -625,7 +627,7 @@ Le LIMS alimente le système national **DHIS2** avec les agrégats mensuels (can
   - le code et le système d'une connexion ne se modifient pas ;
   - toute modification efface le dernier test ;
   - une connexion inactive ne transmet rien.
-- Le **test de connexion** appelle `/api/system/info`. Il est journalisé comme un échange.
+- Le **test de connexion** appelle `/api/system/info` (DHIS2), ou `/user/login.php` puis `/version.php` (VLSM). Il est journalisé comme un échange.
 
 ### Rapport mensuel DHIS2
 - Une **correspondance** relie un paramètre du catalogue à une cellule DHIS2 (élément de données × combinaison de catégories). Mesures disponibles :
@@ -643,33 +645,47 @@ Le LIMS alimente le système national **DHIS2** avec les agrégats mensuels (can
   - **envoi** (`CREATE_AND_UPDATE`) : une période future est refusée.
 - Le résumé d'importation est conservé (importées, mises à jour, ignorées, supprimées, conflits avec leur code, ex. E7610). Un envoi avec conflits est un succès partiel. Une valeur inchangée est « ignorée » par DHIS2, sans avertissement.
 
+### Résultats CV et EID vers VLSM / InteLIS
+- Un paramètre est déclaré **VL** (charge virale, `/vl/save-request.php`) ou **EID** (`/eid/save-request.php`). Pour l'EID, on indique les valeurs du paramètre qui correspondent à `positive`, `negative` et `indeterminate`. Le catalogue de démarrage ajoute l'examen *PCR ADN VIH-1 (EID)* sur DBS.
+- La **file d'envoi** contient les examens biologiquement validés (30 derniers jours par défaut) qui ne sont pas encore acceptés par VLSM dans leur version actuelle. Un résultat incomplet y apparaît avec sa raison et ne peut pas être envoyé : N° TARV ou code de l'enfant manquant (identifiant externe du dossier patient), date de prélèvement inconnue, valeur EID sans correspondance.
+- Chaque enregistrement contient :
+  - un `uniqueId` stable, dérivé de l'examen : **une correction après validation met à jour le même enregistrement VLSM** ;
+  - `appSampleCode` = n° d'échantillon, `labId`, `facilityId`, `specimenType` (selon le type d'échantillon) ;
+  - les dates au format VLSM (`01-Sep-2021 10:36`, heure du laboratoire) ;
+  - `resultStatus` 7 (accepté) ;
+  - pour la VL, « <40 » ou « Target Not Detected » (traduction de « Non détecté »).
+- La réponse est lue enregistrement par enregistrement : code VLSM attribué, ou motif de refus. Les envois sont tracés par version d'examen. Un index unique garantit qu'un résultat n'est accepté qu'une fois par version. Un échec reste dans la file avec sa dernière tentative.
+- Le journal **ne conserve pas les données patient** envoyées à VLSM, seulement les codes d'échantillon et versions. L'empreinte SHA-256 porte, elle, sur le contenu réellement transmis.
+
 ### Journal des échanges
-`interop_runs` est **en ajout seul** : un trigger PostgreSQL refuse toute modification et toute suppression. Pour chaque test, simulation ou envoi, on y trouve l'auteur, la durée, le code HTTP, la transaction OpenHIM, le résumé et l'empreinte de la charge. Chaque échange est aussi inscrit dans la piste d'audit chaînée. Les correspondances sont auditées à la création, à la modification et à la suppression.
+`interop_runs` et `vlsm_submissions` sont **en ajout seul** : un trigger PostgreSQL refuse toute modification et toute suppression. Pour chaque test, simulation ou envoi, on y trouve l'auteur, la durée, le code HTTP, la transaction OpenHIM, le résumé et l'empreinte de la charge. Chaque échange est aussi inscrit dans la piste d'audit chaînée. Les correspondances sont auditées à la création, à la modification et à la suppression.
 
 ### API de l'étape 7
 | Méthode | Route | Rôles |
 |---|---|---|
-| GET | `/api/interop/overview` · `/api/interop/endpoints` · `/:id` · `/:id/dhis2-mappings` · `/:id/dhis2/preview?period=` · `/:id/dhis2/csv?period=` · `/api/interop/runs` · `/runs/:id` | ADMIN, BIOLOGISTE, QUALITE |
+| GET | `/api/interop/overview` · `/api/interop/endpoints` · `/:id` · `/:id/dhis2-mappings` · `/:id/vlsm-mappings` · `/:id/dhis2/preview?period=` · `/:id/dhis2/csv?period=` · `/:id/vlsm/pending` · `/api/interop/runs` · `/runs/:id` | ADMIN, BIOLOGISTE, QUALITE |
 | POST · PUT | `/api/interop/endpoints` · `/:id` · POST `/:id/test` | ADMIN |
-| POST · PUT · DELETE | `/:id/dhis2-mappings` · `/api/interop/dhis2-mappings/:id` | ADMIN, BIOLOGISTE, QUALITE |
-| POST | `/:id/dhis2/send` (`{ period, dryRun }`) | BIOLOGISTE, QUALITE |
+| POST · PUT · DELETE | `/:id/dhis2-mappings` · `/api/interop/dhis2-mappings/:id` · `/:id/vlsm-mappings` · `/api/interop/vlsm-mappings/:id` | ADMIN, BIOLOGISTE, QUALITE |
+| POST | `/:id/dhis2/send` (`{ period, dryRun }`) · `/:id/vlsm/send` (`{ orderItemIds }`, 100 au plus) | BIOLOGISTE, QUALITE |
 
 L'administrateur configure et teste les connexions, mais ne transmet pas de données de santé : les envois relèvent du biologiste et de la qualité (séparation des tâches).
 
 ### Tests
-- Unitaires : 166 tests au total, dont 17 pour l'interopérabilité, notamment :
+- Unitaires : 166 tests au total, dont 17 pour l'interopérabilité :
   - périodes et âges ;
   - seuils et limites de détection ;
   - agrégation selon le canevas CV et export CSV ;
-  - lecture des réponses DHIS2 (2.36 → 2.41) ;
-  - chiffrement AES-GCM et en-têtes d'authentification.
-- Serveurs simulés : `node scripts/mock-interop.mjs 3999` lance un faux DHIS2 et un faux OpenHIM (canal `/openhim/dhis2`).
-- Fumée : `node --env-file=.env scripts/smoke-test-step7.mjs http://localhost:3000/api http://localhost:3999`, soit 76 contrôles bout en bout. Ils couvrent notamment :
+  - lecture des réponses DHIS2 (2.36 → 2.41) et VLSM (connexion, enregistrement, rotation de jeton) ;
+  - chiffrement AES-GCM et en-têtes d'authentification ;
+  - format des enregistrements VL et EID.
+- Serveurs simulés : `node scripts/mock-interop.mjs 3999` lance un faux DHIS2, un faux VLSM et un faux OpenHIM (canaux `/openhim/dhis2` et `/openhim/vlsm`).
+- Fumée : `node --env-file=.env scripts/smoke-test-step7.mjs http://localhost:3000/api http://localhost:3999`, soit 76 contrôles bout en bout. Ils couvrent :
   - connexions, secrets et audit ;
   - tests en direct et via OpenHIM ;
   - délai dépassé, serveur arrêté, identifiants refusés ;
   - correspondances et ventilations par âge, sexe et seuil ;
   - aperçu, CSV, simulation, envoi, renvoi, conflit DHIS2 et période future ;
+  - VLSM : file, blocage, envoi VL/EID, correction v2, structure inconnue, échec de connexion ;
   - journal en ajout seul, désactivation et chaîne d'audit.
 
 ---
@@ -771,18 +787,18 @@ Toutes les erreurs ont le même format :
 - Servir `apps/web/dist` et relayer `/api` vers l'API sur **le même domaine** : c'est nécessaire au cookie `SameSite=Strict`.
 - Rôle PostgreSQL applicatif **non superutilisateur** : il ne doit pas pouvoir désactiver les triggers d'audit.
 - Imprimantes : étiquettes thermiques 50 × 30 mm (203 dpi ou plus), tickets 80 mm. Dans la boîte de dialogue d'impression, choisissez le bon format de papier et une échelle de 100 %.
-- `INTEROP_SECRET_KEY` définie et **sauvegardée hors de la base** (coffre ou gestionnaire de secrets) ; connexions DHIS2/OpenHIM en `https://` ; compte DHIS2 dédié au LIMS, limité à l'écriture des ensembles de données concernés ; client OpenHIM propre au LIMS.
+- `INTEROP_SECRET_KEY` définie et **sauvegardée hors de la base** (coffre ou gestionnaire de secrets) ; connexions DHIS2/VLSM/OpenHIM en `https://` ; compte DHIS2 dédié au LIMS, limité à l'écriture des ensembles de données concernés ; client OpenHIM propre au LIMS.
 - Sauvegardes chiffrées et testées. Synchronisation de l'heure (NTP) du serveur de base de données, car l'horodatage de l'audit en dépend.
 
 L'installateur Ubuntu applique d'office tous ces points, sauf les imprimantes et les comptes DHIS2/OpenHIM. `sudo lims check` les contrôle ensuite (section 15).
 
 ---
 
-## 15. Déploiement et exploitation
+## 15. Déploiement et exploitation (comme InteLIS)
 
-Le déploiement repose sur :
+Le déploiement reprend la démarche d'InteLIS :
 - un **installateur unique** pour Ubuntu LTS ;
-- une **commande unique** pour l'entretien (`lims`) ;
+- une **commande unique** pour l'entretien (`lims`, l'équivalent d'`intelis`) ;
 - un **assistant dans le navigateur** pour le premier démarrage ;
 - des **sauvegardes hors machine** et des **mises à jour sûres**.
 
