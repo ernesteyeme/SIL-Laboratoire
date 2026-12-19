@@ -10,13 +10,14 @@ import { CatalogPage } from '@/pages/catalog/CatalogPage';
 import { ExamDetailPage } from '@/pages/catalog/ExamDetailPage';
 import { PatientsPage } from '@/pages/patients/PatientsPage';
 import { PrescribersPage } from '@/pages/prescribers/PrescribersPage';
-import { ANALYSIS_ROLES, BILLING_READ_ROLES, COMMISSION_READ_ROLES, FINANCE_CASH_ROLES, INDICATORS_ROLES, STATISTICS_PAGE_ROLES, INSTRUMENT_READ_ROLES, INTEROP_READ_ROLES, QC_READ_ROLES, PATIENT_READ_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
+import { ANALYSIS_ROLES, BILLING_READ_ROLES, COMMISSION_READ_ROLES, FINANCE_CASH_ROLES, INDICATORS_ROLES, STATISTICS_PAGE_ROLES, INSTRUMENT_READ_ROLES, INTEROP_READ_ROLES, QC_READ_ROLES, PATIENT_READ_ROLES, PAYROLL_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
 import { CashierPage } from '@/pages/cashier/CashierPage';
 import { PrescriberCommissionsPage } from '@/pages/cashier/PrescriberCommissionsPage';
 import { CommissionStatementPrintPage } from '@/pages/print/CommissionStatementPrintPage';
 import { PrescriberPayoutPrintPage } from '@/pages/print/PrescriberPayoutPrintPage';
 import { FinanceReportPrintPage } from '@/pages/print/FinanceReportPrintPage';
 import { CashOperationPrintPage } from '@/pages/print/CashOperationPrintPage';
+import { PayrollPage } from '@/pages/payroll/PayrollPage';
 import { FinancePage } from '@/pages/finance/FinancePage';
 import { NewOrderPage } from '@/pages/orders/NewOrderPage';
 import { OrderDetailPage } from '@/pages/orders/OrderDetailPage';
@@ -252,6 +253,14 @@ export function App() {
           element={
             <RequireAuth roles={BILLING_READ_ROLES} module="caisse">
               <CashierPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="paie"
+          element={
+            <RequireAuth roles={PAYROLL_ROLES} module="paie">
+              <PayrollPage />
             </RequireAuth>
           }
         />

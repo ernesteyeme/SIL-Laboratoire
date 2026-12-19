@@ -3,7 +3,8 @@ import { canSeePrices, effectiveModules, hasModule, modulesForRoles, RESULTS_PRI
 describe('modules visibles', () => {
   it('par défaut : tous les modules permis par les rôles', () => {
     expect(modulesForRoles(['CAISSE'])).toEqual(['demandes', 'caisse', 'finance', 'patients', 'prescripteurs']);
-    expect(modulesForRoles(['COMPTABLE'])).toEqual(['caisse', 'finance']);
+    expect(modulesForRoles(['COMPTABLE'])).toEqual(['caisse', 'finance', 'paie']);
+    expect(modulesForRoles(['DIRECTION'])).toEqual(['paie']);
     expect(effectiveModules(['RECEPTION'], null)).toContain('catalogue');
   });
 

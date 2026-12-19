@@ -18,6 +18,8 @@ export * from './schemas/orders';
 export * from './schemas/billing';
 export * from './schemas/prescriber-commissions';
 export * from './schemas/finance';
+export * from './payroll';
+export * from './schemas/payroll';
 export * from './results';
 export * from './schemas/results';
 export * from './qc';

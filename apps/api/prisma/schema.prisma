@@ -18,6 +18,7 @@ enum Role {
   BIOLOGISTE
   QUALITE
   COMPTABLE
+  DIRECTION
 }
 
 enum AuditAction {
@@ -69,6 +70,14 @@ model User {
 
   sections UserSection[]
   notificationReads NotificationRead[]
+
+  payrollAgent             PayrollAgent?
+  payrollScales            PayrollScale[]
+  payrollPointValues       PayrollPointValue[]
+  payrollPeriodsCreated    PayrollPeriod[]     @relation("PayrollPeriodCreator")
+  payrollPeriodsClosed     PayrollPeriod[]     @relation("PayrollPeriodCloser")
+  payrollAdvancesCreated   PayrollAdvance[]    @relation("PayrollAdvanceCreator")
+  payrollAdvancesCancelled PayrollAdvance[]    @relation("PayrollAdvanceCanceller")
 
   @@map("users")
 }
@@ -1639,4 +1648,205 @@ model LabEquipment {
 
   @@unique([sectionId, name])
   @@map("lab_equipment")
+}
+
+// =====================================================================
+// Paie et primes des agents
+// =====================================================================
+
+enum PayrollPeriodStatus {
+  DRAFT
+  CLOSED
+}
+
+enum PayrollAdvanceKind {
+  ADVANCE
+  LOAN
+}
+
+enum PayrollAdvanceStatus {
+  ACTIVE
+  CANCELLED
+}
+
+/// Grade ou catégorie : indice et pourcentage proposés à l'affectation (sans effet sur les agents déjà affectés).
+model PayrollGrade {
+  id             String   @id @default(uuid()) @db.Uuid
+  code           String   @unique @db.VarChar(20)
+  label          String   @db.VarChar(100)
+  defaultIndex   Decimal  @map("default_index") @db.Decimal(10, 2)
+  defaultPercent Decimal  @map("default_percent") @db.Decimal(5, 2)
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  scales PayrollScale[]
+
+  @@map("grades_paie")
+}
+
+/// Agent payé par le laboratoire, relié à son compte utilisateur s'il en a un.
+model PayrollAgent {
+  id        String    @id @default(uuid()) @db.Uuid
+  matricule String    @unique @db.VarChar(20)
+  userId    String?   @unique @map("user_id") @db.Uuid
+  fullName  String    @map("full_name") @db.VarChar(120)
+  jobTitle  String?   @map("job_title") @db.VarChar(100)
+  hiredOn   DateTime  @map("hired_on") @db.Date
+  /// Dernier jour de service ; l'agent reste payé pour ce mois-là.
+  leftOn    DateTime? @map("left_on") @db.Date
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User?            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  scales   PayrollScale[]
+  slips    PayrollSlip[]
+  advances PayrollAdvance[]
+
+  @@map("agents_paie")
+}
+
+/// Grille de paie : indice et pourcentage d'un agent à partir d'un mois. Ajout seul (trigger).
+model PayrollScale {
+  id            String   @id @default(uuid()) @db.Uuid
+  seq           BigInt   @default(autoincrement())
+  agentId       String   @map("agent_id") @db.Uuid
+  gradeId       String?  @map("grade_id") @db.Uuid
+  payIndex      Decimal  @map("pay_index") @db.Decimal(10, 2)
+  bonusPercent  Decimal  @map("bonus_percent") @db.Decimal(5, 2)
+  /// AAAA-MM
+  effectiveFrom String   @map("effective_from") @db.VarChar(7)
+  reason        String   @db.VarChar(500)
+  createdById   String   @map("created_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  agent     PayrollAgent  @relation(fields: [agentId], references: [id], onDelete: Restrict)
+  grade     PayrollGrade? @relation(fields: [gradeId], references: [id], onDelete: Restrict)
+  createdBy User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([agentId, effectiveFrom])
+  @@map("grille_paie")
+}
+
+/// Valeur du point indiciaire à partir d'un mois. Ajout seul (trigger).
+model PayrollPointValue {
+  id            String   @id @default(uuid()) @db.Uuid
+  seq           BigInt   @default(autoincrement())
+  value         Decimal  @db.Decimal(14, 4)
+  effectiveFrom String   @map("effective_from") @db.VarChar(7)
+  reason        String   @db.VarChar(500)
+  createdById   String   @map("created_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([effectiveFrom])
+  @@map("valeurs_point_paie")
+}
+
+/// Paie d'un mois : brouillon recalculé, puis clôturée et verrouillée (trigger). Un seul brouillon à la fois (index partiel).
+model PayrollPeriod {
+  id            String              @id @default(uuid()) @db.Uuid
+  /// AAAA-MM
+  period        String              @unique @db.VarChar(7)
+  status        PayrollPeriodStatus @default(DRAFT)
+  currency      String              @db.VarChar(3)
+  pointValue    Decimal             @map("point_value") @db.Decimal(14, 4)
+  bonusEnvelope Decimal             @default(0) @map("bonus_envelope") @db.Decimal(14, 2)
+  /// Jours ouvrés du mois : base de la retenue pour absence.
+  workingDays   Int                 @default(26) @map("working_days") @db.SmallInt
+  note          String?             @db.VarChar(500)
+  createdById   String              @map("created_by_id") @db.Uuid
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  closedById    String?             @map("closed_by_id") @db.Uuid
+  closedAt      DateTime?           @map("closed_at") @db.Timestamptz(6)
+
+  createdBy User          @relation("PayrollPeriodCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  closedBy  User?         @relation("PayrollPeriodCloser", fields: [closedById], references: [id], onDelete: Restrict)
+  slips     PayrollSlip[]
+
+  @@map("periodes_paie")
+}
+
+/// Bulletin : copie figée des paramètres et des montants. Totaux vérifiés en base.
+model PayrollSlip {
+  id               String   @id @default(uuid()) @db.Uuid
+  periodId         String   @map("period_id") @db.Uuid
+  agentId          String   @map("agent_id") @db.Uuid
+  /// BP-2026-000001, attribué à la clôture.
+  number           String?  @unique @db.VarChar(20)
+  matricule        String   @db.VarChar(20)
+  fullName         String   @map("full_name") @db.VarChar(120)
+  jobTitle         String?  @map("job_title") @db.VarChar(100)
+  gradeLabel       String?  @map("grade_label") @db.VarChar(100)
+  payIndex         Decimal  @map("pay_index") @db.Decimal(10, 2)
+  pointValue       Decimal  @map("point_value") @db.Decimal(14, 4)
+  bonusPercent     Decimal  @map("bonus_percent") @db.Decimal(5, 2)
+  baseSalary       Decimal  @map("base_salary") @db.Decimal(14, 2)
+  bonus            Decimal  @db.Decimal(14, 2)
+  otherGain        Decimal  @default(0) @map("other_gain") @db.Decimal(14, 2)
+  otherGainLabel   String?  @map("other_gain_label") @db.VarChar(200)
+  gross            Decimal  @db.Decimal(14, 2)
+  absenceDays      Decimal  @default(0) @map("absence_days") @db.Decimal(4, 1)
+  absenceDeduction Decimal  @default(0) @map("absence_deduction") @db.Decimal(14, 2)
+  sanction         Decimal  @default(0) @db.Decimal(14, 2)
+  sanctionLabel    String?  @map("sanction_label") @db.VarChar(200)
+  advanceRepayment Decimal  @default(0) @map("advance_repayment") @db.Decimal(14, 2)
+  totalDeductions  Decimal  @default(0) @map("total_deductions") @db.Decimal(14, 2)
+  net              Decimal  @db.Decimal(14, 2)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  period     PayrollPeriod      @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  agent      PayrollAgent       @relation(fields: [agentId], references: [id], onDelete: Restrict)
+  repayments PayrollRepayment[]
+
+  @@unique([periodId, agentId])
+  @@index([agentId])
+  @@map("bulletins_paie")
+}
+
+/// Avance sur salaire ou prêt, remboursé par retenues mensuelles.
+model PayrollAdvance {
+  id                 String               @id @default(uuid()) @db.Uuid
+  /// AV-2026-000001
+  number             String               @unique @db.VarChar(20)
+  requestKey         String               @unique @map("request_key") @db.Uuid
+  agentId            String               @map("agent_id") @db.Uuid
+  kind               PayrollAdvanceKind
+  amount             Decimal              @db.Decimal(14, 2)
+  installment        Decimal              @db.Decimal(14, 2)
+  firstPeriod        String               @map("first_period") @db.VarChar(7)
+  reason             String               @db.VarChar(500)
+  status             PayrollAdvanceStatus @default(ACTIVE)
+  createdById        String               @map("created_by_id") @db.Uuid
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  cancelledById      String?              @map("cancelled_by_id") @db.Uuid
+  cancelledAt        DateTime?            @map("cancelled_at") @db.Timestamptz(6)
+  cancellationReason String?              @map("cancellation_reason") @db.VarChar(500)
+
+  agent       PayrollAgent       @relation(fields: [agentId], references: [id], onDelete: Restrict)
+  createdBy   User               @relation("PayrollAdvanceCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  cancelledBy User?              @relation("PayrollAdvanceCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+  repayments  PayrollRepayment[]
+
+  @@index([agentId])
+  @@map("avances_paie")
+}
+
+model PayrollRepayment {
+  id        String  @id @default(uuid()) @db.Uuid
+  slipId    String  @map("slip_id") @db.Uuid
+  advanceId String  @map("advance_id") @db.Uuid
+  amount    Decimal @db.Decimal(14, 2)
+  /// Montant saisi dans le brouillon : conservé lors des recalculs.
+  isManual  Boolean @default(false) @map("is_manual")
+
+  slip    PayrollSlip    @relation(fields: [slipId], references: [id], onDelete: Cascade)
+  advance PayrollAdvance @relation(fields: [advanceId], references: [id], onDelete: Restrict)
+
+  @@unique([slipId, advanceId])
+  @@index([advanceId])
+  @@map("remboursements_paie")
 }

@@ -4,7 +4,7 @@ import type { AuditAction, AuditEntity, AuditLogDto, AuditVerifyResult, ListAudi
 import type { AuditLog, Prisma } from '../../generated/prisma/client';
 import type { AppClsStore } from '../context/request-context';
 import type { Db } from '../prisma/prisma.service';
-import { AuditRepository } from './audit.repository';
+import { AuditRepository, type AuditScope } from './audit.repository';
 import { toAuditJson } from './audit-serializer';
 
 export interface AuditEntry {
@@ -51,8 +51,8 @@ export class AuditService {
     });
   }
 
-  async list(query: ListAuditQuery): Promise<Paginated<AuditLogDto>> {
-    const [rows, total] = await this.repository.findMany(query);
+  async list(query: ListAuditQuery, scope: AuditScope = 'without-payroll'): Promise<Paginated<AuditLogDto>> {
+    const [rows, total] = await this.repository.findMany(query, scope);
     return {
       items: rows.map(toAuditLogDto),
       total,

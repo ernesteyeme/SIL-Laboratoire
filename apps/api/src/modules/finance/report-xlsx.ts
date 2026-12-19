@@ -29,7 +29,7 @@ function cellValue(col: ReportColumn, raw: ReportRow['cells'][string]): ExcelJS.
  * Classeur Excel d'un rapport : même contenu que l'écran et l'impression.
  * Une feuille : en-tête du laboratoire, indicateurs, puis chaque tableau avec ses formats (montants, dates).
  */
-export async function reportToXlsx(doc: ReportDocumentDto): Promise<Buffer> {
+export async function reportToXlsx(doc: Omit<ReportDocumentDto, 'code'>): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'SmartLIS';
   wb.created = new Date(doc.generatedAt);

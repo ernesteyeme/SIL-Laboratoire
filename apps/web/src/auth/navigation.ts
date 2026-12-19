@@ -3,6 +3,7 @@ import {
   Activity,
   BarChart3,
   BookOpenCheck,
+  Banknote,
   Cable,
   ClipboardList,
   TestTubes,
@@ -53,6 +54,8 @@ export const COMMISSION_CANCEL_ROLES: Role[] = ['ADMIN'];
 export const FINANCE_CASH_ROLES: Role[] = ['ADMIN', 'CAISSE', 'COMPTABLE'];
 export const ACCOUNTING_READ_ROLES: Role[] = ['ADMIN', 'COMPTABLE'];
 export const ACCOUNTING_WRITE_ROLES: Role[] = ['ADMIN', 'COMPTABLE'];
+/** Paie et primes des agents. */
+export const PAYROLL_ROLES: Role[] = ['ADMIN', 'COMPTABLE', 'DIRECTION'];
 /** Saisie et validation des résultats (étape unique), corrections, communication des valeurs critiques. */
 export const ANALYSIS_ROLES: Role[] = ['TECHNICIEN', 'BIOLOGISTE'];
 export const QC_READ_ROLES: Role[] = ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'];
@@ -130,6 +133,14 @@ const NAV_DEFINITIONS: Omit<NavItem, 'roles'>[] = [
     label: 'Finance et comptabilité',
     icon: Landmark,
     description: 'Dépenses, journal de caisse, rapport financier, états comptables',
+    group: 'activity',
+  },
+  {
+    to: '/paie',
+    module: 'paie',
+    label: 'Paie et primes',
+    icon: Banknote,
+    description: 'Agents, barèmes, paie mensuelle, bulletins',
     group: 'activity',
   },
   {

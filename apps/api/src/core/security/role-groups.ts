@@ -40,6 +40,8 @@ export const ROLE_GROUPS = {
   ACCOUNTING_READ: ['ADMIN', 'COMPTABLE'],
   /** Plan comptable, rubriques de caisse, écritures manuelles, clôture des périodes. */
   ACCOUNTING_WRITE: ['ADMIN', 'COMPTABLE'],
+  /** Paie et primes : agents, barèmes, calcul mensuel, clôture, bulletins et journal de la paie. */
+  PAYROLL: ['ADMIN', 'COMPTABLE', 'DIRECTION'],
   /** Saisie du cours du jour USD/CDF. */
   EXCHANGE_RATE_WRITE: ['ADMIN', 'RECEPTION', 'COMPTABLE'],
   /** Consultation du contrôle qualité interne (séries, graphiques de Levey-Jennings). */
