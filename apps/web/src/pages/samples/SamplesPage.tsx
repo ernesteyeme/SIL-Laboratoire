@@ -26,7 +26,9 @@ export function SamplesPage() {
   const [tab, setTab] = useState<SampleStatus>(hasRole(...SAMPLE_RECEIVE_ROLES) ? 'COLLECTED' : 'PENDING_COLLECTION');
   const [page, setPage] = useState(1);
   const [scan, setScan] = useState('');
-  const [current, setCurrent] = useState<SampleContextDto | null>(null);
+  // Tubes affichés : ceux du code-barres scanné (un par type d'échantillon), ou celui choisi dans la liste.
+  const [shown, setShown] = useState<SampleContextDto[]>([]);
+  const current = shown[0] ?? null;
   const [scanError, setScanError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const scanRef = useRef<HTMLInputElement>(null);
@@ -38,9 +40,9 @@ export function SamplesPage() {
     setScanError(null);
     setNotice(null);
     try {
-      setCurrent(await fetchSampleByNumber(number));
+      setShown(await fetchSampleByNumber(number));
     } catch (error) {
-      setCurrent(null);
+      setShown([]);
       setScanError(errorMessage(error));
     }
   };
@@ -62,9 +64,10 @@ export function SamplesPage() {
     if (current) {
       try {
         const fresh = await fetchSampleByNumber(newSampleNumber ?? current.number);
-        setCurrent(fresh);
+        // Un tube choisi dans la liste reste seul affiché ; après un scan, tous les tubes du code restent visibles.
+        setShown(shown.length === 1 && !newSampleNumber ? fresh.filter((s) => s.id === current.id) : fresh);
       } catch {
-        setCurrent(null);
+        setShown([]);
       }
     }
     void qc.invalidateQueries({ queryKey: ['samples'] });
@@ -122,7 +125,14 @@ export function SamplesPage() {
               <PriorityBadge priority={current.order.priority} />
             </div>
             {current.order.clinicalInfo && <p className="text-xs text-slate-500">Renseignements : {current.order.clinicalInfo}</p>}
-            <SampleCard sample={current} orderId={current.order.id} orderCancelled={current.order.status === 'CANCELLED'} onDone={afterAction} highlighted />
+            {shown.length > 1 && (
+              <p className="text-xs text-slate-500">
+                {shown.length} tubes portent ce code-barres : ils se distinguent par le type d’échantillon indiqué sur l’étiquette.
+              </p>
+            )}
+            {shown.map((s) => (
+              <SampleCard key={s.id} sample={s} orderId={s.order.id} orderCancelled={s.order.status === 'CANCELLED'} onDone={afterAction} highlighted />
+            ))}
           </div>
         )}
       </Card>
@@ -171,7 +181,7 @@ export function SamplesPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {list.data.items.map((s) => (
-                  <tr key={s.id} className={cn('cursor-pointer hover:bg-slate-50', current?.id === s.id && 'bg-brand-50')} onClick={() => setCurrent(s)}>
+                  <tr key={s.id} className={cn('cursor-pointer hover:bg-slate-50', shown.some((x) => x.id === s.id) && 'bg-brand-50')} onClick={() => setShown([s])}>
                     <td className="whitespace-nowrap px-4 py-3">
                       <span className="font-mono font-semibold text-slate-800">{s.number}</span>
                       <div className="mt-0.5">

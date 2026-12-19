@@ -113,7 +113,7 @@ async function expectRule(p: Promise<unknown>, rule: string) {
 const tx = {
   qcRun: { create: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
   qualityIssue: { create: jest.fn(), update: jest.fn() },
-  sample: { findUnique: jest.fn() },
+  sample: { findUnique: jest.fn(), findMany: jest.fn() },
   labOrder: { findUnique: jest.fn() },
   examParameter: { findMany: jest.fn(), findUnique: jest.fn().mockResolvedValue({ exam: { section: { id: 'sec', name: 'Biochimie' } } }) },
 };
@@ -261,7 +261,7 @@ describe('QualityIssuesService – cycle de vie', () => {
   });
 
   it('déclaration : n° d’échantillon inconnu → 400 ciblé', async () => {
-    tx.sample.findUnique.mockResolvedValue(null);
+    tx.sample.findMany.mockResolvedValue([]);
     const p = service.create(
       { title: 'Tube mal étiqueté', category: 'PRE_ANALYTICAL', severity: 'MINOR', description: 'Étiquette illisible à la réception', detectedAt: new Date().toISOString(), sampleNumber: '2611229999' },
       caisse,

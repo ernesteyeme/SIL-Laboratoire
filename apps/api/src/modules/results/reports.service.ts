@@ -61,7 +61,7 @@ export class ReportsService {
       visibleSections,
       number: async () => '',
     });
-    content.number = order.number;
+    content.number = content.order.sampleNumber;
     const pdf = await buildReportPdf(content);
     await this.audit.record(this.prisma, {
       action: 'CREATE',
@@ -70,7 +70,7 @@ export class ReportsService {
       after: { order: order.number, exams: validated.map((i) => i.examCode) },
       reason: `Impression des résultats de la demande ${order.number}`,
     });
-    return { filename: `resultats-${order.number}.pdf`, pdf };
+    return { filename: `resultats-${content.order.sampleNumber.replace(/[^0-9A-Za-z-]+/g, '_')}.pdf`, pdf };
   }
 
   /** Un compte rendu archivé couvre toute la demande : réservé à qui est habilité à tous les services concernés. */
@@ -125,6 +125,7 @@ export class ReportsService {
             exam: { select: { section: { select: { id: true, name: true, displayOrder: true } } } },
             sample: {
               select: {
+                number: true,
                 collectedAt: true,
                 receivedAt: true,
                 hasReservation: true,
@@ -231,6 +232,8 @@ export class ReportsService {
       },
       order: {
         number: order.number,
+        // Code-barres des tubes imprimés (commun à la demande ; plusieurs si un tube a été prélevé à nouveau).
+        sampleNumber: [...new Set(validated.map((i) => i.sample.number))].join(', ') || order.number,
         requestedAt: fmt(order.createdAt),
         facility: order.facilityName,
         prescriber: order.prescriber ? formatPrescriberName(order.prescriber) : null,

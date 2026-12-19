@@ -50,8 +50,9 @@ export function useSamples(filter: SamplesFilter) {
   });
 }
 
+/** Tubes portant ce code-barres (commun aux tubes d'une demande) et accessibles à l'utilisateur. */
 export function fetchSampleByNumber(number: string) {
-  return api<SampleContextDto>(`/samples/by-number/${encodeURIComponent(number.trim())}`);
+  return api<SampleContextDto[]>(`/samples/by-number/${encodeURIComponent(number.trim())}`);
 }
 
 /** Toute opération sur une demande ou un échantillon rafraîchit demandes, échantillons, factures et audit. */

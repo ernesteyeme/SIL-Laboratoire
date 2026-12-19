@@ -81,11 +81,12 @@ export class QualityIssuesService {
       let orderId: string | null = null;
       let sampleId: string | null = null;
       if (input.sampleNumber) {
-        const sample = await tx.sample.findUnique({ where: { number: input.sampleNumber }, select: { id: true, orderId: true } });
-        if (!sample) issues.push({ path: 'sampleNumber', message: `Échantillon ${input.sampleNumber} introuvable.` });
+        // Les tubes d'une demande partagent le n° : un seul tube → lié à la fiche ; plusieurs → la demande seule.
+        const samples = await tx.sample.findMany({ where: { number: input.sampleNumber }, select: { id: true, orderId: true } });
+        if (samples.length === 0) issues.push({ path: 'sampleNumber', message: `Échantillon ${input.sampleNumber} introuvable.` });
         else {
-          sampleId = sample.id;
-          orderId = sample.orderId;
+          sampleId = samples.length === 1 ? samples[0].id : null;
+          orderId = samples[0].orderId;
         }
       }
       if (input.orderNumber) {

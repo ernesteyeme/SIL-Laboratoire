@@ -64,6 +64,7 @@ describe('SamplesService – règles', () => {
   const repo = {
     lock: jest.fn(),
     findSampleContext: jest.fn(),
+    findSamplesByNumber: jest.fn(),
     updateSample: jest.fn((_id: string, d: object) => Promise.resolve({ ...sample(), ...d })),
     createNonConformity: jest.fn().mockResolvedValue({ id: 'nc1', type: 'HEMOLYZED', decision: 'REJECTED', comment: null }),
   } as unknown as jest.Mocked<OrdersRepository>;
@@ -79,12 +80,32 @@ describe('SamplesService – règles', () => {
   it('un technicien ne lit ni ne réceptionne un échantillon destiné à un autre service (403)', async () => {
     (sections.allowedSections as jest.Mock).mockResolvedValue(new Set(['sec-bioch']));
     repo.findSampleContext.mockResolvedValue(sample({ status: 'COLLECTED' }) as never);
+    repo.findSamplesByNumber.mockResolvedValue([sample({ status: 'COLLECTED' })] as never);
     await expect(service.getByNumber('2611220001', user(['TECHNICIEN']))).rejects.toMatchObject({ status: 403 });
     await expect(service.receive('s1', user(['TECHNICIEN']))).rejects.toMatchObject({ status: 403 });
     expect(results.initializeForSample).not.toHaveBeenCalled();
     (sections.allowedSections as jest.Mock).mockResolvedValue(new Set(['sec-hemato']));
-    await expect(service.getByNumber('2611220001', user(['TECHNICIEN']))).resolves.toMatchObject({ number: expect.any(String) });
+    await expect(service.getByNumber('2611220001', user(['TECHNICIEN']))).resolves.toMatchObject([{ number: expect.any(String) }]);
     (sections.allowedSections as jest.Mock).mockResolvedValue(null);
+  });
+
+  it('code-barres commun à la demande : chaque service ne voit que son tube ; la réception voit tous les tubes', async () => {
+    const serum = sample({ id: 's2', sampleTypeId: 't2', sampleType: { id: 't2', code: 'SERUM', name: 'Sérum', container: null, instructions: null }, items: [{ examCode: 'CREA', exam: { sectionId: 'sec-bioch' } }] });
+    repo.findSamplesByNumber.mockResolvedValue([sample(), serum] as never);
+    (sections.allowedSections as jest.Mock).mockResolvedValue(new Set(['sec-bioch']));
+    const bioch = await service.getByNumber('2611220001', user(['TECHNICIEN']));
+    expect(bioch.map((x) => x.sampleType.code)).toEqual(['SERUM']);
+    (sections.allowedSections as jest.Mock).mockResolvedValue(null);
+    const all = await service.getByNumber('2611220001', user(['RECEPTION']));
+    expect(all.map((x) => x.sampleType.code)).toEqual(['ST-EDTA', 'SERUM']);
+  });
+
+  it('un tube remplacé (nouveau prélèvement) n’est plus proposé à la lecture du code-barres', async () => {
+    const old = sample({ status: 'REJECTED', replacedBy: { number: '2611220009' } });
+    const other = sample({ id: 's3', sampleTypeId: 't3', sampleType: { id: 't3', code: 'URINE', name: 'Urines', container: null, instructions: null } });
+    repo.findSamplesByNumber.mockResolvedValue([old, other] as never);
+    const found = await service.getByNumber('2611220001', user(['RECEPTION']));
+    expect(found.map((x) => x.sampleType.code)).toEqual(['URINE']);
   });
 
   it('bloque le prélèvement d’une demande non payée si le paramètre l’exige', async () => {

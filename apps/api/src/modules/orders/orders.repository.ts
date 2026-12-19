@@ -135,6 +135,11 @@ export class OrdersRepository {
     return db.sample.findUnique({ where, include: sampleContextInclude });
   }
 
+  /** Tubes portant ce code-barres (un par type d'échantillon de la demande). */
+  findSamplesByNumber(number: string, db: Db = this.prisma): Promise<SampleContextRow[]> {
+    return db.sample.findMany({ where: { number }, include: sampleContextInclude, orderBy: { createdAt: 'asc' } });
+  }
+
   /** @param sectionIds services visibles (null : tous) — un technicien ne voit que les échantillons destinés à ses services */
   async listSamples(query: ListSamplesQuery, sectionIds: string[] | null = null): Promise<[SampleContextRow[], number]> {
     const q = query.q?.trim();

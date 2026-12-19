@@ -388,7 +388,13 @@ export class InstrumentIngestService {
         },
       },
     });
-    const sampleOf = new Map(samples.map((s) => [s.number, s]));
+    // Les tubes d'une demande partagent le n° de code-barres : le tube est celui qui porte le paramètre analysé.
+    const samplesOf = new Map<string, typeof samples>();
+    for (const s of samples) samplesOf.set(s.number, [...(samplesOf.get(s.number) ?? []), s]);
+    const pickSample = (number: string, parameterId: string) => {
+      const list = samplesOf.get(number) ?? [];
+      return list.find((s) => s.items.some((it) => it.results.some((r) => r.parameterId === parameterId))) ?? list[0];
+    };
 
     // Valeurs à intégrer, regroupées par examen (une saisie = une transaction, avec alertes critiques et audit).
     const toApply = new Map<string, { idx: number; resultId: string; value: string; comment: string | null; parameterId: string }[]>();
@@ -402,7 +408,7 @@ export class InstrumentIngestService {
         continue;
       }
       const base = { kind: 'PATIENT' as const, parameterId: m.parameterId };
-      const sample = sampleOf.get(s.specimenId);
+      const sample = pickSample(s.specimenId, m.parameterId);
       if (!sample) {
         out[i] = outcome({ ...base, status: 'UNMATCHED', reason: `Échantillon « ${s.specimenId} » inconnu du laboratoire.` });
         continue;
@@ -620,14 +626,20 @@ export class InstrumentIngestService {
       orderBy: [{ receivedAt: 'asc' }],
       take: 200,
     });
-    const orders = samples
-      .map((s) => ({
-        sampleNumber: s.number,
-        priority: s.order.priority,
-        patient: { code: s.order.patient.code, lastName: s.order.patient.lastName, firstName: s.order.patient.firstName, sex: s.order.patient.sex, birthDate: dateToIso(s.order.patient.birthDate) },
-        collectedAt: s.collectedAt?.toISOString() ?? null,
-        tests: [...new Set(s.items.flatMap((i) => i.results.map((r) => codeOf.get(r.parameterId)).filter((c): c is string => !!c)))],
-      }))
+    // Un ordre par code-barres : les tubes d'une même demande (même n°) sont regroupés.
+    const byNumber = new Map<string, typeof samples>();
+    for (const s of samples) byNumber.set(s.number, [...(byNumber.get(s.number) ?? []), s]);
+    const orders = [...byNumber.values()]
+      .map((group) => {
+        const s = group[0];
+        return {
+          sampleNumber: s.number,
+          priority: s.order.priority,
+          patient: { code: s.order.patient.code, lastName: s.order.patient.lastName, firstName: s.order.patient.firstName, sex: s.order.patient.sex, birthDate: dateToIso(s.order.patient.birthDate) },
+          collectedAt: s.collectedAt?.toISOString() ?? null,
+          tests: [...new Set(group.flatMap((g) => g.items.flatMap((i) => i.results.map((r) => codeOf.get(r.parameterId)).filter((c): c is string => !!c))))],
+        };
+      })
       .filter((o) => o.tests.length > 0)
       .sort((a, b) => (a.priority === b.priority ? 0 : a.priority === 'URGENT' ? -1 : 1));
     return {

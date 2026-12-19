@@ -142,6 +142,8 @@ export interface InvoiceListItemDto {
   orderNumber: string;
   /** Nom de l'ESS de la demande (imprimé sur le reçu) */
   facilityName: string | null;
+  /** N° d'échantillon (code-barres commun aux tubes de la demande) */
+  sampleNumber: string | null;
   patient: PatientSummaryDto;
   patientAmount: string;
   paidAmount: string;

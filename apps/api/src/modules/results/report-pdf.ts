@@ -41,7 +41,7 @@ export interface ReportContent {
   amendmentReasons: string[];
   pendingExams: string[];
   patient: { fullName: string; code: string; sex: Sex; age: string | null; birthDate: string | null; externalId: string | null };
-  order: { number: string; requestedAt: string | null; facility: string | null; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; clinicalInfo: string | null };
+  order: { number: string; sampleNumber: string; requestedAt: string | null; facility: string | null; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; clinicalInfo: string | null };
   issuedAt: string;
   sections: {
     name: string;
@@ -85,7 +85,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
       size: 'A4',
       margins: { top: M, bottom: 60, left: M, right: M },
       bufferPages: true,
-      info: { Title: `Résultats d'analyses ${c.order.number}`, Author: c.lab.name, Subject: `Demande ${c.order.number}`, Creator: 'SmartLIS' },
+      info: { Title: `Résultats d'analyses ${c.order.sampleNumber}`, Author: c.lab.name, Subject: `Échantillon ${c.order.sampleNumber}`, Creator: 'SmartLIS' },
     });
     doc.registerFont('R', join(dir, 'DejaVuSans.ttf'));
     doc.registerFont('B', join(dir, 'DejaVuSans-Bold.ttf'));
@@ -121,7 +121,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     const leftBottom = doc.y;
     doc.y = boxTop;
     kv('Date de demande :', c.order.requestedAt, right, rightW);
-    kv('N° de demande :', c.order.number, right, rightW);
+    kv('N° d’échantillon :', c.order.sampleNumber, right, rightW);
     if (c.order.facility) kv('ESS :', c.order.facility, right, rightW);
     kv('Prescripteur :', c.order.prescriber, right, rightW);
     kv('Prélevé le :', c.order.collectedAt, right, rightW);
@@ -169,7 +169,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     const ensureSpace = (needed: number) => {
       if (doc.y + needed > bottomLimit()) {
         doc.addPage();
-        doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`${c.patient.fullName} · ${c.patient.code} · demande ${c.order.number} · ${c.number}`, M, M);
+        doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`${c.patient.fullName} · ${c.patient.code} · échantillon ${c.order.sampleNumber}${c.number && c.number !== c.order.sampleNumber ? ` · ${c.number}` : ''}`, M, M);
         doc.moveDown(0.8);
       }
     };
