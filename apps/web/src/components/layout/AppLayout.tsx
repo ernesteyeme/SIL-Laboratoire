@@ -138,9 +138,9 @@ function VersionTag() {
   if (!data) return null;
   const outdated = data.version !== __APP_VERSION__;
   return (
-    <p className="mt-auto px-5 py-3 text-xs text-brand-100/50">
+    <p className="mt-auto px-5 py-3 text-xs text-brand-100/50" title={`Version technique ${data.version}`}>
       {formatVersion(data)}
-      {outdated && <span className="block text-amber-300">Écran en v{__APP_VERSION__} : rechargez la page</span>}
+      {outdated && <span className="block text-amber-300">Ancien écran : rechargez la page</span>}
     </p>
   );
 }
@@ -156,7 +156,7 @@ function NewVersionBanner() {
     <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       <span>
         <RefreshCw className="mr-1.5 inline size-4" aria-hidden />
-        Une nouvelle version du logiciel est installée (v{data.version}). Cet écran utilise encore la v{__APP_VERSION__} : rechargez la page pour en profiter.
+        Une nouvelle version du logiciel est installée. Cet écran utilise encore l’ancienne : rechargez la page pour en profiter.
       </span>
       <button
         type="button"
