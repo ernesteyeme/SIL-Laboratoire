@@ -9,5 +9,6 @@ import { SessionsModule } from './sessions.module';
   imports: [UsersModule, SessionsModule],
   controllers: [AuthController],
   providers: [AuthService, SessionTokensService],
+  exports: [AuthService],
 })
 export class AuthModule {}

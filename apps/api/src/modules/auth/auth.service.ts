@@ -179,18 +179,7 @@ export class AuthService {
   async changePassword(current: RequestUser, input: ChangePasswordInput, client: ClientInfo): Promise<IssuedSession> {
     const user = await this.users.findById(current.id);
     if (!user || !user.isActive) throw invalidRefresh();
-
-    const valid = await this.passwords.verify(user.passwordHash, input.currentPassword);
-    if (!valid) {
-      const lockedUntil = await this.registerFailedAttempt(user);
-      if (lockedUntil) throw this.lockedError(lockedUntil);
-      throw new DomainException(
-        HttpStatus.BAD_REQUEST,
-        ERROR_CODES.CURRENT_PASSWORD_INVALID,
-        'Le mot de passe actuel est incorrect.',
-        [{ path: 'currentPassword', message: 'Le mot de passe actuel est incorrect.' }],
-      );
-    }
+    await this.checkCurrentPassword(user, input.currentPassword, 'currentPassword', 'Le mot de passe actuel est incorrect.');
 
     const newHash = await this.passwords.hash(input.newPassword);
 
@@ -220,6 +209,22 @@ export class AuthService {
       });
       return session;
     });
+  }
+
+  /** Redemande le mot de passe avant une action irréversible. Les échecs comptent pour le verrouillage du compte. */
+  async confirmPassword(current: RequestUser, password: string): Promise<void> {
+    const user = await this.users.findById(current.id);
+    if (!user || !user.isActive) throw invalidRefresh();
+    if (user.lockedUntil && user.lockedUntil > new Date()) throw this.lockedError(user.lockedUntil);
+    await this.checkCurrentPassword(user, password, 'password', 'Mot de passe incorrect.');
+    if (user.failedLoginCount > 0) await this.users.update(user.id, { failedLoginCount: 0 }, this.prisma);
+  }
+
+  private async checkCurrentPassword(user: User, password: string, path: string, message: string): Promise<void> {
+    if (await this.passwords.verify(user.passwordHash, password)) return;
+    const lockedUntil = await this.registerFailedAttempt(user);
+    if (lockedUntil) throw this.lockedError(lockedUntil);
+    throw new DomainException(HttpStatus.BAD_REQUEST, ERROR_CODES.CURRENT_PASSWORD_INVALID, message, [{ path, message }]);
   }
 
   /** Incrémente le compteur d'échecs ; verrouille le compte au-delà du seuil. Renvoie la date de fin de verrouillage. */

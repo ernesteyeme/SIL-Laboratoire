@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { LabLogoInput, LabSettingsDto, LabSettingsFormValues } from '@lims/shared';
+import type { ActivityCountsDto, ActivityResetDto, ActivityResetInput, LabLogoInput, LabSettingsDto, LabSettingsFormValues } from '@lims/shared';
 import { api, apiBlob } from '@/lib/api';
 
 export const settingsQuery = queryOptions({
@@ -50,3 +50,26 @@ function useLogoMutation<TVars>(fn: (vars: TVars) => Promise<LabSettingsDto>) {
 export const useUploadLogo = () =>
   useLogoMutation((body: LabLogoInput) => api<LabSettingsDto>('/settings/lab/logo', { method: 'PUT', body }));
 export const useDeleteLogo = () => useLogoMutation(() => api<LabSettingsDto>('/settings/lab/logo', { method: 'DELETE' }));
+
+// ---------------------------------------------------------------------------
+// Remise à zéro des données d'activité
+// ---------------------------------------------------------------------------
+
+export const activityCountsQuery = (enabled: boolean) =>
+  queryOptions({
+    queryKey: ['settings', 'activity-data'],
+    queryFn: ({ signal }) => api<ActivityCountsDto>('/settings/activity-data', { signal }),
+    enabled,
+    staleTime: 0,
+  });
+
+export function useResetActivity() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ActivityResetInput) => api<ActivityResetDto>('/settings/activity-data/reset', { method: 'POST', body }),
+    // Toutes les listes déjà chargées sont périmées.
+    onSuccess: () => {
+      void qc.invalidateQueries();
+    },
+  });
+}
