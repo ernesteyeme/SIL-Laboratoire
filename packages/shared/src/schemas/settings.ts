@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { optionalText } from './common';
+import { optionalText, reasonSchema } from './common';
 import { PATIENT_CODE_RESETS, patientCodePatternError, type PatientCodeReset } from '../patient-code';
 
 /** Liste d'options : sans vide ni doublon (casse ignorée), 100 caractères et 100 valeurs au plus. */
@@ -122,3 +122,39 @@ export const labLogoSchema = z
   })
   .strict();
 export type LabLogoInput = z.infer<typeof labLogoSchema>;
+
+// ---------------------------------------------------------------------------
+// Remise à zéro des données d'activité
+// ---------------------------------------------------------------------------
+
+export const ACTIVITY_RESET_WORD = 'VIDER';
+
+export const activityResetSchema = z
+  .object({
+    confirmation: z.string().refine((v) => v === ACTIVITY_RESET_WORD, `Tapez ${ACTIVITY_RESET_WORD} en majuscules.`),
+    reason: reasonSchema,
+    password: z.string().min(1, 'Saisissez votre mot de passe.').max(200),
+  })
+  .strict();
+export type ActivityResetInput = z.infer<typeof activityResetSchema>;
+
+/** Nombre de lignes que la remise à zéro supprimerait. */
+export interface ActivityCountsDto {
+  patients: number;
+  orders: number;
+  samples: number;
+  results: number;
+  invoices: number;
+  payments: number;
+  cashSessions: number;
+  cashOperations: number;
+  journalEntries: number;
+  /** Toutes les tables d'activité, y compris celles qui ne sont pas détaillées. */
+  total: number;
+}
+
+export interface ActivityResetDto {
+  /** Schéma PostgreSQL qui garde la copie des données supprimées. */
+  archive: string;
+  deleted: ActivityCountsDto;
+}

@@ -20,6 +20,7 @@ import { Alert, LoadingBlock } from '@/components/ui/feedback';
 import { Card, PageHeader } from '@/components/ui/PageHeader';
 import { settingsQuery, useUpdateSettings } from '@/features/settings';
 import { applyApiFieldErrors, errorMessage, formatDateTime } from '@/lib/utils';
+import { ActivityResetCard } from './ActivityResetCard';
 import { GeoReferenceCard } from './GeoReferenceCard';
 import { LabLogoCard } from './LabLogoCard';
 
@@ -261,6 +262,9 @@ export function LabSettingsPage() {
       </form>
       <div className="mt-6">
         <GeoReferenceCard />
+      </div>
+      <div className="mt-6">
+        <ActivityResetCard />
       </div>
     </div>
   );
