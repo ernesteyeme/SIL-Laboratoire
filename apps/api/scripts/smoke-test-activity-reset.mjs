@@ -34,6 +34,8 @@ check('Patient de test créé', first.status === 201, first);
 const reset = (token, body) => call('POST', '/settings/activity-data/reset', token, body);
 const good = { confirmation: 'VIDER', reason: 'Test de fumée', password: PASSWORD };
 
+const agent = await call('POST', '/payroll/agents', admin, { fullName: `Agent ${RUN}`, bonusPercent: '10', hiredOn: '2020-01-01' });
+check('Agent de paie créé', agent.status === 201, agent);
 check('Réception : comptage refusé', (await call('GET', '/settings/activity-data', reception)).status === 403);
 check('Réception : remise à zéro refusée', (await reset(reception, { ...good, password: 'Final#Smoke2026' })).status === 403);
 check('Sans connexion : refusé', (await reset(null, good)).status === 401);
@@ -46,12 +48,14 @@ check('Rien n’a été supprimé par les refus', before.patients >= 1, before);
 const done = await reset(admin, good);
 check('Remise à zéro acceptée', done.status === 200 && /^raz_\d{8}_\d{6}$/.test(done.body.archive), done);
 check('Comptes rendus par l’API', JSON.stringify(done.body?.deleted) === JSON.stringify(before), done.body);
-check('Plus aucune donnée d’activité', (await call('GET', '/settings/activity-data', admin)).body.total === 0);
+const after = (await call('GET', '/settings/activity-data', admin)).body;
+check('Il ne reste que la trace de la remise à zéro', after.total === 1 && after.auditEntries === 1, after);
+check('Agents, avances et journal de paie vides', (await call('GET', '/payroll/agents', admin)).body.length === 0 && (await call('GET', '/payroll/advances', admin)).body.length === 0 && (await call('GET', '/payroll/audit', admin)).body.total === 0);
 check('Utilisateurs conservés', (await call('GET', '/auth/me', reception)).status === 200);
 const audit = (await call('GET', '/audit?entity=Database', admin)).body;
 check('Trace dans la piste d’audit', audit.items?.[0]?.entityId === done.body.archive && audit.items[0].actorUsername === ADMIN, audit);
 check('Chaîne d’audit intacte', (await call('GET', '/audit/verify', admin)).body?.valid === true);
-check('Seconde remise à zéro sans donnée : refusée', (await reset(admin, good)).body?.details?.rule === 'NOTHING_TO_RESET');
+check('L’ancienne piste est désignée par son empreinte', /^[0-9a-f]{64}$/.test(audit.items?.[0]?.before?.auditLastHash ?? ''), audit.items?.[0]);
 const again = await newPatient();
 check('La numérotation repart à 1', again.status === 201 && /0*1$/.test(again.body.code), again.body?.code);
 

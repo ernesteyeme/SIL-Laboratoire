@@ -149,7 +149,11 @@ export interface ActivityCountsDto {
   cashSessions: number;
   cashOperations: number;
   journalEntries: number;
-  /** Toutes les tables d'activité, y compris celles qui ne sont pas détaillées. */
+  payrollAgents: number;
+  payrollAdvances: number;
+  payrollSlips: number;
+  auditEntries: number;
+  /** Toutes les tables vidées, y compris celles qui ne sont pas détaillées. */
   total: number;
 }
 

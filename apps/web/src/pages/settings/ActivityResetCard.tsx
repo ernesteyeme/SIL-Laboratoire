@@ -22,6 +22,10 @@ const LINES: [Exclude<keyof ActivityCountsDto, 'total'>, string][] = [
   ['cashSessions', 'Sessions de caisse'],
   ['cashOperations', 'Opérations de caisse'],
   ['journalEntries', 'Écritures comptables'],
+  ['payrollAgents', 'Paie : agents'],
+  ['payrollAdvances', 'Paie : avances et prêts'],
+  ['payrollSlips', 'Paie : bulletins'],
+  ['auditEntries', 'Piste d’audit et journal'],
 ];
 const FIELDS = ['confirmation', 'reason', 'password'] as const;
 const EMPTY = { confirmation: '', reason: '', password: '' } as unknown as ActivityResetInput;
@@ -36,11 +40,12 @@ export function ActivityResetCard() {
       <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-red-700">Remise à zéro des données</h2>
       <p className="text-sm text-slate-600">
         Supprime les patients, demandes, échantillons, résultats, factures, reçus, opérations de caisse, écritures comptables, fiches de
-        non-conformité et échanges DHIS2/VLSM. La numérotation repart à 1.
+        non-conformité et échanges DHIS2/VLSM, ainsi que toute la paie (agents, avances et prêts, bulletins, mois clôturés, journal) et la
+        piste d’audit. La numérotation repart à 1.
       </p>
       <p className="mb-4 mt-2 text-sm text-slate-600">
-        Sont conservés : utilisateurs, paramètres, catalogue, prescripteurs, zones de santé, appareils et automates, contrôle qualité, plan
-        comptable, paie et piste d’audit.
+        Sont conservés : utilisateurs, paramètres, catalogue, prescripteurs, zones de santé, appareils et automates, contrôle qualité et
+        plan comptable.
       </p>
       <Button
         variant="danger"
@@ -92,7 +97,6 @@ function ResetModal({ open, onClose, onDone }: { open: boolean; onClose: () => v
       if (!applyApiFieldErrors(err, setError, FIELDS)) setFormError(errorMessage(err));
     }
   });
-  const empty = counts.data?.total === 0;
 
   return (
     <Modal
@@ -105,7 +109,7 @@ function ResetModal({ open, onClose, onDone }: { open: boolean; onClose: () => v
           <Button variant="secondary" onClick={close} disabled={resetData.isPending}>
             Annuler
           </Button>
-          <Button type="submit" form="activity-reset-form" variant="danger" loading={resetData.isPending} disabled={!counts.data || empty}>
+          <Button type="submit" form="activity-reset-form" variant="danger" loading={resetData.isPending} disabled={!counts.data}>
             Tout supprimer
           </Button>
         </>
@@ -114,8 +118,7 @@ function ResetModal({ open, onClose, onDone }: { open: boolean; onClose: () => v
       <form id="activity-reset-form" onSubmit={onSubmit} noValidate autoComplete="off" className="space-y-4">
         {counts.isError && <Alert tone="error">{errorMessage(counts.error)}</Alert>}
         {counts.isLoading && <LoadingBlock />}
-        {empty && <Alert>Il n’y a aucune donnée d’activité à supprimer.</Alert>}
-        {counts.data && !empty && (
+        {counts.data && (
           <dl className="grid grid-cols-1 gap-x-6 gap-y-1 rounded-md bg-slate-50 p-3 text-sm sm:grid-cols-2">
             {LINES.map(([key, label]) => (
               <div key={key} className="flex justify-between gap-2">
@@ -126,7 +129,8 @@ function ResetModal({ open, onClose, onDone }: { open: boolean; onClose: () => v
           </dl>
         )}
         <Alert tone="warning">
-          Ne renvoyez plus vers DHIS2 une période antérieure à la remise à zéro : des zéros pourraient y remplacer les vrais chiffres.
+          Les mois de paie clôturés et la piste d’audit (exigée par l’ISO 15189) seront vidés : à réserver à la fin d’une formation ou à la
+          mise en service. Ne renvoyez plus vers DHIS2 une période antérieure à la remise à zéro : des zéros pourraient y remplacer les vrais chiffres.
         </Alert>
         {formError && <Alert tone="error">{formError}</Alert>}
         <TextAreaField
