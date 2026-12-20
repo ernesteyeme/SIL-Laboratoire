@@ -465,9 +465,9 @@ Les capitaux, immobilisations et soldes de départ se saisissent une fois en éc
 
 Test de fumée : `node --env-file=.env scripts/smoke-test-payroll.mjs` (83 contrôles, base de test sans paie existante).
 
-## 7 quinquies. Remise à zéro des données d'activité (version 1.39.0)
+## 7 quinquies. Remise à zéro des données (versions 1.39.0 et 1.40.0)
 
-Écran **Paramètres → Remise à zéro des données**, rôle ADMIN. Le rôle `lims_app` ne peut pas vider les tables : il appelle la fonction `activity_reset()` (SECURITY DEFINER, migration `20261223000000_remise_a_zero`), qui copie les tables de `activity_tables()` et les compteurs dans un schéma `raz_AAAAMMJJ_HHMMSS` inaccessible à l'application, puis les vide dans la même transaction. Toute nouvelle table d'activité doit être ajoutée à `activity_tables()` par une migration : sinon, si elle référence une de ces tables, la remise à zéro est refusée.
+Écran **Paramètres → Remise à zéro des données**, rôle ADMIN. Le rôle `lims_app` ne peut pas vider les tables : il appelle la fonction `activity_reset()` (SECURITY DEFINER, migration `20261223000000_remise_a_zero`), qui copie les tables de `activity_tables()` et les compteurs dans un schéma `raz_AAAAMMJJ_HHMMSS` inaccessible à l'application, puis les vide dans la même transaction. Depuis la 1.40.0 (migration `20261224000000_remise_a_zero_paie_audit`), la paie et la piste d'audit sont archivées et vidées aussi : les triggers qui interdisent TRUNCATE sont levés dans cette seule transaction, et la nouvelle piste commence par la trace de la remise à zéro, avec l'empreinte de la dernière entrée archivée. Toute nouvelle table d'activité doit être ajoutée à `activity_tables()` par une migration : sinon, si elle référence une de ces tables, la remise à zéro est refusée.
 
 | Méthode | Route | Rôles |
 |---|---|---|

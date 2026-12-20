@@ -8,7 +8,7 @@ import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
 
 /**
- * Remise à zéro des données d'activité (fin de formation, mise en service).
+ * Remise à zéro des données d'activité, de la paie et de la piste d'audit (fin de formation, mise en service).
  * Le vidage est fait par la fonction PostgreSQL activity_reset(), qui archive d'abord toutes les lignes :
  * le rôle de l'application n'a pas le droit de vider les tables lui-même.
  */
@@ -38,6 +38,10 @@ export class ActivityResetService {
       cashSessions: of('cash_sessions'),
       cashOperations: of('cash_operations'),
       journalEntries: of('journal_entries'),
+      payrollAgents: of('agents_paie'),
+      payrollAdvances: of('avances_paie'),
+      payrollSlips: of('bulletins_paie'),
+      auditEntries: of('audit_log'),
       total: rows.reduce((sum, r) => sum + r.n, 0),
     };
   }
@@ -47,16 +51,22 @@ export class ActivityResetService {
     const result = await this.prisma.$transaction(
       async (tx) => {
         const deleted = await this.counts(tx);
-        if (deleted.total === 0) throw new BusinessRuleError('NOTHING_TO_RESET', 'Il n’y a aucune donnée d’activité à supprimer.');
-        const [{ archive }] = await tx.$queryRaw<[{ archive: string }]>`SELECT activity_reset() AS archive`.catch((error: unknown) => {
+        const [{ done }] = await tx.$queryRaw<[{ done: { archive: string; lastSeq: string | null; lastHash: string | null } }]>`SELECT activity_reset() AS done`.catch((error: unknown) => {
           // 55P03 : une saisie ou une sauvegarde en cours garde une table plus de 10 s.
           if (String((error as Error)?.message).includes('55P03') || JSON.stringify(error).includes('55P03')) {
             throw new BusinessRuleError('DATABASE_BUSY', 'Une saisie ou une sauvegarde est en cours : rien n’a été supprimé. Réessayez dans une minute.');
           }
           throw error;
         });
-        await this.audit.record(tx, { action: 'DELETE', entity: 'Database', entityId: archive, before: deleted, reason: input.reason });
-        return { archive, deleted };
+        // Première entrée de la nouvelle piste d'audit : elle désigne l'ancienne par sa dernière empreinte.
+        await this.audit.record(tx, {
+          action: 'DELETE',
+          entity: 'Database',
+          entityId: done.archive,
+          before: { ...deleted, auditLastSeq: done.lastSeq, auditLastHash: done.lastHash },
+          reason: input.reason,
+        });
+        return { archive: done.archive, deleted };
       },
       { maxWait: 10_000, timeout: 300_000 },
     );
