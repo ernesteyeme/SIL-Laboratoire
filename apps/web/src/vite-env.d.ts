@@ -5,8 +5,10 @@ interface ImportMetaEnv {
   readonly VITE_API_URL?: string;
 }
 
-/** Version de l'interface chargée dans le navigateur (injectée à la construction). */
+/** Version technique de l'interface chargée dans le navigateur (injectée à la construction). */
 declare const __APP_VERSION__: string;
+/** Version montrée aux utilisateurs (« displayVersion » du package.json racine). */
+declare const __DISPLAY_VERSION__: string;
 
 interface ImportMeta {
   readonly env: ImportMetaEnv;
