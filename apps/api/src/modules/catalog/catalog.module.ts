@@ -7,10 +7,13 @@ import { CatalogRepository } from './catalog.repository';
 import { ExamsController, ParametersController } from './exams.controller';
 import { ExamsService } from './exams.service';
 import { ParametersService } from './parameters.service';
+import { PanelsController } from './panels.controller';
+import { PanelsRepository } from './panels.repository';
+import { PanelsService } from './panels.service';
 
 @Module({
-  controllers: [CatalogImportController, LabSectionsController, SampleTypesController, ExamsController, ParametersController],
-  providers: [CatalogImportService, CatalogRepository, CatalogStructureService, ExamsService, ParametersService],
+  controllers: [CatalogImportController, LabSectionsController, SampleTypesController, ExamsController, ParametersController, PanelsController],
+  providers: [CatalogImportService, CatalogRepository, CatalogStructureService, ExamsService, ParametersService, PanelsRepository, PanelsService],
   exports: [CatalogRepository],
 })
 export class CatalogModule {}

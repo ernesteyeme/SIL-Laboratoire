@@ -117,6 +117,50 @@ export const listExamsQuerySchema = paginationQuerySchema.extend({
 export type ListExamsQuery = z.infer<typeof listExamsQuerySchema>;
 
 // ---------------------------------------------------------------------------
+// Bilans (profils) : groupes d'examens demandés en une fois, à prix forfaitaire
+// ---------------------------------------------------------------------------
+
+const panelExamIds = z
+  .array(z.string().uuid())
+  .min(2, 'Un bilan comprend au moins deux examens.')
+  .max(40)
+  .refine((ids) => new Set(ids).size === ids.length, 'Un examen ne peut figurer qu’une fois dans le bilan.');
+
+const panelFields = {
+  code: codeSchema(20),
+  name: z.string().trim().min(2, 'Le nom est obligatoire.').max(150),
+  price: moneySchema,
+  /** Examens du bilan, dans l'ordre d'affichage */
+  examIds: panelExamIds,
+  displayOrder: z.coerce.number().int().min(0).max(9999).default(0),
+};
+
+export const createPanelSchema = z.object(panelFields).strict();
+export type CreatePanelInput = z.infer<typeof createPanelSchema>;
+
+export const updatePanelSchema = withStatusChange({
+  name: panelFields.name.optional(),
+  price: moneySchema.optional(),
+  examIds: panelExamIds.optional(),
+  displayOrder: z.coerce.number().int().min(0).max(9999).optional(),
+});
+export type UpdatePanelInput = z.infer<typeof updatePanelSchema>;
+
+export interface PanelDto {
+  id: string;
+  code: string;
+  name: string;
+  /** null pour les rôles qui ne voient pas les tarifs */
+  price: string | null;
+  displayOrder: number;
+  isActive: boolean;
+  exams: { id: string; code: string; name: string; isActive: boolean; section: string; sampleType: string; turnaroundHours: number }[];
+  /** Somme des tarifs des examens pris séparément (comparaison avec le forfait) ; null sans droit de voir les tarifs */
+  examsTotal: string | null;
+  updatedAt: string;
+}
+
+// ---------------------------------------------------------------------------
 // Paramètres d'examen
 // ---------------------------------------------------------------------------
 

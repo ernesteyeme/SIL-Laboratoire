@@ -88,11 +88,43 @@ export class OrdersService {
         }
         const facilityName = input.facilityName !== undefined ? input.facilityName : patient.facilityName;
 
+        // Bilans demandés : chacun apporte ses examens, qui deviennent des examens distincts de la demande.
+        const panels = input.panelIds.length
+          ? await tx.examPanel.findMany({
+              where: { id: { in: input.panelIds } },
+              include: { items: { orderBy: { displayOrder: 'asc' }, select: { examId: true } } },
+            })
+          : [];
+        const missingPanels = input.panelIds.filter((id) => !panels.some((p) => p.id === id && p.isActive));
+        if (missingPanels.length > 0) {
+          throw new BusinessRuleError('PANEL_UNAVAILABLE', `${missingPanels.length} bilan(s) demandé(s) n’existent pas ou ne sont plus commandables. Actualisez la sélection.`);
+        }
+        /** Bilan d'origine de chaque examen demandé au titre d'un bilan */
+        const panelOfExam = new Map<string, (typeof panels)[number]>();
+        for (const panel of panels) {
+          for (const { examId } of panel.items) {
+            const other = panelOfExam.get(examId);
+            if (other) {
+              throw new BusinessRuleError('EXAM_IN_TWO_PANELS', `Les bilans « ${other.name} » et « ${panel.name} » ont un examen en commun : ne demandez que l’un des deux.`);
+            }
+            panelOfExam.set(examId, panel);
+          }
+        }
+        const requestedIds = [...input.examIds, ...panelOfExam.keys()];
+
         const exams = await tx.exam.findMany({
-          where: { id: { in: input.examIds } },
+          where: { id: { in: requestedIds } },
           include: { sampleType: { select: { id: true, isActive: true } } },
         });
-        const unavailable = input.examIds.filter((id) => !exams.some((e) => e.id === id && e.isActive));
+        const alreadyInPanel = input.examIds.filter((id) => panelOfExam.has(id));
+        if (alreadyInPanel.length > 0) {
+          const exam = exams.find((e) => e.id === alreadyInPanel[0]);
+          throw new BusinessRuleError(
+            'EXAM_ALREADY_IN_PANEL',
+            `L’examen « ${exam?.name ?? alreadyInPanel[0]} » est déjà compris dans le bilan « ${panelOfExam.get(alreadyInPanel[0])!.name} ».`,
+          );
+        }
+        const unavailable = requestedIds.filter((id) => !exams.some((e) => e.id === id && e.isActive));
         if (unavailable.length > 0) {
           throw new BusinessRuleError(
             'EXAM_UNAVAILABLE',
@@ -136,7 +168,7 @@ export class OrdersService {
         const byType = new Map<string, typeof exams>();
         for (const exam of exams) byType.set(exam.sampleTypeId, [...(byType.get(exam.sampleTypeId) ?? []), exam]);
 
-        const lines: { orderItemId: string; label: string; amount: string; priceAmount: string | null }[] = [];
+        const lines: { orderItemId: string | null; panelId?: string; label: string; amount: string; priceAmount: string | null }[] = [];
         const sampleNumbers: string[] = [];
         for (const [sampleTypeId, group] of byType) {
           const sample = await this.repo.createSample(
@@ -145,17 +177,22 @@ export class OrdersService {
           );
           sampleNumbers.push(sample.number);
           for (const exam of group) {
+            const panel = panelOfExam.get(exam.id);
             const item = await this.repo.createItem(
               {
                 orderId: order.id,
                 examId: exam.id,
                 examCode: exam.code,
                 examName: exam.name,
-                unitPrice: basePrice(exam.price),
+                // Examen d'un bilan : le prix est porté par la ligne de facture du bilan.
+                unitPrice: panel ? '0.00' : basePrice(exam.price),
+                panelId: panel?.id ?? null,
+                panelName: panel?.name ?? null,
                 sampleId: sample.id,
               },
               tx,
             );
+            if (panel) continue;
             lines.push({
               orderItemId: item.id,
               label: `${exam.code} — ${exam.name}`,
@@ -163,6 +200,17 @@ export class OrdersService {
               priceAmount: priceRate ? exam.price.toFixed(2) : null,
             });
           }
+        }
+
+        // Une ligne par bilan, au prix forfaitaire du bilan.
+        for (const panel of panels) {
+          lines.push({
+            orderItemId: null,
+            panelId: panel.id,
+            label: `${panel.code} — ${panel.name}`,
+            amount: basePrice(panel.price),
+            priceAmount: priceRate ? panel.price.toFixed(2) : null,
+          });
         }
 
         const invoice = await this.invoices.createForOrder(tx, {
@@ -188,7 +236,13 @@ export class OrdersService {
             priority: order.priority,
             clinicalInfo: order.clinicalInfo,
             facilityName: order.facilityName,
-            exams: exams.map((e) => ({ code: e.code, price: e.price.toFixed(2), ...(priceRate ? { priceCurrency, billed: basePrice(e.price) } : {}) })),
+            exams: exams.map((e) => ({
+              code: e.code,
+              ...(panelOfExam.has(e.id)
+                ? { panel: panelOfExam.get(e.id)!.code }
+                : { price: e.price.toFixed(2), ...(priceRate ? { priceCurrency, billed: basePrice(e.price) } : {}) }),
+            })),
+            panels: panels.map((p) => ({ code: p.code, price: p.price.toFixed(2), ...(priceRate ? { priceCurrency, billed: basePrice(p.price) } : {}) })),
             ...(priceRate ? { exchangeRate: priceRate } : {}),
             samples: sampleNumbers,
             invoice: invoice.number,

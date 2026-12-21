@@ -343,10 +343,44 @@ model Exam {
   sampleType SampleType      @relation(fields: [sampleTypeId], references: [id], onDelete: Restrict)
   parameters ExamParameter[]
   orderItems OrderItem[]
+  panelItems ExamPanelItem[]
 
   @@index([sectionId])
   @@index([sampleTypeId])
   @@map("exams")
+}
+
+/// Bilan (profil) : groupe d'examens demandé en une fois à la réception (ex. BILAN LIPIDIQUE), à prix forfaitaire.
+/// À la demande, chaque examen du bilan devient un examen distinct (saisie et validation séparées au service).
+model ExamPanel {
+  id           String   @id @default(uuid()) @db.Uuid
+  code         String   @unique @db.VarChar(20)
+  name         String   @db.VarChar(150)
+  /// Tarif forfaitaire du bilan (devise des tarifs du catalogue)
+  price        Decimal  @db.Decimal(12, 2)
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  items        ExamPanelItem[]
+  orderItems   OrderItem[]
+  invoiceLines InvoiceLine[]
+
+  @@map("exam_panels")
+}
+
+model ExamPanelItem {
+  panelId      String @map("panel_id") @db.Uuid
+  examId       String @map("exam_id") @db.Uuid
+  displayOrder Int    @default(0) @map("display_order")
+
+  panel ExamPanel @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  exam  Exam      @relation(fields: [examId], references: [id], onDelete: Restrict)
+
+  @@id([panelId, examId])
+  @@index([examId])
+  @@map("exam_panel_items")
 }
 
 model ExamParameter {
@@ -514,6 +548,9 @@ model OrderItem {
   examName  String   @map("exam_name") @db.VarChar(150)
   unitPrice Decimal  @map("unit_price") @db.Decimal(12, 2)
   sampleId  String   @map("sample_id") @db.Uuid
+  /// Bilan au titre duquel l'examen a été demandé (le prix est alors porté par la ligne de facture du bilan, unitPrice = 0)
+  panelId   String?  @map("panel_id") @db.Uuid
+  panelName String?  @map("panel_name") @db.VarChar(150)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   /// Étape 4 : avancement analytique de l'examen.
@@ -534,6 +571,7 @@ model OrderItem {
   exam       Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
   equipment  LabEquipment?     @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
   sample     Sample            @relation(fields: [sampleId], references: [id], onDelete: Restrict)
+  panel      ExamPanel?        @relation(fields: [panelId], references: [id], onDelete: Restrict)
   results    TestResult[]
   alerts     CriticalAlert[]
   amendments ResultAmendment[]
@@ -541,6 +579,7 @@ model OrderItem {
 
   @@unique([orderId, examId])
   @@index([sampleId])
+  @@index([panelId])
   @@index([analysisStatus])
   @@map("order_items")
 }
@@ -633,14 +672,18 @@ model InvoiceLine {
   id          String  @id @default(uuid()) @db.Uuid
   invoiceId   String  @map("invoice_id") @db.Uuid
   orderItemId String? @unique @map("order_item_id") @db.Uuid
+  /// Ligne d'un bilan (prix forfaitaire ; les examens du bilan n'ont pas de ligne propre)
+  panelId     String? @map("panel_id") @db.Uuid
   label       String  @db.VarChar(200)
   amount      Decimal @db.Decimal(12, 2)
   /// Tarif d'origine dans la devise des tarifs (Invoice.priceCurrency), avant conversion
   priceAmount Decimal? @map("price_amount") @db.Decimal(12, 2)
 
-  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  invoice Invoice    @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  panel   ExamPanel? @relation(fields: [panelId], references: [id], onDelete: Restrict)
 
   @@index([invoiceId])
+  @@index([panelId])
   @@map("invoice_lines")
 }
 

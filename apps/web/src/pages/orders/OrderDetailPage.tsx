@@ -195,9 +195,12 @@ export function OrderDetailPage() {
                     <span className="font-mono text-xs font-semibold">{i.examCode}</span> {i.examName}
                     <span className="block text-xs text-slate-500">
                       Éch. {i.sampleNumber} · résultat sous {formatTurnaround(i.turnaroundHours)}
+                      {i.panelName && <span className="font-medium text-brand-700"> · {i.panelName}</span>}
                     </span>
                   </span>
-                  {i.unitPrice !== null && <span className="whitespace-nowrap tabular-nums">{formatMoney(i.unitPrice, currency)}</span>}
+                  {/* Examen d'un bilan : facturé avec le bilan (voir la facture) */}
+                  {i.unitPrice !== null && !i.panelName && <span className="whitespace-nowrap tabular-nums">{formatMoney(i.unitPrice, currency)}</span>}
+                  {i.unitPrice !== null && i.panelName && <span className="whitespace-nowrap text-xs text-slate-500">inclus dans le bilan</span>}
                 </li>
               ))}
             </ul>

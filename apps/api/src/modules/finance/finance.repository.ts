@@ -231,7 +231,12 @@ export class FinanceRepository {
       JOIN tot ON tot."invoice_id" = pay."invoice_id"
       LEFT JOIN "order_items" oi ON oi."id" = il."order_item_id"
       LEFT JOIN "exams" ex ON ex."id" = oi."exam_id"
-      LEFT JOIN "lab_sections" sec ON sec."id" = ex."section_id"
+      -- Ligne d'un bilan : service du premier examen du bilan
+      LEFT JOIN LATERAL (
+        SELECT e2."section_id" FROM "exam_panel_items" pi JOIN "exams" e2 ON e2."id" = pi."exam_id"
+        WHERE pi."panel_id" = il."panel_id" ORDER BY pi."display_order" LIMIT 1
+      ) ps ON il."panel_id" IS NOT NULL
+      LEFT JOIN "lab_sections" sec ON sec."id" = COALESCE(ex."section_id", ps."section_id")
       GROUP BY 1 ORDER BY SUM(pay."amount" * il."amount" / NULLIF(tot."t", 0)) DESC NULLS LAST ${limit}`;
   }
 

@@ -48,6 +48,8 @@ export interface ReportContent {
     exams: {
       name: string;
       code: string;
+      /** Bilan au titre duquel l'examen a été demandé (titre commun aux examens du bilan) */
+      panel?: string | null;
       sampleType: string;
       results: {
         name: string;
@@ -180,8 +182,17 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
       doc.font('B').fontSize(9.5).fillColor(COLORS.brand).text(section.name.toUpperCase(), M + 6, top + 4, { width: width - 12 });
       doc.y = top + 22;
 
+      let currentPanel: string | null = null;
       for (const exam of section.exams) {
-        ensureSpace(50);
+        ensureSpace(exam.panel && exam.panel !== currentPanel ? 70 : 50);
+        if (exam.panel && exam.panel !== currentPanel) {
+          // Titre du bilan, puis ses examens
+          const y = doc.y;
+          doc.font('B').fontSize(10.5).fillColor(COLORS.brand).text(exam.panel.toUpperCase(), M, y, { width });
+          doc.moveTo(M, doc.y + 1).lineTo(M + width, doc.y + 1).strokeColor(COLORS.brand).lineWidth(0.6).stroke();
+          doc.moveDown(0.5);
+        }
+        currentPanel = exam.panel ?? null;
         doc.font('B').fontSize(10).fillColor(COLORS.text).text(exam.name, M, doc.y, { continued: true });
         doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`   ${exam.code} · ${exam.sampleType}`);
         if (exam.technique) {

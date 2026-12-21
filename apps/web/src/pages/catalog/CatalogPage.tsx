@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpenCheck, ChevronRight, FileSpreadsheet, FlaskRound, Layers, Microscope, Pencil, Plus, RotateCcw, Search, TestTubes, X } from 'lucide-react';
+import { BookOpenCheck, Boxes, ChevronRight, FileSpreadsheet, FlaskRound, Layers, Microscope, Pencil, Plus, RotateCcw, Search, TestTubes, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -39,11 +39,13 @@ import {
 import { settingsQuery } from '@/features/settings';
 import { CatalogImportTab } from './CatalogImportTab';
 import { EquipmentTab } from './EquipmentTab';
+import { PanelsTab } from './PanelsTab';
 import { applyApiFieldErrors, cn, errorMessage, formatMoney, formatTurnaround } from '@/lib/utils';
 
-type Tab = 'exams' | 'sections' | 'samples' | 'equipment' | 'import';
+type Tab = 'exams' | 'panels' | 'sections' | 'samples' | 'equipment' | 'import';
 const TABS: { id: Tab; label: string; icon: typeof Layers }[] = [
   { id: 'exams', label: 'Examens', icon: FlaskRound },
+  { id: 'panels', label: 'Bilans', icon: Boxes },
   { id: 'sections', label: 'Sections', icon: Layers },
   { id: 'samples', label: 'Types d’échantillon', icon: TestTubes },
   { id: 'equipment', label: 'Appareils et techniques', icon: Microscope },
@@ -79,6 +81,7 @@ export function CatalogPage() {
         ))}
       </div>
       {tab === 'exams' && <ExamsTab />}
+      {tab === 'panels' && <PanelsTab />}
       {tab === 'sections' && <SectionsTab />}
       {tab === 'samples' && <SampleTypesTab />}
       {tab === 'equipment' && <EquipmentTab />}
