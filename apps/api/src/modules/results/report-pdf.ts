@@ -95,6 +95,8 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     doc.on('error', reject);
 
     const width = doc.page.width - 2 * M;
+    // Patient prélevé hors du laboratoire : son identifiant externe remplace le code généré par le système.
+    const patientCode = c.patient.externalId || c.patient.code;
     const bottomLimit = () => doc.page.height - 80;
 
     // ---------------------------------------------------------------- En-tête, titre et date d'édition
@@ -113,11 +115,10 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     doc.y = boxTop;
     doc.font('R').fontSize(9.5).fillColor(COLORS.text).text('Nom du patient : ', M, doc.y, { continued: true, width: col - 10 });
     doc.font('B').text(c.patient.fullName, { width: col - 10 });
-    kv('Code patient :', c.patient.code, M, col - 10);
+    kv('Code patient :', patientCode, M, col - 10);
     kv('Sexe :', SEX_LABELS[c.patient.sex], M, col - 10);
     if (c.patient.birthDate) kv('Date de naissance :', c.patient.birthDate, M, col - 10);
     kv('Âge :', c.patient.age, M, col - 10);
-    if (c.patient.externalId) kv('Réf. externe :', c.patient.externalId, M, col - 10);
     const leftBottom = doc.y;
     doc.y = boxTop;
     kv('N° d’échantillon :', c.order.sampleNumber, right, rightW);
@@ -167,7 +168,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     const ensureSpace = (needed: number) => {
       if (doc.y + needed > bottomLimit()) {
         doc.addPage();
-        doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`${c.patient.fullName} · ${c.patient.code} · échantillon ${c.order.sampleNumber}${c.number && c.number !== c.order.sampleNumber ? ` · ${c.number}` : ''}`, M, M);
+        doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`${c.patient.fullName} · ${patientCode} · échantillon ${c.order.sampleNumber}${c.number && c.number !== c.order.sampleNumber ? ` · ${c.number}` : ''}`, M, M);
         doc.moveDown(0.8);
       }
     };

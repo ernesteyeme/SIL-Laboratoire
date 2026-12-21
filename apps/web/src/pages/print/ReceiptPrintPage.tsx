@@ -4,7 +4,7 @@ import { useParams } from 'react-router-dom';
 import { PAYMENT_METHOD_LABELS, SEX_LABELS } from '@lims/shared';
 import { PrintTitle, useLabPrintHeader } from '@/components/print/LabPrintHeader';
 import { receiptQuery } from '@/features/billing';
-import { formatDateTime, formatMoney } from '@/lib/utils';
+import { formatMoney } from '@/lib/utils';
 import { PrintShell } from './PrintShell';
 
 const MUTED = '#4b5563';
@@ -31,7 +31,7 @@ export function ReceiptPrintPage() {
           {lab.header}
           <PrintTitle
             title="REÇU DE PAIEMENT"
-            date={formatDateTime(data.payment.receivedAt)}
+            date=""
             subtitle={
               data.payment.cancelledAt ? (
                 <p className="text-center font-bold" style={{ color: '#b91c1c', fontSize: '10pt' }}>
@@ -51,7 +51,6 @@ export function ReceiptPrintPage() {
               <Kv label="Sexe :" value={SEX_LABELS[data.patientInfo.sex]} />
               {data.patientInfo.birthDate && <Kv label="Date de naissance :" value={data.patientInfo.birthDate} />}
               <Kv label="Âge :" value={data.patientInfo.age ?? '—'} />
-              {data.patientInfo.externalId && <Kv label="Réf. externe :" value={data.patientInfo.externalId} />}
             </div>
             <div>
               {data.patientInfo.sampleNumber && <Kv label="N° d’échantillon :" value={data.patientInfo.sampleNumber} />}
@@ -60,7 +59,7 @@ export function ReceiptPrintPage() {
               <Kv label="Prélevé le :" value={data.patientInfo.collectedAt ?? '—'} />
               {data.patientInfo.clinicalInfo && <Kv label="Renseignements :" value={data.patientInfo.clinicalInfo} />}
               <Kv label="Reçu n° :" value={data.payment.number} />
-              <Kv label="Date :" value={formatDateTime(data.payment.receivedAt)} />
+              <Kv label="Date de RDV :" value={data.patientInfo.appointmentAt ?? '—'} />
             </div>
           </div>
 

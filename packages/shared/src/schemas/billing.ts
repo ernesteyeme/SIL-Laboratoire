@@ -217,19 +217,21 @@ export interface CashSessionReportDto extends CashSessionDto {
 /** Identité du patient et de la demande, présentée comme sur le bon de résultats. */
 export interface ReceiptPatientInfoDto {
   fullName: string;
+  /** Identifiant externe s'il existe (patient prélevé hors du laboratoire), sinon code généré par le système */
   code: string;
   sex: Sex;
   /** jj/mm/aaaa */
   birthDate: string | null;
   /** « 34 ans », suivi de « (estimé) » si la date de naissance est estimée */
   age: string | null;
-  externalId: string | null;
   sampleNumber: string | null;
   facility: string | null;
   prescriber: string | null;
   /** Date et heure du prélèvement (fuseau du laboratoire) */
   collectedAt: string | null;
   clinicalInfo: string | null;
+  /** Date de rendez-vous pour le retrait des résultats : date de la demande + délai de rendu le plus long */
+  appointmentAt: string | null;
 }
 
 export interface ReceiptDto {

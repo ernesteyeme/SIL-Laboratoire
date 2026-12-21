@@ -241,6 +241,7 @@ export class PaymentsService {
         patient: true,
         prescriber: true,
         samples: { select: { number: true, collectedAt: true, replacedBy: { select: { id: true } } } },
+        items: { select: { exam: { select: { turnaroundHours: true } } } },
       },
     });
     if (!order) throw new NotFoundError('Demande', orderId);
@@ -250,22 +251,24 @@ export class PaymentsService {
       .filter((d): d is Date => !!d)
       .sort((a, b) => a.getTime() - b.getTime())[0];
     const birth = dateToIso(order.patient.birthDate);
+    const longestTurnaround = Math.max(0, ...order.items.map((i) => i.exam.turnaroundHours));
+    const appointment = order.items.length > 0 ? new Date(order.createdAt.getTime() + longestTurnaround * 3600_000) : undefined;
     const fmt = (d: Date | undefined) =>
       d ? new Intl.DateTimeFormat('fr-FR', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' }).format(d) : null;
     return {
       fullName: formatPatientName(order.patient),
-      code: order.patient.code,
+      code: order.patient.externalId || order.patient.code,
       sex: order.patient.sex,
       birthDate: order.patient.birthDate ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', dateStyle: 'short' }).format(order.patient.birthDate) : null,
       age: birth
         ? computeAge(birth, labPeriods(firstCollected ?? new Date(), tz).isoDate).label + (order.patient.birthDateEstimated ? ' (estimé)' : '')
         : null,
-      externalId: order.patient.externalId,
       sampleNumber: [...new Set(samples.map((s) => s.number))].join(', ') || order.number,
       facility: order.facilityName,
       prescriber: order.prescriber ? formatPrescriberName(order.prescriber) : null,
       collectedAt: fmt(firstCollected),
       clinicalInfo: order.clinicalInfo,
+      appointmentAt: fmt(appointment),
     };
   }
 }
