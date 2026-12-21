@@ -21,7 +21,8 @@ import {
   type PatientDto,
 } from '@lims/shared';
 import { Button } from '@/components/ui/Button';
-import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
+import { TextAreaField, TextField } from '@/components/ui/Field';
+import { SearchSelectField } from '@/components/ui/SearchSelectField';
 import { Alert, Badge, Spinner } from '@/components/ui/feedback';
 import { Modal } from '@/components/ui/Modal';
 import { PrescriberPicker, type PrescriberRef } from '@/components/prescribers/PrescriberPicker';
@@ -245,17 +246,17 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
           <TextField label="Nom" required autoFocus error={errors.lastName?.message} {...register('lastName')} />
           <TextField label="Postnom" error={errors.middleName?.message} {...register('middleName')} />
           <TextField label="Prénom" error={errors.firstName?.message} {...register('firstName')} />
-          <SelectField label="Sexe" required error={errors.sex?.message} {...register('sex')}>
+          <SearchSelectField label="Sexe" required error={errors.sex?.message} {...register('sex')}>
             <option value="">— Choisir —</option>
             {SEXES.map((s) => (
               <option key={s} value={s}>
                 {SEX_LABELS[s]}
               </option>
             ))}
-          </SelectField>
+          </SearchSelectField>
 
-          <div className="sm:col-span-2">
-            <div className="mb-1 flex items-center justify-between">
+          <div>
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
               <span className="text-sm font-medium text-slate-700">Naissance</span>
               <div className="flex rounded-md border border-slate-300 p-0.5 text-xs">
                 {(['date', 'age'] as const).map((m) => (
@@ -300,15 +301,21 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
               />
             )}
           </div>
+          <TextField
+            label="Identifiant externe"
+            hint="N° de dossier hospitalier, code TARV… (remplace le code patient à l’impression)"
+            error={errors.externalId?.message}
+            {...register('externalId')}
+          />
 
-          <SelectField label="Province" error={errors.province?.message} {...provinceField}>
+          <SearchSelectField label="Province" error={errors.province?.message} {...provinceField}>
             <option value="">— Choisir —</option>
             {DRC_PROVINCES.map((p) => (
               <option key={p} value={p}>
                 {p}
               </option>
             ))}
-          </SelectField>
+          </SearchSelectField>
           <ListSelect
             label="Zone de santé"
             options={zoneOptions}
@@ -325,7 +332,7 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
             {...zoneField}
           />
           {facilityList.length > 0 ? (
-            <SelectField
+            <SearchSelectField
               label="ESS"
               value={facilityChoice}
               hint={`${facilityList.length} ESS dans la zone de santé ${zone}`}
@@ -343,7 +350,7 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
                 </option>
               ))}
               <option value={OTHER_FACILITY}>Autre (ESS non listé)</option>
-            </SelectField>
+            </SearchSelectField>
           ) : (
             <TextField
               label="ESS"
@@ -401,14 +408,14 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
 
         <fieldset className="grid gap-4 sm:grid-cols-2">
           <legend className="mb-2 text-sm font-semibold text-slate-700">Situation du patient</legend>
-          <SelectField label="État civil" error={errors.maritalStatus?.message} {...register('maritalStatus')}>
+          <SearchSelectField label="État civil" error={errors.maritalStatus?.message} {...register('maritalStatus')}>
             <option value="">— Choisir —</option>
             {MARITAL_STATUSES.map((m) => (
               <option key={m} value={m}>
                 {MARITAL_STATUS_LABELS[m]}
               </option>
             ))}
-          </SelectField>
+          </SearchSelectField>
           <ListSelect label="Profession" options={lists?.professionOptions} current={patient?.profession} error={errors.profession?.message} {...register('profession')} />
           <ListSelect
             label="Lieu de prélèvement"
@@ -436,12 +443,6 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
 
         <fieldset className="grid gap-4 sm:grid-cols-2">
           <legend className="mb-2 text-sm font-semibold text-slate-700">Informations complémentaires</legend>
-          <TextField
-            label="Identifiant externe"
-            hint="N° de dossier hospitalier, code TARV…"
-            error={errors.externalId?.message}
-            {...register('externalId')}
-          />
           <TextAreaField label="Notes" containerClassName="sm:col-span-2" error={errors.notes?.message} {...register('notes')} />
         </fieldset>
       </form>
@@ -450,11 +451,11 @@ export function PatientFormModal({ open, patient, onClose, onSaved, onOpenExisti
 }
 
 /** Liste déroulante alimentée par les paramètres ; une valeur déjà enregistrée mais retirée de la liste reste affichée. */
-const ListSelect = forwardRef<HTMLSelectElement, ComponentProps<typeof SelectField> & { options?: string[]; current?: string | null }>(
+const ListSelect = forwardRef<HTMLSelectElement, ComponentProps<typeof SearchSelectField> & { options?: string[]; current?: string | null }>(
   function ListSelect({ options, current, ...props }, ref) {
     const values = options ?? [];
     return (
-      <SelectField ref={ref} {...props}>
+      <SearchSelectField ref={ref} {...props}>
         <option value="">— Choisir —</option>
         {current && !values.includes(current) && <option value={current}>{current}</option>}
         {values.map((o) => (
@@ -462,7 +463,7 @@ const ListSelect = forwardRef<HTMLSelectElement, ComponentProps<typeof SelectFie
             {o}
           </option>
         ))}
-      </SelectField>
+      </SearchSelectField>
     );
   },
 );
