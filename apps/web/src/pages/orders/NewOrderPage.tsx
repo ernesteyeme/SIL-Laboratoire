@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   computeAge,
   computeInvoiceTotals,
+  convertCents,
   createOrderSchema,
   fromCents,
   SEX_LABELS,
@@ -19,6 +20,7 @@ import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Alert, Spinner } from '@/components/ui/feedback';
 import { Card, PageHeader } from '@/components/ui/PageHeader';
 import { panelsQuery, sectionsQuery, useExams } from '@/features/catalog';
+import { todayRateQuery } from '@/features/billing';
 import { useCreateOrder } from '@/features/orders';
 import { usePatients } from '@/features/patients';
 import { settingsQuery } from '@/features/settings';
@@ -58,23 +60,40 @@ export function NewOrderPage() {
   }, [selected, selectedPanels, coverage]);
 
   const { user } = useAuth();
-  const printProforma = () =>
+  // Proforma : dans la devise que le patient remettra (tarifs convertis au taux du jour si besoin).
+  const proformaCurrencies = [...new Set([currency, settings.data?.currency, settings.data?.secondaryCurrency].filter((c): c is string => !!c))];
+  const [proformaCurrency, setProformaCurrency] = useState<string | null>(null);
+  const printCurrency = proformaCurrency ?? currency;
+  const rate = useQuery({ ...todayRateQuery, enabled: proformaCurrencies.length > 1 });
+  const needsRate = !!printCurrency && !!currency && printCurrency !== currency;
+  const rateMissing = needsRate && !rate.data;
+  const toPrint = (amount: string | null) =>
+    needsRate && rate.data ? convertCents(toCents(amount ?? '0'), currency!, printCurrency!, rate.data.cdfPerUsd) : toCents(amount ?? '0');
+  const printProforma = () => {
+    const lines = [
+      ...selected.map((e) => ({ code: e.code, name: e.name, cents: toPrint(e.price) })),
+      ...selectedPanels.map((p) => ({ code: p.code, name: `${p.name} (${p.exams.map((e) => e.code).join(', ')})`, cents: toPrint(p.price) })),
+    ];
+    const printed = computeInvoiceTotals({
+      lineCents: lines.map((l) => l.cents),
+      discountCents: 0,
+      coveragePercent: Math.min(100, Math.max(0, Math.trunc(Number(coverage) || 0))),
+      paidCents: 0,
+    });
     openProformaPrint({
       createdAt: new Date().toISOString(),
-      currency,
+      currency: printCurrency,
       patient: patient ? { fullName: patient.fullName, code: patient.code } : null,
       facilityName: patient?.facilityName ?? '',
       payerName: payerName.trim(),
       coveragePercent: Math.min(100, Math.max(0, Math.trunc(Number(coverage) || 0))),
-      lines: [
-        ...selected.map((e) => ({ code: e.code, name: e.name, amount: fromCents(toCents(e.price ?? '0')) })),
-        ...selectedPanels.map((p) => ({ code: p.code, name: `${p.name} (${p.exams.map((e) => e.code).join(', ')})`, amount: fromCents(toCents(p.price ?? '0')) })),
-      ],
-      totalAmount: fromCents(totals.totalCents),
-      thirdPartyAmount: fromCents(totals.thirdPartyCents),
-      patientAmount: fromCents(totals.patientCents),
+      lines: lines.map((l) => ({ code: l.code, name: l.name, amount: fromCents(l.cents) })),
+      totalAmount: fromCents(printed.totalCents),
+      thirdPartyAmount: fromCents(printed.thirdPartyCents),
+      patientAmount: fromCents(printed.patientCents),
       preparedBy: user?.fullName ?? null,
     });
+  };
 
   const sampleCount = new Set([...selected.map((e) => e.sampleType.name), ...selectedPanels.flatMap((p) => p.exams.map((e) => e.sampleType))]).size;
 
@@ -212,9 +231,26 @@ export function NewOrderPage() {
             <Button className="mt-4 w-full" onClick={submit} loading={create.isPending} disabled={!patient || nothingSelected}>
               Enregistrer la demande
             </Button>
-            <Button className="mt-2 w-full" variant="secondary" icon={FileText} onClick={printProforma} disabled={nothingSelected}>
-              Imprimer une facture proforma
-            </Button>
+            <div className="mt-2 flex gap-2">
+              {proformaCurrencies.length > 1 && (
+                <select
+                  aria-label="Devise de la facture proforma"
+                  className="h-10 rounded-md border border-slate-300 bg-white px-2 text-sm"
+                  value={printCurrency ?? ''}
+                  onChange={(e) => setProformaCurrency(e.target.value)}
+                >
+                  {proformaCurrencies.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <Button className="flex-1" variant="secondary" icon={FileText} onClick={printProforma} disabled={nothingSelected || rateMissing}>
+                Imprimer une facture proforma{proformaCurrencies.length > 1 && printCurrency ? ` en ${printCurrency}` : ''}
+              </Button>
+            </div>
+            {rateMissing && <p className="mt-1 text-xs text-amber-700">Taux du jour non saisi : proforma en {printCurrency} impossible.</p>}
           </Card>
         </div>
       </div>
