@@ -69,11 +69,16 @@ export function computeAge(birthDate: string, at: string = todayIso()): Age {
   return { totalDays, years, months, days, label };
 }
 
-/** Date de naissance estimée à partir d'un âge en années (même jour/mois qu'aujourd'hui). */
+/**
+ * Date de naissance par défaut quand le patient ne connaît que son âge : le 30 juin.
+ * On retient le 30 juin le plus récent qui donne exactement l'âge déclaré à la date `at`
+ * (avant le 30 juin de l'année en cours, l'année de naissance recule d'un an).
+ */
 export function birthDateFromAge(years: number, at: string = todayIso()): string {
   const ref = parseIsoDate(at);
-  const d = new Date(Date.UTC(ref.getUTCFullYear() - years, ref.getUTCMonth(), ref.getUTCDate()));
-  return d.toISOString().slice(0, 10);
+  const beforeJune30 = ref.getUTCMonth() < 5 || (ref.getUTCMonth() === 5 && ref.getUTCDate() < 30);
+  const year = ref.getUTCFullYear() - years - (beforeJune30 ? 1 : 0);
+  return `${String(year).padStart(4, '0')}-06-30`;
 }
 
 // ---------------------------------------------------------------------------

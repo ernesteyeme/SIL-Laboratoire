@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
-import { PAYMENT_METHOD_LABELS } from '@lims/shared';
+import { PAYMENT_METHOD_LABELS, SEX_LABELS } from '@lims/shared';
 import { PrintTitle, useLabPrintHeader } from '@/components/print/LabPrintHeader';
 import { receiptQuery } from '@/features/billing';
 import { formatDateTime, formatMoney } from '@/lib/utils';
@@ -41,17 +41,24 @@ export function ReceiptPrintPage() {
             }
           />
 
-          {/* Patient / reçu */}
+          {/* Patient / demande : mêmes informations que sur le bon de résultats */}
           <div className="mt-4 grid grid-cols-[58%_42%] border border-slate-300 px-3 py-2">
-            <div>
+            <div className="pr-2">
               <p style={{ fontSize: '10.5pt' }}>
-                Nom du patient : <strong>{data.invoice.patient.fullName}</strong>
+                Nom du patient : <strong>{data.patientInfo.fullName}</strong>
               </p>
-              <Kv label="Code patient :" value={data.invoice.patient.code} />
-              {data.invoice.facilityName && <Kv label="ESS :" value={data.invoice.facilityName} />}
+              <Kv label="Code patient :" value={data.patientInfo.code} />
+              <Kv label="Sexe :" value={SEX_LABELS[data.patientInfo.sex]} />
+              {data.patientInfo.birthDate && <Kv label="Date de naissance :" value={data.patientInfo.birthDate} />}
+              <Kv label="Âge :" value={data.patientInfo.age ?? '—'} />
+              {data.patientInfo.externalId && <Kv label="Réf. externe :" value={data.patientInfo.externalId} />}
             </div>
             <div>
-              {data.invoice.sampleNumber && <Kv label="N° d’échantillon :" value={data.invoice.sampleNumber} />}
+              {data.patientInfo.sampleNumber && <Kv label="N° d’échantillon :" value={data.patientInfo.sampleNumber} />}
+              {data.patientInfo.facility && <Kv label="ESS :" value={data.patientInfo.facility} />}
+              <Kv label="Prescripteur :" value={data.patientInfo.prescriber ?? '—'} />
+              <Kv label="Prélevé le :" value={data.patientInfo.collectedAt ?? '—'} />
+              {data.patientInfo.clinicalInfo && <Kv label="Renseignements :" value={data.patientInfo.clinicalInfo} />}
               <Kv label="Reçu n° :" value={data.payment.number} />
               <Kv label="Date :" value={formatDateTime(data.payment.receivedAt)} />
             </div>
@@ -92,9 +99,6 @@ export function ReceiptPrintPage() {
             {data.payment.currency !== cur || data.payment.changeAmount !== '0.00' ? (
               <>
                 <Line label={`Remis (${PAYMENT_METHOD_LABELS[data.payment.method]})`} value={formatMoney(data.payment.tenderedAmount, data.payment.currency)} />
-                {data.payment.currency !== cur && (
-                  <p style={{ color: MUTED, fontSize: '9pt' }}>Taux du jour : 1 USD = {Number(data.payment.exchangeRate).toLocaleString('fr-FR')} CDF</p>
-                )}
                 <Line label="Imputé" value={formatMoney(data.payment.amount, cur)} bold />
                 {data.payment.changeAmount !== '0.00' && <Line label="Monnaie rendue" value={formatMoney(data.payment.changeAmount, cur)} />}
               </>

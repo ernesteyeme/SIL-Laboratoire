@@ -120,12 +120,10 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     if (c.patient.externalId) kv('Réf. externe :', c.patient.externalId, M, col - 10);
     const leftBottom = doc.y;
     doc.y = boxTop;
-    kv('Date de demande :', c.order.requestedAt, right, rightW);
     kv('N° d’échantillon :', c.order.sampleNumber, right, rightW);
     if (c.order.facility) kv('ESS :', c.order.facility, right, rightW);
     kv('Prescripteur :', c.order.prescriber, right, rightW);
     kv('Prélevé le :', c.order.collectedAt, right, rightW);
-    kv('Reçu le :', c.order.receivedAt, right, rightW);
     if (c.order.clinicalInfo) kv('Renseignements :', c.order.clinicalInfo, right, rightW);
     doc.y = Math.max(leftBottom, doc.y) + 6;
     doc.rect(M - 6, boxTop - 6, width + 12, doc.y - boxTop + 4).strokeColor(COLORS.line).lineWidth(0.5).stroke();
@@ -222,7 +220,6 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
           ensureSpace(20);
           doc.font('R').fontSize(8).fillColor(COLORS.text).text(`Commentaire : ${exam.biologistComment}`, M, doc.y + 2, { width });
         }
-        // « Validé par » n'est imprimé qu'une fois, en fin de document (pas sous chaque examen).
         doc.moveDown(1.2);
       }
     }
@@ -233,8 +230,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     doc.moveDown(0.4);
     doc.font('R').fontSize(7.5).fillColor(COLORS.muted).text('↑ / ↓ : valeur hors intervalle de référence · ↑↑ / ↓↓ : valeur critique (communiquée au prescripteur) · * : résultat qualitatif anormal.', M, doc.y, { width });
     doc.moveDown(0.8);
-    doc.font('B').fontSize(9).fillColor(COLORS.text).text(`Validé par : ${c.validators.join(', ')}`, M, doc.y, { width });
-    if (c.lab.directorName) doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`Biologiste responsable du laboratoire : ${c.lab.directorName}`, { width });
+    if (c.lab.directorName) doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`Biologiste responsable du laboratoire : ${c.lab.directorName}`, M, doc.y, { width });
     doc.font('R').fontSize(7.5).fillColor(COLORS.muted).text('Document validé et signé. Toute modification ultérieure donne lieu à un compte rendu rectificatif.', { width });
 
     // ---------------------------------------------------------------- Pied de page

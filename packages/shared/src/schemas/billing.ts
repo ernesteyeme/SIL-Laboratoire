@@ -6,6 +6,7 @@ import {
   type CashSessionStatus,
   type InvoiceStatus,
   type PaymentMethod,
+  type Sex,
 } from '../enums';
 import { optionalText, paginationQuerySchema, reasonSchema } from './common';
 import { moneySchema } from './catalog';
@@ -213,9 +214,28 @@ export interface CashSessionReportDto extends CashSessionDto {
 }
 
 /** Reçu de paiement (impression). */
+/** Identité du patient et de la demande, présentée comme sur le bon de résultats. */
+export interface ReceiptPatientInfoDto {
+  fullName: string;
+  code: string;
+  sex: Sex;
+  /** jj/mm/aaaa */
+  birthDate: string | null;
+  /** « 34 ans », suivi de « (estimé) » si la date de naissance est estimée */
+  age: string | null;
+  externalId: string | null;
+  sampleNumber: string | null;
+  facility: string | null;
+  prescriber: string | null;
+  /** Date et heure du prélèvement (fuseau du laboratoire) */
+  collectedAt: string | null;
+  clinicalInfo: string | null;
+}
+
 export interface ReceiptDto {
   payment: PaymentDto;
   invoice: InvoiceDetailDto;
+  patientInfo: ReceiptPatientInfoDto;
   lab: {
     name: string;
     address: string | null;
