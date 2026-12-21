@@ -24,7 +24,10 @@ import { BillingRepository, type InvoiceDetailRow } from './billing.repository';
 import { toInvoiceDetail, toInvoiceListItem } from './billing.mapper';
 
 export interface InvoiceLineSource {
-  orderItemId: string;
+  /** Examen facturé seul ; null pour la ligne d'un bilan */
+  orderItemId: string | null;
+  /** Ligne d'un bilan (prix forfaitaire) */
+  panelId?: string | null;
   label: string;
   /** Montant en devise de base */
   amount: string;
@@ -109,7 +112,7 @@ export class InvoicesService {
       tx,
     );
     await this.repo.createLines(
-      params.lines.map((l) => ({ invoiceId: invoice.id, orderItemId: l.orderItemId, label: l.label, amount: l.amount, priceAmount: l.priceAmount ?? null })),
+      params.lines.map((l) => ({ invoiceId: invoice.id, orderItemId: l.orderItemId, panelId: l.panelId ?? null, label: l.label, amount: l.amount, priceAmount: l.priceAmount ?? null })),
       tx,
     );
     await this.audit.record(tx, { action: 'CREATE', entity: 'Invoice', entityId: invoice.id, after: invoiceAuditView(invoice) });

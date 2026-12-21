@@ -116,6 +116,7 @@ export function toOrderDetail(
       examCode: i.examCode,
       examName: i.examName,
       unitPrice: prices ? money(i.unitPrice) : null,
+      panelName: i.panelName,
       sampleNumber: i.sample.number,
       turnaroundHours: i.exam.turnaroundHours,
       patientInstructions: i.exam.patientInstructions,

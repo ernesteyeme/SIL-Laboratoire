@@ -31,15 +31,25 @@ export const createOrderSchema = z
     facilityName: optionalText(150),
     examIds: z
       .array(z.string().uuid())
-      .min(1, 'Sélectionnez au moins un examen.')
       .max(60)
-      .refine((ids) => new Set(ids).size === ids.length, 'Un examen ne peut être demandé qu’une fois.'),
+      .refine((ids) => new Set(ids).size === ids.length, 'Un examen ne peut être demandé qu’une fois.')
+      .default([]),
+    /** Bilans demandés : chacun crée ses examens distincts, facturés au prix du bilan */
+    panelIds: z
+      .array(z.string().uuid())
+      .max(20)
+      .refine((ids) => new Set(ids).size === ids.length, 'Un bilan ne peut être demandé qu’une fois.')
+      .default([]),
     /** Organisme payeur (assurance, employeur, programme) */
     payerName: optionalText(150),
     /** Part prise en charge par le payeur, en % */
     coveragePercent: z.coerce.number().int().min(0).max(100).default(0),
   })
   .strict()
+  .refine((d) => d.examIds.length + d.panelIds.length > 0, {
+    message: 'Sélectionnez au moins un examen ou un bilan.',
+    path: ['examIds'],
+  })
   .refine((d) => d.coveragePercent === 0 || !!d.payerName, {
     message: 'Indiquez l’organisme payeur pour une prise en charge.',
     path: ['payerName'],
@@ -149,6 +159,8 @@ export interface OrderItemDto {
   examName: string;
   /** null pour les rôles qui ne voient pas les tarifs (services d'analyse) */
   unitPrice: string | null;
+  /** Bilan au titre duquel l'examen a été demandé */
+  panelName: string | null;
   sampleNumber: string;
   turnaroundHours: number;
   patientInstructions: string | null;

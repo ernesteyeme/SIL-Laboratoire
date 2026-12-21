@@ -170,6 +170,7 @@ export class ReportsService {
       bySection.get(key)!.exams.push({
         name: item.examName,
         code: item.examCode,
+        panel: item.panelName,
         sampleType: item.sample.sampleType.name,
         results: item.results.map((r) => {
           const prev = prevResults.get(r.parameterId);
@@ -197,6 +198,16 @@ export class ReportsService {
         biologistComment: item.biologistComment,
         technique: item.technique ? [item.technique, item.equipmentName].filter(Boolean).join(' — ') : null,
       });
+    }
+
+    // Examens d'un même bilan regroupés (à la place du premier d'entre eux), sous le nom du bilan.
+    for (const section of bySection.values()) {
+      const grouped: typeof section.exams = [];
+      for (const exam of section.exams) {
+        if (grouped.includes(exam)) continue;
+        grouped.push(exam, ...(exam.panel ? section.exams.filter((e) => e !== exam && e.panel === exam.panel) : []));
+      }
+      section.exams = grouped;
     }
 
     const content: ReportContent = {

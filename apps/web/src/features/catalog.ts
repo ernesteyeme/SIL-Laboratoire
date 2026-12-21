@@ -3,6 +3,9 @@ import type {
   CatalogImportInput,
   CatalogImportReportDto,
   CreateExamInput,
+  CreatePanelInput,
+  PanelDto,
+  UpdatePanelInput,
   CreateLabSectionInput,
   CreateParameterInput,
   CreateSampleTypeInput,
@@ -145,3 +148,15 @@ export function useCatalogImportApply() {
     },
   });
 }
+
+// --- Bilans (profils d'examens) ---------------------------------------------------
+
+export const panelsQuery = (status: 'active' | 'inactive' | 'all' = 'active') =>
+  queryOptions({
+    queryKey: ['catalog', 'panels', status],
+    queryFn: ({ signal }) => api<PanelDto[]>('/catalog/panels', { query: { status }, signal }),
+  });
+
+export const useCreatePanel = () => useCatalogMutation((body: CreatePanelInput) => api<PanelDto>('/catalog/panels', { method: 'POST', body }));
+export const useUpdatePanel = () =>
+  useCatalogMutation(({ id, body }: { id: string; body: UpdatePanelInput }) => api<PanelDto>(`/catalog/panels/${id}`, { method: 'PATCH', body }));

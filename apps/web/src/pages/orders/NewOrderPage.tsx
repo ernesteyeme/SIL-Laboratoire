@@ -5,19 +5,22 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   computeAge,
   computeInvoiceTotals,
+  convertCents,
   createOrderSchema,
   fromCents,
   SEX_LABELS,
   toCents,
   type ExamListItemDto,
   type OrderPriority,
+  type PanelDto,
   type PatientDto,
 } from '@lims/shared';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Alert, Spinner } from '@/components/ui/feedback';
 import { Card, PageHeader } from '@/components/ui/PageHeader';
-import { sectionsQuery, useExams } from '@/features/catalog';
+import { panelsQuery, sectionsQuery, useExams } from '@/features/catalog';
+import { todayRateQuery } from '@/features/billing';
 import { useCreateOrder } from '@/features/orders';
 import { usePatients } from '@/features/patients';
 import { settingsQuery } from '@/features/settings';
@@ -40,36 +43,59 @@ export function NewOrderPage() {
   const [payerName, setPayerName] = useState('');
   const [coverage, setCoverage] = useState('0');
   const [selected, setSelected] = useState<ExamListItemDto[]>([]);
+  // Bilans : facturés à leur prix forfaitaire ; leurs examens deviennent des examens distincts au service.
+  const [selectedPanels, setSelectedPanels] = useState<PanelDto[]>([]);
+  const nothingSelected = selected.length === 0 && selectedPanels.length === 0;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
   const totals = useMemo(() => {
     const cov = Number(coverage) || 0;
     return computeInvoiceTotals({
-      lineCents: selected.map((e) => toCents(e.price ?? '0')),
+      lineCents: [...selected.map((e) => toCents(e.price ?? '0')), ...selectedPanels.map((p) => toCents(p.price ?? '0'))],
       discountCents: 0,
       coveragePercent: Math.min(100, Math.max(0, Math.trunc(cov))),
       paidCents: 0,
     });
-  }, [selected, coverage]);
+  }, [selected, selectedPanels, coverage]);
 
   const { user } = useAuth();
-  const printProforma = () =>
+  // Proforma : dans la devise que le patient remettra (tarifs convertis au taux du jour si besoin).
+  const proformaCurrencies = [...new Set([currency, settings.data?.currency, settings.data?.secondaryCurrency].filter((c): c is string => !!c))];
+  const [proformaCurrency, setProformaCurrency] = useState<string | null>(null);
+  const printCurrency = proformaCurrency ?? currency;
+  const rate = useQuery({ ...todayRateQuery, enabled: proformaCurrencies.length > 1 });
+  const needsRate = !!printCurrency && !!currency && printCurrency !== currency;
+  const rateMissing = needsRate && !rate.data;
+  const toPrint = (amount: string | null) =>
+    needsRate && rate.data ? convertCents(toCents(amount ?? '0'), currency!, printCurrency!, rate.data.cdfPerUsd) : toCents(amount ?? '0');
+  const printProforma = () => {
+    const lines = [
+      ...selected.map((e) => ({ code: e.code, name: e.name, cents: toPrint(e.price) })),
+      ...selectedPanels.map((p) => ({ code: p.code, name: `${p.name} (${p.exams.map((e) => e.code).join(', ')})`, cents: toPrint(p.price) })),
+    ];
+    const printed = computeInvoiceTotals({
+      lineCents: lines.map((l) => l.cents),
+      discountCents: 0,
+      coveragePercent: Math.min(100, Math.max(0, Math.trunc(Number(coverage) || 0))),
+      paidCents: 0,
+    });
     openProformaPrint({
       createdAt: new Date().toISOString(),
-      currency,
+      currency: printCurrency,
       patient: patient ? { fullName: patient.fullName, code: patient.code } : null,
       facilityName: patient?.facilityName ?? '',
       payerName: payerName.trim(),
       coveragePercent: Math.min(100, Math.max(0, Math.trunc(Number(coverage) || 0))),
-      lines: selected.map((e) => ({ code: e.code, name: e.name, amount: fromCents(toCents(e.price ?? '0')) })),
-      totalAmount: fromCents(totals.totalCents),
-      thirdPartyAmount: fromCents(totals.thirdPartyCents),
-      patientAmount: fromCents(totals.patientCents),
+      lines: lines.map((l) => ({ code: l.code, name: l.name, amount: fromCents(l.cents) })),
+      totalAmount: fromCents(printed.totalCents),
+      thirdPartyAmount: fromCents(printed.thirdPartyCents),
+      patientAmount: fromCents(printed.patientCents),
       preparedBy: user?.fullName ?? null,
     });
+  };
 
-  const sampleCount = new Set(selected.map((e) => e.sampleType.id)).size;
+  const sampleCount = new Set([...selected.map((e) => e.sampleType.name), ...selectedPanels.flatMap((p) => p.exams.map((e) => e.sampleType))]).size;
 
   const submit = async () => {
     setFormError(null);
@@ -78,6 +104,7 @@ export function NewOrderPage() {
       priority,
       clinicalInfo,
       examIds: selected.map((e) => e.id),
+      panelIds: selectedPanels.map((p) => p.id),
       payerName,
       coveragePercent: coverage,
     });
@@ -149,14 +176,35 @@ export function NewOrderPage() {
         </div>
 
         <div className="space-y-6">
-          <ExamPicker selected={selected} onChange={setSelected} error={errors.examIds} currency={currency} />
+          <ExamPicker
+            selected={selected}
+            onChange={setSelected}
+            panels={selectedPanels}
+            onPanelsChange={setSelectedPanels}
+            error={errors.examIds}
+            currency={currency}
+          />
           <Card className="p-5">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Récapitulatif</h2>
-            {selected.length === 0 ? (
+            {nothingSelected ? (
               <p className="text-sm text-slate-500">Aucun examen sélectionné.</p>
             ) : (
               <>
                 <ul className="mb-3 divide-y divide-slate-100 text-sm">
+                  {selectedPanels.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-2 py-1.5">
+                      <span>
+                        <span className="font-mono text-xs font-semibold">{p.code}</span> <span className="font-medium">{p.name}</span>
+                        <span className="block text-xs text-slate-500">Bilan : {p.exams.map((e) => e.name).join(', ')}</span>
+                      </span>
+                      <span className="flex items-center gap-2 tabular-nums">
+                        {p.price !== null && formatMoney(p.price, currency)}
+                        <button type="button" onClick={() => setSelectedPanels((s) => s.filter((x) => x.id !== p.id))} className="text-slate-400 hover:text-red-600" aria-label={`Retirer ${p.code}`}>
+                          <X className="size-4" />
+                        </button>
+                      </span>
+                    </li>
+                  ))}
                   {selected.map((e) => (
                     <li key={e.id} className="flex items-center justify-between gap-2 py-1.5">
                       <span>
@@ -180,12 +228,29 @@ export function NewOrderPage() {
                 </dl>
               </>
             )}
-            <Button className="mt-4 w-full" onClick={submit} loading={create.isPending} disabled={!patient || selected.length === 0}>
+            <Button className="mt-4 w-full" onClick={submit} loading={create.isPending} disabled={!patient || nothingSelected}>
               Enregistrer la demande
             </Button>
-            <Button className="mt-2 w-full" variant="secondary" icon={FileText} onClick={printProforma} disabled={selected.length === 0}>
-              Imprimer une facture proforma
-            </Button>
+            <div className="mt-2 flex gap-2">
+              {proformaCurrencies.length > 1 && (
+                <select
+                  aria-label="Devise de la facture proforma"
+                  className="h-10 rounded-md border border-slate-300 bg-white px-2 text-sm"
+                  value={printCurrency ?? ''}
+                  onChange={(e) => setProformaCurrency(e.target.value)}
+                >
+                  {proformaCurrencies.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <Button className="flex-1" variant="secondary" icon={FileText} onClick={printProforma} disabled={nothingSelected || rateMissing}>
+                Imprimer une facture proforma{proformaCurrencies.length > 1 && printCurrency ? ` en ${printCurrency}` : ''}
+              </Button>
+            </div>
+            {rateMissing && <p className="mt-1 text-xs text-amber-700">Taux du jour non saisi : proforma en {printCurrency} impossible.</p>}
           </Card>
         </div>
       </div>
@@ -299,14 +364,33 @@ function PatientPicker({ patient, onChange, error }: { patient: PatientDto | nul
 function ExamPicker({
   selected,
   onChange,
+  panels,
+  onPanelsChange,
   error,
   currency,
 }: {
   selected: ExamListItemDto[];
   onChange: (e: ExamListItemDto[]) => void;
+  panels: PanelDto[];
+  onPanelsChange: (p: PanelDto[]) => void;
   error?: string;
   currency?: string;
 }) {
+  // Bilans commandables : actifs et dont tous les examens sont actifs.
+  const panelList = useQuery(panelsQuery('active'));
+  const orderablePanels = (panelList.data ?? []).filter((p) => p.exams.every((e) => e.isActive));
+  /** Bilan sélectionné qui contient déjà cet examen */
+  const panelOf = (examId: string) => panels.find((p) => p.exams.some((e) => e.id === examId));
+  const isPanelSelected = (id: string) => panels.some((p) => p.id === id);
+  const togglePanel = (panel: PanelDto) => {
+    if (isPanelSelected(panel.id)) return onPanelsChange(panels.filter((p) => p.id !== panel.id));
+    // Les examens déjà cochés seuls et compris dans le bilan sont retirés : ils sont facturés avec le bilan.
+    onChange(selected.filter((e) => !panel.exams.some((x) => x.id === e.id)));
+    onPanelsChange([...panels, panel]);
+  };
+  /** Un bilan qui partage un examen avec un bilan déjà choisi ne peut pas être ajouté. */
+  const overlaps = (panel: PanelDto) =>
+    !isPanelSelected(panel.id) && panels.some((p) => p.exams.some((e) => panel.exams.some((x) => x.id === e.id)));
   const [q, setQ] = useState('');
   const [sectionId, setSectionId] = useState('');
   const sections = useQuery(sectionsQuery);
@@ -321,6 +405,10 @@ function ExamPicker({
   });
 
   const toggle = (exam: ExamListItemDto) => onChange(isSelected(exam.id) ? selected.filter((e) => e.id !== exam.id) : [...selected, exam]);
+  const needle = q.trim().toLowerCase();
+  const visiblePanels = orderablePanels.filter(
+    (p) => !needle || p.code.toLowerCase().includes(needle) || p.name.toLowerCase().includes(needle) || p.exams.some((e) => e.name.toLowerCase().includes(needle)),
+  );
 
   return (
     <Card className={cn('p-5', error && 'ring-1 ring-red-300')}>
@@ -341,6 +429,31 @@ function ExamPicker({
           ))}
         </SelectField>
       </div>
+      {visiblePanels.length > 0 && !sectionId && (
+        <div className="mb-3">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Bilans</p>
+          <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
+            {visiblePanels.map((p) => {
+              const blocked = overlaps(p);
+              return (
+                <li key={p.id}>
+                  <label className={cn('flex items-start gap-3 p-3 text-sm', blocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-slate-50', isPanelSelected(p.id) && 'bg-brand-50')}>
+                    <input type="checkbox" className="mt-1 accent-brand-700" checked={isPanelSelected(p.id)} disabled={blocked} onChange={() => togglePanel(p)} />
+                    <span className="min-w-0 flex-1">
+                      <span className="font-mono text-xs font-semibold text-slate-700">{p.code}</span> <span className="font-medium text-slate-900">{p.name}</span>
+                      <span className="block text-xs text-slate-500">
+                        {p.exams.map((e) => e.name).join(' · ')}
+                        {blocked && ' — un examen est déjà compris dans un autre bilan choisi'}
+                      </span>
+                    </span>
+                    <span className="whitespace-nowrap tabular-nums text-slate-700">{p.price !== null && formatMoney(p.price, currency)}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       <div className="max-h-96 overflow-y-auto rounded-md border border-slate-200">
         {exams.isLoading ? (
           <p className="flex items-center gap-2 p-3 text-sm text-slate-500">
@@ -350,20 +463,24 @@ function ExamPicker({
           <p className="p-3 text-sm text-slate-500">Aucun examen commandable ne correspond.</p>
         ) : (
           <ul className="divide-y divide-slate-100">
-            {visible.map((e) => (
+            {visible.map((e) => {
+              const inPanel = panelOf(e.id);
+              return (
               <li key={e.id}>
-                <label className={cn('flex cursor-pointer items-start gap-3 p-3 text-sm hover:bg-slate-50', isSelected(e.id) && 'bg-brand-50')}>
-                  <input type="checkbox" className="mt-1 accent-brand-700" checked={isSelected(e.id)} onChange={() => toggle(e)} />
+                <label className={cn('flex items-start gap-3 p-3 text-sm', inPanel ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-slate-50', (isSelected(e.id) || inPanel) && 'bg-brand-50')}>
+                  <input type="checkbox" className="mt-1 accent-brand-700" checked={isSelected(e.id) || !!inPanel} disabled={!!inPanel} onChange={() => toggle(e)} />
                   <span className="min-w-0 flex-1">
                     <span className="font-mono text-xs font-semibold text-slate-700">{e.code}</span> <span className="font-medium text-slate-900">{e.name}</span>
                     <span className="block text-xs text-slate-500">
                       {e.section.name} · {e.sampleType.name} · résultat en {formatTurnaround(e.turnaroundHours)}
+                      {inPanel && ` · compris dans ${inPanel.name}`}
                     </span>
                   </span>
                   <span className="whitespace-nowrap tabular-nums text-slate-700">{e.price !== null && formatMoney(e.price, currency)}</span>
                 </label>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </div>
