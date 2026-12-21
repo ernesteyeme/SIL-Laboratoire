@@ -15,7 +15,7 @@ import {
   type SampleTypeDto,
   PRICE_VIEW_ROLES,
 } from '@lims/shared';
-import { CATALOG_TECHNICAL_WRITE_ROLES } from '@/auth/navigation';
+import { CATALOG_EXAM_CREATE_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
@@ -93,7 +93,7 @@ export function CatalogPage() {
 
 function ExamsTab() {
   const { hasRole } = useAuth();
-  const canWrite = hasRole(...CATALOG_TECHNICAL_WRITE_ROLES);
+  const canWrite = hasRole(...CATALOG_EXAM_CREATE_ROLES);
   /** Les services d'analyse ne voient pas les tarifs. */
   const showPrices = hasRole(...PRICE_VIEW_ROLES);
   const [filter, setFilter] = useState<ExamsFilter>({ page: 1, pageSize: 25, q: '', sectionId: undefined, status: 'active' });

@@ -35,11 +35,16 @@ export function ReceiptPrintPage() {
             title="REÇU DE PAIEMENT"
             date={formatDateTime(data.payment.receivedAt)}
             subtitle={
-              data.payment.cancelledAt ? (
-                <p className="text-center font-bold" style={{ color: '#b91c1c', fontSize: '10pt' }}>
-                  *** REÇU ANNULÉ ***
+              <>
+                <p className="text-center font-bold" style={{ fontSize: '11pt' }}>
+                  N° {receiptNumberLabel(data.payment.number)}
                 </p>
-              ) : null
+                {data.payment.cancelledAt && (
+                  <p className="text-center font-bold" style={{ color: '#b91c1c', fontSize: '10pt' }}>
+                    *** REÇU ANNULÉ ***
+                  </p>
+                )}
+              </>
             }
           />
 
@@ -60,7 +65,6 @@ export function ReceiptPrintPage() {
               <Kv label="Prescripteur :" value={data.patientInfo.prescriber ?? '—'} />
               <Kv label="Prélevé le :" value={data.patientInfo.collectedAt ?? '—'} />
               {data.patientInfo.clinicalInfo && <Kv label="Renseignements :" value={data.patientInfo.clinicalInfo} />}
-              <Kv label="Reçu n° :" value={data.payment.number} />
               <Kv label="Date de RDV :" value={data.patientInfo.appointmentAt ?? '—'} />
             </div>
           </div>
@@ -145,4 +149,10 @@ function Line({ label, value, bold, border }: { label: string; value: string; bo
       <span className="tabular-nums">{value}</span>
     </div>
   );
+}
+
+/** « REC-2026-000123 » s'imprime « 000123/2026 » sous le titre du reçu. */
+function receiptNumberLabel(number: string): string {
+  const m = /^REC-(\d{4})-(\d+)$/.exec(number);
+  return m ? `${m[2]}/${m[1]}` : number;
 }

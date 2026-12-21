@@ -36,7 +36,10 @@ export interface NavItem {
 /** Mêmes groupes que ROLE_GROUPS côté API (apps/api/src/core/security/role-groups.ts). */
 export const PATIENT_READ_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'CAISSE', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'];
 export const REGISTRATION_WRITE_ROLES: Role[] = ['ADMIN', 'RECEPTION'];
-export const CATALOG_TECHNICAL_WRITE_ROLES: Role[] = ['ADMIN', 'BIOLOGISTE'];
+/** Catalogue : création d'un examen (réception), modification d'un examen, paramètres et valeurs de référence (services d'analyse). */
+export const CATALOG_EXAM_CREATE_ROLES: Role[] = ['ADMIN', 'RECEPTION'];
+export const CATALOG_EXAM_EDIT_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'BIOLOGISTE'];
+export const CATALOG_PARAMETER_WRITE_ROLES: Role[] = ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE'];
 export const SAMPLE_COLLECT_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE'];
 export const SAMPLE_RECEIVE_ROLES: Role[] = ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE'];
 export const SAMPLE_RECOLLECT_ROLES: Role[] = ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE'];

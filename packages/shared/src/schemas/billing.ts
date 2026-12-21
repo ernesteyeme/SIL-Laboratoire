@@ -236,7 +236,7 @@ export interface ReceiptPatientInfoDto {
   /** Date et heure du prélèvement (fuseau du laboratoire) */
   collectedAt: string | null;
   clinicalInfo: string | null;
-  /** Date de rendez-vous pour le retrait des résultats : date de la demande + délai de rendu le plus long */
+  /** Date (sans heure) du rendez-vous pour le retrait des résultats : date de la demande + délai de rendu le plus long */
   appointmentAt: string | null;
 }
 

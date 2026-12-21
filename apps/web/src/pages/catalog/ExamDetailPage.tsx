@@ -15,7 +15,7 @@ import {
   type ReferenceRangeDto,
   type UpdateExamInput,
 } from '@lims/shared';
-import { CATALOG_TECHNICAL_WRITE_ROLES } from '@/auth/navigation';
+import { CATALOG_EXAM_EDIT_ROLES, CATALOG_PARAMETER_WRITE_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
@@ -34,7 +34,8 @@ import { RangeFormModal } from './RangeFormModal';
 export function ExamDetailPage() {
   const { id = '' } = useParams();
   const { hasRole } = useAuth();
-  const canWrite = hasRole(...CATALOG_TECHNICAL_WRITE_ROLES);
+  const canEditExam = hasRole(...CATALOG_EXAM_EDIT_ROLES);
+  const canWrite = hasRole(...CATALOG_PARAMETER_WRITE_ROLES);
   const { data: exam, isLoading, isError, error } = useQuery(examQuery(id));
   const settings = useQuery(settingsQuery);
   const updateExam = useUpdateExam();
@@ -75,7 +76,7 @@ export function ExamDetailPage() {
             {exam.sampleType.container && ` (${exam.sampleType.container})`}
           </p>
         </div>
-        {canWrite && (
+        {canEditExam && (
           <div className="flex gap-2">
             <Button variant="secondary" icon={Pencil} onClick={() => setEditingExam(true)}>
               Modifier

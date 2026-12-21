@@ -144,11 +144,16 @@ const bioSection = await call('POST', '/catalog/sections', { token: bio, body: {
 check('Biologiste ne crée pas de section → 403', bioSection.status === 403, bioSection.body);
 
 const code = `VS${RUN}`.toUpperCase().slice(0, 20);
-const vs = await call('POST', '/catalog/exams', { token: bio, body: { code, name: 'Vitesse de sédimentation', sectionId: hema.id, sampleTypeId: edta.id, price: '2 500', turnaroundHours: 2 } });
-check('Biologiste crée un examen → 201, inactif par défaut, tarif normalisé', vs.status === 201 && vs.body.isActive === false && vs.body.price === '2500.00', vs.body);
+const examBody = { code, name: 'Vitesse de sédimentation', sectionId: hema.id, sampleTypeId: edta.id, price: '2 500', turnaroundHours: 2 };
+const bioExam = await call('POST', '/catalog/exams', { token: bio, body: examBody });
+check('Biologiste ne crée pas d’examen → 403', bioExam.status === 403, bioExam.body);
+const vs = await call('POST', '/catalog/exams', { token: reception, body: examBody });
+check('Réception crée un examen → 201, inactif par défaut, tarif normalisé', vs.status === 201 && vs.body.isActive === false && vs.body.price === '2500.00', vs.body);
 const act0 = await call('PATCH', `/catalog/exams/${vs.body.id}`, { token: bio, body: { isActive: true, reason: 'Validation de la méthode' } });
 check('Activation sans paramètre → 422 EXAM_WITHOUT_PARAMETERS', act0.status === 422 && act0.body.details.rule === 'EXAM_WITHOUT_PARAMETERS', act0.body);
 
+const recParam = await call('POST', `/catalog/exams/${vs.body.id}/parameters`, { token: reception, body: { code: 'VS1H', name: 'VS 1re heure', resultType: 'NUMERIC' } });
+check('Réception n’ajoute pas de paramètre → 403', recParam.status === 403, recParam.body);
 const param = await call('POST', `/catalog/exams/${vs.body.id}/parameters`, { token: bio, body: { code: 'vs1h', name: 'VS 1re heure', resultType: 'NUMERIC', unit: 'mm', decimals: 0 } });
 check('Ajout paramètre (code normalisé en majuscules) → 201', param.status === 201 && param.body.code === 'VS1H', param.body);
 const paramDup = await call('POST', `/catalog/exams/${vs.body.id}/parameters`, { token: bio, body: { code: 'VS1H', name: 'x', resultType: 'NUMERIC' } });
