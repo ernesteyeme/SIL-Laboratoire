@@ -169,7 +169,9 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | Patients : désactivation / réactivation | ✔ | — | — | — | — | — | — |
 | Catalogue : écran (lecture API utile aux autres écrans : tous) | ✔ | ✔ | — | ✔ | ✔ | ✔ | — |
 | Sections, types d'échantillon : écriture | ✔ | — | — | — | — | — | — |
-| Examens, paramètres, valeurs de référence : écriture | ✔ | — | — | — | ✔ | — | — |
+| Examens : création | ✔ | ✔ | — | — | — | — | — |
+| Examens : modification, activation | ✔ | ✔ | — | — | ✔ | — | — |
+| Paramètres, valeurs de référence : écriture | ✔ | — | — | ✔ | ✔ | — | — |
 | Tarif d'un examen : modification | ✔ | — | — | — | — | — | — |
 | Demandes : lecture | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | — |
 | Demandes : création / annulation | ✔ | ✔ | — | — | — | — | — |

@@ -329,7 +329,8 @@ export class PaymentsService {
       prescriber: order.prescriber ? formatPrescriberName(order.prescriber) : null,
       collectedAt: fmt(firstCollected),
       clinicalInfo: order.clinicalInfo,
-      appointmentAt: fmt(appointment),
+      // Date seule : l'heure du rendez-vous n'est pas imprimée.
+      appointmentAt: appointment ? new Intl.DateTimeFormat('fr-FR', { timeZone: tz, dateStyle: 'short' }).format(appointment) : null,
     };
   }
 }

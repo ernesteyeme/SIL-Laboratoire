@@ -9,8 +9,12 @@ export const ROLE_GROUPS = {
   PATIENT_READ: ['ADMIN', 'RECEPTION', 'CAISSE', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'],
   /** Création et modification des patients et prescripteurs. */
   REGISTRATION_WRITE: ['ADMIN', 'RECEPTION'],
-  /** Définition technique du catalogue : examens, paramètres, valeurs de référence. */
-  CATALOG_TECHNICAL_WRITE: ['ADMIN', 'BIOLOGISTE'],
+  /** Création d'un examen au catalogue (la réception ; pas les services d'analyse). */
+  CATALOG_EXAM_CREATE: ['ADMIN', 'RECEPTION'],
+  /** Modification d'un examen (libellés, délai, activation après revue du paramétrage ; le tarif reste réservé à l'ADMIN). */
+  CATALOG_EXAM_EDIT: ['ADMIN', 'RECEPTION', 'BIOLOGISTE'],
+  /** Paramètres et valeurs de référence d'un examen (les services d'analyse ; pas la réception). */
+  CATALOG_PARAMETER_WRITE: ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE'],
   /** Prélèvement des échantillons (préleveurs). */
   SAMPLE_COLLECT: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE'],
   /** Réception des échantillons au laboratoire et non-conformités pré-analytiques. */

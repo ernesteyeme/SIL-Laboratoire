@@ -35,7 +35,9 @@ const uuidPipe = new ParseUUIDPipe({ version: '4' });
 function withPrice<T extends { price: string | null }>(exam: T, actor: RequestUser): T {
   return canSeePrices(actor.roles as Role[]) ? exam : { ...exam, price: null };
 }
-const TECHNICAL = rolesOf(ROLE_GROUPS.CATALOG_TECHNICAL_WRITE);
+const EXAM_CREATE = rolesOf(ROLE_GROUPS.CATALOG_EXAM_CREATE);
+const EXAM_EDIT = rolesOf(ROLE_GROUPS.CATALOG_EXAM_EDIT);
+const PARAMETER_WRITE = rolesOf(ROLE_GROUPS.CATALOG_PARAMETER_WRITE);
 
 @Controller('catalog/exams')
 export class ExamsController {
@@ -58,13 +60,13 @@ export class ExamsController {
   }
 
   @Post()
-  @Roles(...TECHNICAL)
+  @Roles(...EXAM_CREATE)
   async create(@Body(new ZodValidationPipe(createExamSchema)) body: CreateExamInput, @CurrentUser() actor: RequestUser): Promise<ExamDetailDto> {
     return withPrice(await this.exams.create(body), actor);
   }
 
   @Patch(':id')
-  @Roles(...TECHNICAL)
+  @Roles(...EXAM_EDIT)
   async update(
     @Param('id', uuidPipe) id: string,
     @Body(new ZodValidationPipe(updateExamSchema)) body: UpdateExamInput,
@@ -74,7 +76,7 @@ export class ExamsController {
   }
 
   @Post(':id/parameters')
-  @Roles(...TECHNICAL)
+  @Roles(...PARAMETER_WRITE)
   addParameter(
     @Param('id', uuidPipe) examId: string,
     @Body(new ZodValidationPipe(createParameterSchema)) body: CreateParameterInput,
@@ -88,7 +90,7 @@ export class ParametersController {
   constructor(private readonly parameters: ParametersService) {}
 
   @Patch('parameters/:id')
-  @Roles(...TECHNICAL)
+  @Roles(...PARAMETER_WRITE)
   updateParameter(
     @Param('id', uuidPipe) id: string,
     @Body(new ZodValidationPipe(updateParameterSchema)) body: UpdateParameterInput,
@@ -97,7 +99,7 @@ export class ParametersController {
   }
 
   @Post('parameters/:id/reference-ranges')
-  @Roles(...TECHNICAL)
+  @Roles(...PARAMETER_WRITE)
   addRange(
     @Param('id', uuidPipe) parameterId: string,
     @Body(new ZodValidationPipe(referenceRangeSchema)) body: ReferenceRangeInput,
@@ -106,7 +108,7 @@ export class ParametersController {
   }
 
   @Put('reference-ranges/:id')
-  @Roles(...TECHNICAL)
+  @Roles(...PARAMETER_WRITE)
   updateRange(
     @Param('id', uuidPipe) id: string,
     @Body(new ZodValidationPipe(referenceRangeSchema)) body: ReferenceRangeInput,
@@ -116,7 +118,7 @@ export class ParametersController {
 
   @Delete('reference-ranges/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @Roles(...TECHNICAL)
+  @Roles(...PARAMETER_WRITE)
   deleteRange(
     @Param('id', uuidPipe) id: string,
     @Body(new ZodValidationPipe(deleteWithReasonSchema)) body: DeleteWithReasonInput,
