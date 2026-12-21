@@ -23,13 +23,19 @@ describe('conversion CDF / USD', () => {
 
 describe('settleTender', () => {
   const base = { baseCurrency: 'CDF', cdfPerUsd: '2850', method: 'CASH' as const };
-  it('3 USD pour 7 800 CDF dus : 7 800 imputés, 750 CDF de monnaie', () => {
+  it('3 USD pour 7 800 CDF dus (2,74 USD) : 7 800 imputés, 0,26 USD de monnaie rendue en dollars', () => {
     expect(settleTender({ ...base, tenderedCents: 300, currency: 'USD', balanceCents: 780000 })).toEqual({
       ok: true,
       convertedCents: 855000,
       appliedCents: 780000,
-      changeCents: 75000,
+      changeCents: 26,
     });
+  });
+  it('50 USD pour 37,50 USD dus : 12,50 USD rendus', () => {
+    expect(settleTender({ ...base, tenderedCents: 5000, currency: 'USD', balanceCents: 10687500 })).toMatchObject({ appliedCents: 10687500, changeCents: 1250 });
+  });
+  it('montant exact en dollars : aucune monnaie', () => {
+    expect(settleTender({ ...base, tenderedCents: 274, currency: 'USD', balanceCents: 780000 })).toMatchObject({ appliedCents: 780000, changeCents: 0 });
   });
   it('paiement partiel en dollars', () => {
     expect(settleTender({ ...base, tenderedCents: 100, currency: 'USD', balanceCents: 780000 })).toMatchObject({ appliedCents: 285000, changeCents: 0 });
@@ -52,7 +58,7 @@ describe('espèces attendues', () => {
     openingFloat: { toFixed: () => '50000.00' },
     openingFloatSecondary: { toFixed: () => '20.00' },
   } as never;
-  it('fond + espèces par devise − monnaie rendue en CDF', () => {
+  it('fond + espèces par devise − monnaie rendue dans chaque devise', () => {
     const r = expectedCash(session, {
       byMethod: [
         { method: 'CASH', currency: 'CDF', count: 1, tendered: '10000.00', applied: '7800.00' },
@@ -60,9 +66,10 @@ describe('espèces attendues', () => {
         { method: 'MOBILE_MONEY', currency: 'CDF', count: 1, tendered: '5000.00', applied: '5000.00' },
       ],
       cancelledCount: 0,
-      changeCents: 220000 + 75000,
+      changeCents: 220000,
+      changeSecondaryCents: 26,
     });
-    expect(r).toEqual({ baseCents: 5000000 + 1000000 - 295000, secondaryCents: 2300 });
+    expect(r).toEqual({ baseCents: 5000000 + 1000000 - 220000, secondaryCents: 2000 + 300 - 26 });
   });
   it('les rétrocessions versées en espèces sortent de la caisse, dans leur devise', () => {
     const r = expectedCash(session, {

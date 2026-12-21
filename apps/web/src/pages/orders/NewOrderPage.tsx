@@ -31,7 +31,8 @@ export function NewOrderPage() {
   const navigate = useNavigate();
   const create = useCreateOrder();
   const settings = useQuery(settingsQuery);
-  const currency = settings.data?.currency;
+  // Tarifs du catalogue : dans leur devise de saisie (convertis en devise de base sur la facture).
+  const currency = settings.data?.priceCurrency;
 
   const [patient, setPatient] = useState<PatientDto | null>(null);
   const [priority, setPriority] = useState<OrderPriority>('ROUTINE');

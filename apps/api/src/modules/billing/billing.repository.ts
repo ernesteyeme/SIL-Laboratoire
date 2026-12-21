@@ -137,10 +137,12 @@ export class BillingRepository {
     byMethod: { method: PaymentMethod; currency: string; count: number; tendered: string; applied: string }[];
     cancelledCount: number;
     changeCents: number;
+    changeSecondaryCents: number;
     cashPayouts: { currency: string; count: number; amount: string }[];
     cashOperations: { direction: 'IN' | 'OUT'; currency: string; count: number; amount: string }[];
   }> {
-    const [groups, cancelledCount, change, payouts, operations] = await Promise.all([
+    const [session, groups, cancelledCount, change, payouts, operations] = await Promise.all([
+      db.cashSession.findUnique({ where: { id: sessionId }, select: { baseCurrency: true } }),
       db.payment.groupBy({
         by: ['method', 'currency'],
         where: { cashSessionId: sessionId, cancelledAt: null },
@@ -149,7 +151,12 @@ export class BillingRepository {
         orderBy: [{ method: 'asc' }, { currency: 'asc' }],
       }),
       db.payment.count({ where: { cashSessionId: sessionId, cancelledAt: { not: null } } }),
-      db.payment.aggregate({ where: { cashSessionId: sessionId, cancelledAt: null }, _sum: { changeAmount: true } }),
+      db.payment.groupBy({
+        by: ['changeCurrency'],
+        where: { cashSessionId: sessionId, cancelledAt: null },
+        _sum: { changeAmount: true },
+        orderBy: { changeCurrency: 'asc' },
+      }),
       db.prescriberPayout.groupBy({
         by: ['currency'],
         where: { cashSessionId: sessionId, method: 'CASH', status: 'RECORDED' },
@@ -174,7 +181,13 @@ export class BillingRepository {
         applied: g._sum.amount?.toFixed(2) ?? '0.00',
       })),
       cancelledCount,
-      changeCents: toCents(change._sum.changeAmount?.toFixed(2) ?? '0'),
+      // Monnaie rendue par devise : devise de base d'un côté, devise secondaire de l'autre.
+      changeCents: change
+        .filter((c) => c.changeCurrency === session?.baseCurrency)
+        .reduce((sum, c) => sum + toCents(c._sum.changeAmount?.toFixed(2) ?? '0'), 0),
+      changeSecondaryCents: change
+        .filter((c) => c.changeCurrency !== session?.baseCurrency)
+        .reduce((sum, c) => sum + toCents(c._sum.changeAmount?.toFixed(2) ?? '0'), 0),
       cashPayouts: payouts.map((p) => ({
         currency: p.currency,
         count: p._count._all,

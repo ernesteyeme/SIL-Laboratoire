@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   computeAge,
   computeInvoiceTotals,
+  convertCents,
   formatPatientName,
   formatPrescriberName,
   fromCents,
@@ -11,6 +12,7 @@ import {
   type CancelPaymentInput,
   type InvoiceDetailDto,
   type PaymentInput,
+  type ReceiptDisplayDto,
   type ReceiptDto,
   type ReceiptPatientInfoDto,
 } from '@lims/shared';
@@ -41,6 +43,7 @@ function paymentAuditView(p: Payment) {
     tenderedAmount: money(p.tenderedAmount),
     exchangeRate: p.exchangeRate ? p.exchangeRate.toFixed(4) : null,
     changeAmount: money(p.changeAmount),
+    changeCurrency: p.changeCurrency,
     method: p.method,
     reference: p.reference,
     receivedById: p.receivedById,
@@ -66,7 +69,7 @@ export class PaymentsService {
   /**
    * Encaissement sur la session de caisse ouverte de l'utilisateur.
    * Montant remis dans la devise de base ou la devise secondaire (taux du jour figé) ;
-   * en espèces, l'excédent est rendu en devise de base.
+   * en espèces, l'excédent est rendu dans la devise remise.
    */
   async pay(invoiceId: string, input: PaymentInput, actor: RequestUser): Promise<{ invoice: InvoiceDetailDto; paymentId: string }> {
     const paymentId = await this.prisma.$transaction(async (tx) => {
@@ -133,6 +136,8 @@ export class PaymentsService {
           tenderedAmount: fromCents(toCents(input.amount)),
           exchangeRate: rate ? rate.cdfPerUsd : null,
           changeAmount: fromCents(settled.changeCents),
+          // Monnaie rendue dans la devise remise
+          changeCurrency: currency,
           method: input.method,
           reference: input.reference ?? null,
           receivedById: actor.id,
@@ -149,7 +154,7 @@ export class PaymentsService {
         after: paymentAuditView(payment),
         reason: `Encaissement ${PAYMENT_METHOD_LABELS[input.method]} ${fromCents(toCents(input.amount))} ${currency} sur ${invoice.number} (session ${session.number})${
           rate ? `, taux ${rate.cdfPerUsd.toFixed(4)} CDF/USD` : ''
-        }${settled.changeCents > 0 ? `, monnaie rendue ${fromCents(settled.changeCents)} ${session.baseCurrency}` : ''}`,
+        }${settled.changeCents > 0 ? `, monnaie rendue ${fromCents(settled.changeCents)} ${currency}` : ''}`,
       });
       await this.audit.record(tx, {
         action: 'UPDATE',
@@ -217,10 +222,12 @@ export class PaymentsService {
       this.lab.settings(),
       this.lab.userNames([payment.receivedById]),
     ]);
+    const paymentDto = toPaymentDto(payment, names);
     return {
-      payment: toPaymentDto(payment, names),
+      payment: paymentDto,
       invoice,
       patientInfo: await this.receiptPatientInfo(invoice.orderId, settings.timezone),
+      display: await this.receiptDisplay(invoice, paymentDto.currency, paymentDto.exchangeRate, settings.currency),
       lab: {
         name: settings.name,
         address: settings.address,
@@ -230,6 +237,60 @@ export class PaymentsService {
         secondaryCurrency: secondaryCurrencyFor(settings.currency, settings.secondaryCurrencyEnabled),
         reportFooter: settings.reportFooter,
       },
+    };
+  }
+
+  /**
+   * Montants du reçu dans la devise remise par le patient. Les tarifs d'origine (ex. USD) sont repris tels quels ;
+   * les autres montants sont convertis au taux figé sur la facture, à défaut au taux du paiement.
+   */
+  private async receiptDisplay(
+    invoice: InvoiceDetailDto,
+    currency: string,
+    paymentRate: string | null,
+    baseCurrency: string,
+  ): Promise<ReceiptDisplayDto> {
+    const same = {
+      currency: baseCurrency,
+      rate: null,
+      lines: invoice.lines.map((l) => ({ id: l.id, label: l.label, amount: l.amount })),
+      totalAmount: invoice.totalAmount,
+      discountAmount: invoice.discountAmount,
+      thirdPartyAmount: invoice.thirdPartyAmount,
+      patientAmount: invoice.patientAmount,
+      paidAmount: invoice.paidAmount,
+      balance: invoice.balance,
+    };
+    if (currency === baseCurrency) return same;
+    const row = await this.prisma.invoice.findUnique({
+      where: { id: invoice.id },
+      select: { priceCurrency: true, priceRate: true, lines: { select: { id: true, priceAmount: true } } },
+    });
+    const originalPrices = row?.priceCurrency === currency && row.priceRate ? row : null;
+    const rate = originalPrices ? originalPrices.priceRate!.toFixed(4) : paymentRate;
+    if (!rate) return same;
+    const conv = (amount: string) => convertCents(toCents(amount), baseCurrency, currency, rate);
+    const priceOf = new Map<string, { toFixed(dp: number): string } | null>((originalPrices?.lines ?? []).map((l) => [l.id, l.priceAmount]));
+    const lines = invoice.lines.map((l) => {
+      const original = priceOf.get(l.id);
+      return { id: l.id, label: l.label, cents: original ? toCents(original.toFixed(2)) : conv(l.amount) };
+    });
+    const total = lines.reduce((s, l) => s + l.cents, 0);
+    const discount = conv(invoice.discountAmount);
+    const thirdParty = conv(invoice.thirdPartyAmount);
+    const patient = Math.max(total - discount - thirdParty, 0);
+    const settled = toCents(invoice.balance) === 0;
+    const paid = settled ? patient : Math.min(conv(invoice.paidAmount), patient);
+    return {
+      currency,
+      rate,
+      lines: lines.map((l) => ({ id: l.id, label: l.label, amount: fromCents(l.cents) })),
+      totalAmount: fromCents(total),
+      discountAmount: fromCents(discount),
+      thirdPartyAmount: fromCents(thirdParty),
+      patientAmount: fromCents(patient),
+      paidAmount: fromCents(paid),
+      balance: fromCents(settled ? 0 : patient - paid),
     };
   }
 

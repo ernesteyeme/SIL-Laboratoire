@@ -41,6 +41,11 @@ export const labSettingsSchema = z
     requirePaymentBeforeCollection: z.boolean().default(false),
     /** Caisse bi-devise CDF/USD : la devise de base (tarifs, comptabilité) est `currency`, l'autre est acceptée au taux du jour. */
     secondaryCurrencyEnabled: z.boolean().default(false),
+    /**
+     * Devise de saisie des tarifs du catalogue (absent = inchangée). Si c'est la devise secondaire (ex. USD),
+     * les tarifs sont convertis en devise de base au taux du jour à l'enregistrement de la demande.
+     */
+    priceCurrency: z.enum(['CDF', 'USD']).nullable().optional(),
     /** Format du code patient automatique (absent = inchangé) */
     patientCodePattern: z.string().trim().toUpperCase().max(40).optional(),
     /** Remise à zéro du numéro d'ordre (absent = inchangée) */
@@ -65,6 +70,10 @@ export const labSettingsSchema = z
   .refine((d) => !d.secondaryCurrencyEnabled || d.currency === 'CDF' || d.currency === 'USD', {
     message: 'La caisse bi-devise exige une devise de base CDF ou USD.',
     path: ['secondaryCurrencyEnabled'],
+  })
+  .refine((d) => !d.priceCurrency || d.priceCurrency === d.currency || (d.secondaryCurrencyEnabled && (d.currency === 'CDF' || d.currency === 'USD')), {
+    message: 'Des tarifs dans une autre devise que la devise de base exigent la caisse bi-devise CDF/USD.',
+    path: ['priceCurrency'],
   });
 
 export type LabSettingsInput = z.infer<typeof labSettingsSchema>;
@@ -88,6 +97,8 @@ export interface LabSettingsDto {
   secondaryCurrencyEnabled: boolean;
   /** Devise secondaire effective (CDF ou USD), null si caisse mono-devise */
   secondaryCurrency: string | null;
+  /** Devise de saisie des tarifs du catalogue (devise de base ou devise secondaire) */
+  priceCurrency: string;
   patientCodePattern: string;
   patientCodeReset: PatientCodeReset;
   /** Code qui sera attribué au prochain patient enregistré */

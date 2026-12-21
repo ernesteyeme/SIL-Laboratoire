@@ -189,17 +189,20 @@ export class LedgerService {
     const amount = cents(p.amount);
     const change = cents(p.changeAmount);
     const foreign = p.currency !== base;
+    // Monnaie rendue dans la devise remise (v1.40.3) : la trésorerie en devise ne garde que le net remis.
+    // Paiements antérieurs : monnaie rendue en devise de base, sortie de la caisse en devise de base.
+    const changeInBase = p.changeCurrency === base;
     const t = treasuryFor(p.method, p.currency, base);
     const lines: LineSpec[] = [
       {
         account: t.account,
         label: `${PAYMENT_METHOD_LABELS[p.method]} ${p.currency}`,
-        debit: foreign ? amount + change : amount,
+        debit: foreign && changeInBase ? amount + change : amount,
         currency: foreign ? p.currency : null,
-        foreign: foreign ? cents(p.tenderedAmount) : null,
+        foreign: foreign ? cents(p.tenderedAmount) - (changeInBase ? 0 : change) : null,
       },
     ];
-    if (foreign && change > 0) lines.push({ account: SYSTEM_ACCOUNTS.CASH_BASE, label: 'Monnaie rendue', credit: change });
+    if (foreign && changeInBase && change > 0) lines.push({ account: SYSTEM_ACCOUNTS.CASH_BASE, label: 'Monnaie rendue', credit: change });
     lines.push({ account: SYSTEM_ACCOUNTS.REVENUE, label: `Facture ${p.invoice.number}`, credit: amount });
     await this.createEntry(db, {
       journal: t.journal,

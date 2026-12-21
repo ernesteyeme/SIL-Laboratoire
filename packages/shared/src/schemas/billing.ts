@@ -119,7 +119,10 @@ export interface PaymentDto {
   /** Taux appliqué (CDF pour 1 USD) si la devise remise n'est pas la devise de base */
   exchangeRate: string | null;
   /** Monnaie rendue, en devise de base */
+  /** Monnaie rendue, dans la devise `changeCurrency` */
   changeAmount: string;
+  /** Devise de la monnaie rendue : la devise remise (avant la v1.40.3, toujours la devise de base) */
+  changeCurrency: string;
   method: PaymentMethod;
   reference: string | null;
   receivedAt: string;
@@ -197,7 +200,10 @@ export interface CashSessionDto {
   countedCashSecondary: string | null;
   differenceSecondary: string | null;
   /** Monnaie rendue (devise de base) */
+  /** Monnaie rendue en devise de base */
   totalChange: string;
+  /** Monnaie rendue en devise secondaire (null si caisse mono-devise) */
+  totalChangeSecondary: string | null;
   closingNote: string | null;
   totals: MethodTotalDto[];
   totalCollected: string;
@@ -234,10 +240,28 @@ export interface ReceiptPatientInfoDto {
   appointmentAt: string | null;
 }
 
+/**
+ * Montants du reçu dans la devise remise par le patient. Si elle diffère de la devise de base, les tarifs
+ * d'origine (ex. USD) sont repris tels quels et les autres montants convertis au taux de la facture.
+ */
+export interface ReceiptDisplayDto {
+  currency: string;
+  /** Taux « CDF pour 1 USD » utilisé pour la conversion (null : devise de base, aucun calcul) */
+  rate: string | null;
+  lines: { id: string; label: string; amount: string }[];
+  totalAmount: string;
+  discountAmount: string;
+  thirdPartyAmount: string;
+  patientAmount: string;
+  paidAmount: string;
+  balance: string;
+}
+
 export interface ReceiptDto {
   payment: PaymentDto;
   invoice: InvoiceDetailDto;
   patientInfo: ReceiptPatientInfoDto;
+  display: ReceiptDisplayDto;
   lab: {
     name: string;
     address: string | null;
