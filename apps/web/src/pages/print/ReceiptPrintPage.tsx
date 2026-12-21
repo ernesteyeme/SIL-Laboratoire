@@ -4,7 +4,7 @@ import { useParams } from 'react-router-dom';
 import { PAYMENT_METHOD_LABELS, SEX_LABELS } from '@lims/shared';
 import { PrintTitle, useLabPrintHeader } from '@/components/print/LabPrintHeader';
 import { receiptQuery } from '@/features/billing';
-import { formatMoney } from '@/lib/utils';
+import { formatDateTime, formatMoney } from '@/lib/utils';
 import { PrintShell } from './PrintShell';
 
 const MUTED = '#4b5563';
@@ -31,7 +31,7 @@ export function ReceiptPrintPage() {
           {lab.header}
           <PrintTitle
             title="REÇU DE PAIEMENT"
-            date=""
+            date={formatDateTime(data.payment.receivedAt)}
             subtitle={
               data.payment.cancelledAt ? (
                 <p className="text-center font-bold" style={{ color: '#b91c1c', fontSize: '10pt' }}>
