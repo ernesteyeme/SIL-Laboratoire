@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
+  computeAge,
   computeInvoiceTotals,
+  formatPatientName,
+  formatPrescriberName,
   fromCents,
   PAYMENT_METHOD_LABELS,
   secondaryCurrencyFor,
@@ -9,13 +12,15 @@ import {
   type InvoiceDetailDto,
   type PaymentInput,
   type ReceiptDto,
+  type ReceiptPatientInfoDto,
 } from '@lims/shared';
 import type { Payment } from '../../generated/prisma/client';
 import { AuditService } from '../../core/audit/audit.service';
 import { LabContextService } from '../../core/common/lab-context.service';
 import type { RequestUser } from '../../core/context/request-context';
 import { BusinessRuleError, NotFoundError } from '../../core/errors/domain.exception';
-import { NumberingService } from '../../core/numbering/numbering.service';
+import { labPeriods, NumberingService } from '../../core/numbering/numbering.service';
+import { dateToIso } from '../../core/common/values';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { BillingRepository } from './billing.repository';
@@ -215,6 +220,7 @@ export class PaymentsService {
     return {
       payment: toPaymentDto(payment, names),
       invoice,
+      patientInfo: await this.receiptPatientInfo(invoice.orderId, settings.timezone),
       lab: {
         name: settings.name,
         address: settings.address,
@@ -224,6 +230,45 @@ export class PaymentsService {
         secondaryCurrency: secondaryCurrencyFor(settings.currency, settings.secondaryCurrencyEnabled),
         reportFooter: settings.reportFooter,
       },
+    };
+  }
+
+  /** Mêmes informations patient / demande que sur le bon de résultats (voir ReportsService.compose). */
+  private async receiptPatientInfo(orderId: string, tz: string): Promise<ReceiptPatientInfoDto> {
+    const order = await this.prisma.labOrder.findUnique({
+      where: { id: orderId },
+      include: {
+        patient: true,
+        prescriber: true,
+        samples: { select: { number: true, collectedAt: true, replacedBy: { select: { id: true } } } },
+        items: { select: { exam: { select: { turnaroundHours: true } } } },
+      },
+    });
+    if (!order) throw new NotFoundError('Demande', orderId);
+    const samples = order.samples.filter((s) => !s.replacedBy);
+    const firstCollected = samples
+      .map((s) => s.collectedAt)
+      .filter((d): d is Date => !!d)
+      .sort((a, b) => a.getTime() - b.getTime())[0];
+    const birth = dateToIso(order.patient.birthDate);
+    const longestTurnaround = Math.max(0, ...order.items.map((i) => i.exam.turnaroundHours));
+    const appointment = order.items.length > 0 ? new Date(order.createdAt.getTime() + longestTurnaround * 3600_000) : undefined;
+    const fmt = (d: Date | undefined) =>
+      d ? new Intl.DateTimeFormat('fr-FR', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' }).format(d) : null;
+    return {
+      fullName: formatPatientName(order.patient),
+      code: order.patient.externalId || order.patient.code,
+      sex: order.patient.sex,
+      birthDate: order.patient.birthDate ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', dateStyle: 'short' }).format(order.patient.birthDate) : null,
+      age: birth
+        ? computeAge(birth, labPeriods(firstCollected ?? new Date(), tz).isoDate).label + (order.patient.birthDateEstimated ? ' (estimé)' : '')
+        : null,
+      sampleNumber: [...new Set(samples.map((s) => s.number))].join(', ') || order.number,
+      facility: order.facilityName,
+      prescriber: order.prescriber ? formatPrescriberName(order.prescriber) : null,
+      collectedAt: fmt(firstCollected),
+      clinicalInfo: order.clinicalInfo,
+      appointmentAt: fmt(appointment),
     };
   }
 }
