@@ -103,7 +103,7 @@ export function ExamDetailPage() {
       )}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-4">
-        {exam.price !== null && <Info label="Tarif" value={formatMoney(exam.price, settings.data?.currency)} />}
+        {exam.price !== null && <Info label="Tarif" value={formatMoney(exam.price, settings.data?.priceCurrency)} />}
         <Info label="Délai de rendu" value={formatTurnaround(exam.turnaroundHours)} />
         <Info label="Paramètres actifs" value={String(activeParams.length)} />
         <Info label="Dernière modification" value={formatDateTime(exam.updatedAt)} />
@@ -381,7 +381,7 @@ function EditExamModal({
         </SelectField>
         {exam.price !== null && (
           <TextField
-            label={`Tarif (${settings.data?.currency ?? 'CDF'})`}
+            label={`Tarif (${settings.data?.priceCurrency ?? 'CDF'})`}
             inputMode="decimal"
             readOnly={!canEditPrice}
             className={canEditPrice ? undefined : 'bg-slate-100 text-slate-500'}

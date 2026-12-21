@@ -186,7 +186,7 @@ function ExamsTab() {
                     <td className="px-4 py-3 text-slate-600">{e.section.name}</td>
                     <td className="px-4 py-3 text-slate-600">{e.sampleType.name}</td>
                     {showPrices && (
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{e.price !== null ? formatMoney(e.price, settings.data?.currency) : '—'}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{e.price !== null ? formatMoney(e.price, settings.data?.priceCurrency) : '—'}</td>
                     )}
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatTurnaround(e.turnaroundHours)}</td>
                     <td className="px-4 py-3 text-right">
@@ -286,7 +286,7 @@ function CreateExamModal({ open, onClose }: { open: boolean; onClose: () => void
         </SelectField>
         {showPrices ? (
           <TextField
-            label={`Tarif (${settings.data?.currency ?? 'CDF'})`}
+            label={`Tarif (${settings.data?.priceCurrency ?? 'CDF'})`}
             required
             inputMode="decimal"
             error={errors.price?.message}

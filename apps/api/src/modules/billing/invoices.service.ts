@@ -26,7 +26,10 @@ import { toInvoiceDetail, toInvoiceListItem } from './billing.mapper';
 export interface InvoiceLineSource {
   orderItemId: string;
   label: string;
+  /** Montant en devise de base */
   amount: string;
+  /** Tarif d'origine dans la devise des tarifs, si elle diffère de la devise de base */
+  priceAmount?: string | null;
 }
 
 const money = (d: { toFixed(dp: number): string }) => d.toFixed(2);
@@ -43,6 +46,8 @@ export function invoiceAuditView(i: Invoice) {
     thirdPartyAmount: money(i.thirdPartyAmount),
     patientAmount: money(i.patientAmount),
     paidAmount: money(i.paidAmount),
+    priceCurrency: i.priceCurrency,
+    priceRate: i.priceRate ? i.priceRate.toFixed(4) : null,
   };
 }
 
@@ -69,7 +74,17 @@ export class InvoicesService {
   /** Appelé par la création d'une demande, dans la même transaction. */
   async createForOrder(
     tx: Db,
-    params: { orderId: string; patientId: string; lines: InvoiceLineSource[]; payerName: string | null; coveragePercent: number; timeZone: string },
+    params: {
+      orderId: string;
+      patientId: string;
+      lines: InvoiceLineSource[];
+      payerName: string | null;
+      coveragePercent: number;
+      timeZone: string;
+      /** Devise des tarifs et taux « CDF pour 1 USD » utilisé, si les tarifs ne sont pas en devise de base */
+      priceCurrency?: string | null;
+      priceRate?: string | null;
+    },
   ): Promise<Invoice> {
     const totals = computeInvoiceTotals({
       lineCents: params.lines.map((l) => toCents(l.amount)),
@@ -85,6 +100,8 @@ export class InvoicesService {
         totalAmount: fromCents(totals.totalCents),
         payerName: params.payerName,
         coveragePercent: params.coveragePercent,
+        priceCurrency: params.priceCurrency ?? null,
+        priceRate: params.priceRate ?? null,
         thirdPartyAmount: fromCents(totals.thirdPartyCents),
         patientAmount: fromCents(totals.patientCents),
         status: totals.status,
@@ -92,7 +109,7 @@ export class InvoicesService {
       tx,
     );
     await this.repo.createLines(
-      params.lines.map((l) => ({ invoiceId: invoice.id, orderItemId: l.orderItemId, label: l.label, amount: l.amount })),
+      params.lines.map((l) => ({ invoiceId: invoice.id, orderItemId: l.orderItemId, label: l.label, amount: l.amount, priceAmount: l.priceAmount ?? null })),
       tx,
     );
     await this.audit.record(tx, { action: 'CREATE', entity: 'Invoice', entityId: invoice.id, after: invoiceAuditView(invoice) });

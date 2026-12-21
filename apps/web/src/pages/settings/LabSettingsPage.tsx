@@ -40,6 +40,7 @@ const FIELDS = [
   'timezone',
   'requirePaymentBeforeCollection',
   'secondaryCurrencyEnabled',
+  'priceCurrency',
   'patientCodePattern',
   'patientCodeReset',
   'professionOptions',
@@ -64,6 +65,7 @@ function toFormValues(s: LabSettingsDto): LabSettingsInput {
     timezone: s.timezone,
     requirePaymentBeforeCollection: s.requirePaymentBeforeCollection,
     secondaryCurrencyEnabled: s.secondaryCurrencyEnabled,
+    priceCurrency: s.priceCurrency === 'CDF' || s.priceCurrency === 'USD' ? s.priceCurrency : undefined,
     patientCodePattern: s.patientCodePattern,
     patientCodeReset: s.patientCodeReset,
     professionOptions: s.professionOptions,
@@ -211,12 +213,25 @@ export function LabSettingsPage() {
             <span>
               <span className="font-medium text-slate-800">Caisse bi-devise CDF / USD</span>
               <span className="block text-slate-500">
-                Les tarifs restent dans la devise de base ; l’autre devise est acceptée à la caisse au taux du jour, saisi par un
-                administrateur ou le comptable. Les fonds et comptages de caisse sont tenus séparément pour chaque devise.
+                L’autre devise est acceptée à la caisse au taux du jour, saisi par un administrateur ou le comptable. Les fonds et
+                comptages de caisse sont tenus séparément pour chaque devise.
               </span>
               {errors.secondaryCurrencyEnabled?.message && <span className="block text-red-700">{errors.secondaryCurrencyEnabled.message}</span>}
             </span>
           </label>
+          {watch('secondaryCurrencyEnabled') && (watch('currency') === 'CDF' || watch('currency') === 'USD') && (
+            <div className="mt-4 max-w-md">
+              <SelectField
+                label="Devise des tarifs du catalogue"
+                hint="Si les tarifs sont dans l’autre devise que la devise de base, ils sont convertis en devise de base au taux du jour à l’enregistrement de la demande (la comptabilité reste en devise de base). Changer cette devise ne convertit pas les tarifs existants : ressaisissez-les."
+                error={errors.priceCurrency?.message}
+                {...register('priceCurrency')}
+              >
+                <option value="CDF">CDF (francs congolais)</option>
+                <option value="USD">USD (dollars américains)</option>
+              </SelectField>
+            </div>
+          )}
         </Card>
 
         <Card className="p-6">

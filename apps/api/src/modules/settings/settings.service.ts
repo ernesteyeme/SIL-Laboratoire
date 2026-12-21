@@ -3,7 +3,7 @@ import {
   DEFAULT_PATIENT_CATEGORY_OPTIONS,
   DEFAULT_PROFESSION_OPTIONS,
   DEFAULT_SAMPLING_PLACE_OPTIONS,
-  LAB_LOGO_MAX_BYTES, secondaryCurrencyFor, type LabLogoInput, type LabSettingsDto, type LabSettingsInput, type PatientCodeReset } from '@lims/shared';
+  LAB_LOGO_MAX_BYTES, priceCurrencyFor, secondaryCurrencyFor, type LabLogoInput, type LabSettingsDto, type LabSettingsInput, type PatientCodeReset } from '@lims/shared';
 import type { LabSettings } from '../../generated/prisma/client';
 import { AuditService } from '../../core/audit/audit.service';
 import { changedFields } from '../../core/audit/audit-serializer';
@@ -53,6 +53,8 @@ export class SettingsService {
           timezone: input.timezone,
           requirePaymentBeforeCollection: input.requirePaymentBeforeCollection,
           secondaryCurrencyEnabled: input.secondaryCurrencyEnabled,
+          // Devise des tarifs : modifiée seulement si elle est transmise ; la devise de base est enregistrée comme null.
+          ...(input.priceCurrency !== undefined ? { priceCurrency: input.priceCurrency && input.priceCurrency !== input.currency ? input.priceCurrency : null } : {}),
           // Format du code patient : modifié seulement s'il est transmis
           ...(input.professionOptions !== undefined ? { professionOptions: input.professionOptions } : {}),
           ...(input.samplingPlaceOptions !== undefined ? { samplingPlaceOptions: input.samplingPlaceOptions } : {}),
@@ -196,6 +198,7 @@ function toDto(s: LabSettings): Omit<LabSettingsDto, 'nextPatientCode' | 'hasLog
     requirePaymentBeforeCollection: s.requirePaymentBeforeCollection,
     secondaryCurrencyEnabled: s.secondaryCurrencyEnabled,
     secondaryCurrency: secondaryCurrencyFor(s.currency, s.secondaryCurrencyEnabled),
+    priceCurrency: priceCurrencyFor(s.currency, s.secondaryCurrencyEnabled, s.priceCurrency),
     patientCodePattern: s.patientCodePattern,
     patientCodeReset: s.patientCodeReset as PatientCodeReset,
     ...patientOptionLists(s),

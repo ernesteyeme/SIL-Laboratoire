@@ -67,6 +67,15 @@ export function computeInvoiceTotals(input: InvoiceTotalsInput): InvoiceTotals {
 // ---------------------------------------------------------------------------
 
 /** Devise secondaire acceptée en caisse (null si la caisse n'est pas bi-devise). */
+/**
+ * Devise de saisie des tarifs du catalogue : la devise enregistrée si elle est la devise de base
+ * ou la devise secondaire active, sinon la devise de base.
+ */
+export function priceCurrencyFor(baseCurrency: string, secondaryEnabled: boolean, stored: string | null | undefined): string {
+  if (stored && stored === secondaryCurrencyFor(baseCurrency, secondaryEnabled)) return stored;
+  return baseCurrency;
+}
+
 export function secondaryCurrencyFor(baseCurrency: string, enabled: boolean): string | null {
   if (!enabled) return null;
   if (baseCurrency === 'CDF') return 'USD';

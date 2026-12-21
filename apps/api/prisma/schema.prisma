@@ -153,6 +153,9 @@ model LabSettings {
   requirePaymentBeforeCollection Boolean @default(false) @map("require_payment_before_collection")
   /// Caisse bi-devise CDF/USD (devise de base = currency, l'autre au taux du jour).
   secondaryCurrencyEnabled       Boolean @default(false) @map("secondary_currency_enabled")
+  /// Devise de saisie des tarifs du catalogue (null : devise de base). Si elle diffère de la devise de base,
+  /// les tarifs sont convertis en devise de base au taux du jour à l'enregistrement de la demande.
+  priceCurrency                  String? @map("price_currency") @db.VarChar(3)
   /// Format du code patient automatique (texte libre + balises {AAAA} {AA} {MM} {JJ} {NNN…}).
   patientCodePattern             String  @default("PAT-{NNNNNN}") @map("patient_code_pattern") @db.VarChar(40)
   /// Remise à zéro du numéro d'ordre : NEVER, YEARLY, MONTHLY, DAILY.
@@ -603,6 +606,9 @@ model Invoice {
   discountReason     String?       @map("discount_reason") @db.VarChar(500)
   payerName          String?       @map("payer_name") @db.VarChar(150)
   coveragePercent    Int           @default(0) @map("coverage_percent")
+  /// Devise des tarifs au moment de la facturation (null : devise de base) et taux « CDF pour 1 USD » utilisé
+  priceCurrency      String?       @map("price_currency") @db.VarChar(3)
+  priceRate          Decimal?      @map("price_rate") @db.Decimal(14, 4)
   thirdPartyAmount   Decimal       @map("third_party_amount") @db.Decimal(12, 2)
   patientAmount      Decimal       @map("patient_amount") @db.Decimal(12, 2)
   paidAmount         Decimal       @default(0) @map("paid_amount") @db.Decimal(12, 2)
@@ -629,6 +635,8 @@ model InvoiceLine {
   orderItemId String? @unique @map("order_item_id") @db.Uuid
   label       String  @db.VarChar(200)
   amount      Decimal @db.Decimal(12, 2)
+  /// Tarif d'origine dans la devise des tarifs (Invoice.priceCurrency), avant conversion
+  priceAmount Decimal? @map("price_amount") @db.Decimal(12, 2)
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
 

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { canSeePrices, type Role } from '@lims/shared';
+import { canSeePrices, convertCents, fromCents, priceCurrencyFor, toCents, type Role } from '@lims/shared';
 import type { CancelOrderInput, CreateOrderInput, ListOrdersQuery, OrderDetailDto, OrderListItemDto, Paginated } from '@lims/shared';
 import { AuditService } from '../../core/audit/audit.service';
 import { LabContextService } from '../../core/common/lab-context.service';
@@ -9,6 +9,7 @@ import { BusinessRuleError, NotFoundError } from '../../core/errors/domain.excep
 import { NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 import { SectionAccessService } from '../../core/security/section-access.service';
+import { ExchangeRatesService } from '../billing/exchange-rates.service';
 import { InvoicesService } from '../billing/invoices.service';
 import { computeOrderStatus } from './order-status';
 import { sampleUserIds, toOrderDetail, toOrderListItem } from './orders.mapper';
@@ -24,6 +25,7 @@ export class OrdersService {
     private readonly lab: LabContextService,
     private readonly audit: AuditService,
     private readonly sections: SectionAccessService,
+    private readonly rates: ExchangeRatesService,
   ) {}
 
   async list(query: ListOrdersQuery, actor: RequestUser): Promise<Paginated<OrderListItemDto>> {
@@ -98,6 +100,23 @@ export class OrdersService {
           );
         }
 
+        // Tarifs saisis dans la devise secondaire (ex. USD) : conversion en devise de base au taux du jour,
+        // figée sur la demande et la facture (la comptabilité reste en devise de base).
+        const priceCurrency = priceCurrencyFor(settings.currency, settings.secondaryCurrencyEnabled, settings.priceCurrency);
+        let priceRate: string | null = null;
+        if (priceCurrency !== settings.currency) {
+          const rate = await this.rates.today(tx);
+          if (!rate) {
+            throw new BusinessRuleError(
+              'RATE_REQUIRED',
+              `Les tarifs sont en ${priceCurrency} : saisissez d'abord le taux du jour (Caisse) pour enregistrer la demande.`,
+            );
+          }
+          priceRate = rate.cdfPerUsd.toFixed(4);
+        }
+        const basePrice = (price: { toFixed(dp: number): string }): string =>
+          priceRate ? fromCents(convertCents(toCents(price.toFixed(2)), priceCurrency, settings.currency, priceRate)) : price.toFixed(2);
+
         const order = await this.repo.createOrder(
           {
             number: await this.numbering.orderNumber(tx, settings.timezone),
@@ -117,7 +136,7 @@ export class OrdersService {
         const byType = new Map<string, typeof exams>();
         for (const exam of exams) byType.set(exam.sampleTypeId, [...(byType.get(exam.sampleTypeId) ?? []), exam]);
 
-        const lines: { orderItemId: string; label: string; amount: string }[] = [];
+        const lines: { orderItemId: string; label: string; amount: string; priceAmount: string | null }[] = [];
         const sampleNumbers: string[] = [];
         for (const [sampleTypeId, group] of byType) {
           const sample = await this.repo.createSample(
@@ -132,12 +151,17 @@ export class OrdersService {
                 examId: exam.id,
                 examCode: exam.code,
                 examName: exam.name,
-                unitPrice: exam.price,
+                unitPrice: basePrice(exam.price),
                 sampleId: sample.id,
               },
               tx,
             );
-            lines.push({ orderItemId: item.id, label: `${exam.code} — ${exam.name}`, amount: exam.price.toFixed(2) });
+            lines.push({
+              orderItemId: item.id,
+              label: `${exam.code} — ${exam.name}`,
+              amount: basePrice(exam.price),
+              priceAmount: priceRate ? exam.price.toFixed(2) : null,
+            });
           }
         }
 
@@ -148,6 +172,8 @@ export class OrdersService {
           payerName: input.payerName ?? null,
           coveragePercent: input.coveragePercent,
           timeZone: settings.timezone,
+          priceCurrency: priceRate ? priceCurrency : null,
+          priceRate,
         });
 
         await this.audit.record(tx, {
@@ -162,7 +188,8 @@ export class OrdersService {
             priority: order.priority,
             clinicalInfo: order.clinicalInfo,
             facilityName: order.facilityName,
-            exams: exams.map((e) => ({ code: e.code, price: e.price.toFixed(2) })),
+            exams: exams.map((e) => ({ code: e.code, price: e.price.toFixed(2), ...(priceRate ? { priceCurrency, billed: basePrice(e.price) } : {}) })),
+            ...(priceRate ? { exchangeRate: priceRate } : {}),
             samples: sampleNumbers,
             invoice: invoice.number,
           },

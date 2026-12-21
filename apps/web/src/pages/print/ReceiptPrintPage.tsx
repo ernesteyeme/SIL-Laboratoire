@@ -15,6 +15,8 @@ export function ReceiptPrintPage() {
   const { data, isLoading, error } = useQuery(receiptQuery(paymentId));
   const lab = useLabPrintHeader();
   const cur = data?.lab.currency;
+  // Montants affichés dans la devise remise par le patient (voir ReceiptDisplayDto).
+  const dc = data?.display.currency;
 
   return (
     <PrintShell
@@ -72,22 +74,22 @@ export function ReceiptPrintPage() {
               </tr>
             </thead>
             <tbody>
-              {data.invoice.lines.map((l) => (
+              {data.display.lines.map((l) => (
                 <tr key={l.id} className="border-b border-slate-100">
                   <td className="py-1 pr-4">{l.label}</td>
-                  <td className="whitespace-nowrap py-1 text-right tabular-nums">{formatMoney(l.amount, cur)}</td>
+                  <td className="whitespace-nowrap py-1 text-right tabular-nums">{formatMoney(l.amount, dc)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
 
           <div className="ml-auto mt-3" style={{ width: '50%' }}>
-            <Line label="Total" value={formatMoney(data.invoice.totalAmount, cur)} />
-            {data.invoice.discountAmount !== '0.00' && <Line label="Remise" value={`− ${formatMoney(data.invoice.discountAmount, cur)}`} />}
+            <Line label="Total" value={formatMoney(data.display.totalAmount, dc)} />
+            {data.display.discountAmount !== '0.00' && <Line label="Remise" value={`− ${formatMoney(data.display.discountAmount, dc)}`} />}
             {data.invoice.coveragePercent > 0 && (
-              <Line label={`Pris en charge (${data.invoice.coveragePercent} %)`} value={`− ${formatMoney(data.invoice.thirdPartyAmount, cur)}`} />
+              <Line label={`Pris en charge (${data.invoice.coveragePercent} %)`} value={`− ${formatMoney(data.display.thirdPartyAmount, dc)}`} />
             )}
-            <Line label="Part patient" value={formatMoney(data.invoice.patientAmount, cur)} bold border />
+            <Line label="Part patient" value={formatMoney(data.display.patientAmount, dc)} bold border />
           </div>
 
           {/* Paiement */}
@@ -97,16 +99,16 @@ export function ReceiptPrintPage() {
             </p>
             {data.payment.currency !== cur || data.payment.changeAmount !== '0.00' ? (
               <>
-                <Line label={`Remis (${PAYMENT_METHOD_LABELS[data.payment.method]})`} value={formatMoney(data.payment.tenderedAmount, data.payment.currency)} />
-                <Line label="Imputé" value={formatMoney(data.payment.amount, cur)} bold />
+                <Line label={`Remis (${PAYMENT_METHOD_LABELS[data.payment.method]})`} value={formatMoney(data.payment.tenderedAmount, data.payment.currency)} bold />
+                {/* La monnaie est rendue en devise de base */}
                 {data.payment.changeAmount !== '0.00' && <Line label="Monnaie rendue" value={formatMoney(data.payment.changeAmount, cur)} />}
               </>
             ) : (
               <Line label={`Ce paiement (${PAYMENT_METHOD_LABELS[data.payment.method]})`} value={formatMoney(data.payment.amount, cur)} bold />
             )}
             {data.payment.reference && <Kv label="Référence :" value={data.payment.reference} />}
-            <Line label="Total payé" value={formatMoney(data.invoice.paidAmount, cur)} />
-            <Line label="Reste à payer" value={formatMoney(data.invoice.balance, cur)} bold />
+            <Line label="Total payé" value={formatMoney(data.display.paidAmount, dc)} />
+            <Line label="Reste à payer" value={formatMoney(data.display.balance, dc)} bold />
           </div>
 
           <div className="mt-6 flex justify-between" style={{ fontSize: '9pt' }}>
