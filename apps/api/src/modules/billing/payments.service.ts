@@ -43,6 +43,7 @@ function paymentAuditView(p: Payment) {
     tenderedAmount: money(p.tenderedAmount),
     exchangeRate: p.exchangeRate ? p.exchangeRate.toFixed(4) : null,
     changeAmount: money(p.changeAmount),
+    changeCurrency: p.changeCurrency,
     method: p.method,
     reference: p.reference,
     receivedById: p.receivedById,
@@ -68,7 +69,7 @@ export class PaymentsService {
   /**
    * Encaissement sur la session de caisse ouverte de l'utilisateur.
    * Montant remis dans la devise de base ou la devise secondaire (taux du jour figé) ;
-   * en espèces, l'excédent est rendu en devise de base.
+   * en espèces, l'excédent est rendu dans la devise remise.
    */
   async pay(invoiceId: string, input: PaymentInput, actor: RequestUser): Promise<{ invoice: InvoiceDetailDto; paymentId: string }> {
     const paymentId = await this.prisma.$transaction(async (tx) => {
@@ -135,6 +136,8 @@ export class PaymentsService {
           tenderedAmount: fromCents(toCents(input.amount)),
           exchangeRate: rate ? rate.cdfPerUsd : null,
           changeAmount: fromCents(settled.changeCents),
+          // Monnaie rendue dans la devise remise
+          changeCurrency: currency,
           method: input.method,
           reference: input.reference ?? null,
           receivedById: actor.id,
@@ -151,7 +154,7 @@ export class PaymentsService {
         after: paymentAuditView(payment),
         reason: `Encaissement ${PAYMENT_METHOD_LABELS[input.method]} ${fromCents(toCents(input.amount))} ${currency} sur ${invoice.number} (session ${session.number})${
           rate ? `, taux ${rate.cdfPerUsd.toFixed(4)} CDF/USD` : ''
-        }${settled.changeCents > 0 ? `, monnaie rendue ${fromCents(settled.changeCents)} ${session.baseCurrency}` : ''}`,
+        }${settled.changeCents > 0 ? `, monnaie rendue ${fromCents(settled.changeCents)} ${currency}` : ''}`,
       });
       await this.audit.record(tx, {
         action: 'UPDATE',

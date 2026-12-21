@@ -100,8 +100,7 @@ export function ReceiptPrintPage() {
             {data.payment.currency !== cur || data.payment.changeAmount !== '0.00' ? (
               <>
                 <Line label={`Remis (${PAYMENT_METHOD_LABELS[data.payment.method]})`} value={formatMoney(data.payment.tenderedAmount, data.payment.currency)} bold />
-                {/* La monnaie est rendue en devise de base */}
-                {data.payment.changeAmount !== '0.00' && <Line label="Monnaie rendue" value={formatMoney(data.payment.changeAmount, cur)} />}
+                {data.payment.changeAmount !== '0.00' && <Line label="Monnaie rendue" value={formatMoney(data.payment.changeAmount, data.payment.changeCurrency)} />}
               </>
             ) : (
               <Line label={`Ce paiement (${PAYMENT_METHOD_LABELS[data.payment.method]})`} value={formatMoney(data.payment.amount, cur)} bold />

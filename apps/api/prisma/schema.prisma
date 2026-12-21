@@ -657,8 +657,10 @@ model Payment {
   tenderedAmount     Decimal       @map("tendered_amount") @db.Decimal(12, 2)
   /// Taux appliqué (CDF pour 1 USD), figé au moment du paiement ; null si devise de base.
   exchangeRate       Decimal?      @map("exchange_rate") @db.Decimal(14, 4)
-  /// Monnaie rendue, en devise de base.
+  /// Monnaie rendue, dans la devise changeCurrency.
   changeAmount       Decimal       @default(0) @map("change_amount") @db.Decimal(12, 2)
+  /// Devise de la monnaie rendue : la devise remise (paiements antérieurs à la v1.40.3 : devise de base).
+  changeCurrency     String        @map("change_currency") @db.VarChar(3)
   /// Taux de rétrocession du prescripteur (%), figé au moment du paiement ; null si la demande n'a pas de prescripteur.
   commissionPercent  Decimal?      @map("commission_percent") @db.Decimal(5, 2)
   method             PaymentMethod

@@ -481,8 +481,8 @@ function SessionPanel({ currency, secondary, onNotice }: { currency?: string; se
         {second && <Stat label={`Espèces attendues ${second}`} value={formatMoney(session.expectedCashSecondary ?? '0', second)} />}
         <Stat
           label="Paiements"
-          value={`${session.paymentCount}${session.cancelledCount ? ` (+${session.cancelledCount} annulé·s)` : ''}${session.totalChange !== '0.00' ? ` · monnaie rendue ${formatMoney(session.totalChange, session.baseCurrency)}` : ''}`}
-          small={session.totalChange !== '0.00'}
+          value={`${session.paymentCount}${session.cancelledCount ? ` (+${session.cancelledCount} annulé·s)` : ''}${changeLabel(session)}`}
+          small={changeLabel(session) !== ''}
         />
         <Stat label="Par moyen" value={session.totals.length === 0 ? '—' : session.totals.map((t) => methodTotalLabel(t, session.baseCurrency)).join(' · ')} small />
       </div>
@@ -780,7 +780,7 @@ export function InvoiceModal({
                             remis {formatMoney(p.tenderedAmount, p.currency)} à {Number(p.exchangeRate).toLocaleString('fr-FR')}
                           </span>
                         )}
-                        {p.changeAmount !== '0.00' && <span className="block text-xs text-slate-500">monnaie {formatMoney(p.changeAmount, currency)}</span>}
+                        {p.changeAmount !== '0.00' && <span className="block text-xs text-slate-500">monnaie {formatMoney(p.changeAmount, p.changeCurrency)}</span>}
                       </span>
                       {!p.cancelledAt && <IconAction label="Imprimer le reçu" icon={Printer} onClick={() => openPrint(`/impression/recu/${p.id}`)} />}
                       {!p.cancelledAt && isAdmin && <IconAction label="Annuler le paiement" icon={Ban} danger onClick={() => setCancelTarget(p.id)} />}
@@ -857,14 +857,16 @@ function PaymentForm({ invoice, currency, secondary, onPaid }: { invoice: Invoic
     setReference('');
   }, [suggested]);
 
+  // Même règle que le serveur (tender.ts) : la monnaie est rendue dans la devise remise.
   const preview = useMemo(() => {
     const tendered = parseCents(amount);
     if (tendered === null || tendered <= 0) return null;
     if (foreign && !rate) return null;
     const converted = foreign ? convertCents(tendered, payCurrency, base, rate!) : tendered;
-    const applied = Math.min(converted, balanceCents);
-    return { converted, applied, change: converted - applied };
-  }, [amount, foreign, rate, payCurrency, base, balanceCents]);
+    const due = parseCents(suggested) ?? balanceCents;
+    if (tendered < due) return { converted, applied: Math.min(converted, balanceCents), change: 0 };
+    return { converted, applied: balanceCents, change: tendered - due };
+  }, [amount, foreign, rate, payCurrency, base, balanceCents, suggested]);
 
   const overpayNonCash = !!preview && preview.change > 0 && method !== 'CASH';
 
@@ -937,7 +939,7 @@ function PaymentForm({ invoice, currency, secondary, onPaid }: { invoice: Invoic
           </span>
           {method === 'CASH' && preview.change > 0 && (
             <span className="text-brand-800">
-              Monnaie à rendre : <strong>{formatMoney(fromCents(preview.change), base)}</strong>
+              Monnaie à rendre : <strong>{formatMoney(fromCents(preview.change), payCurrency)}</strong>
             </span>
           )}
         </div>
@@ -1085,4 +1087,15 @@ function SessionsHistory({ currency, period }: { currency?: string; period: Peri
       <Pagination page={data.page} totalPages={data.totalPages} total={data.total} onChange={setPage} />
     </Card>
   );
+}
+
+/** « · monnaie rendue 2 500 CDF + 12,50 USD » (monnaie rendue dans chaque devise remise). */
+function changeLabel(session: { totalChange: string; totalChangeSecondary: string | null; baseCurrency: string; secondaryCurrency: string | null }): string {
+  const parts = [
+    session.totalChange !== '0.00' ? formatMoney(session.totalChange, session.baseCurrency) : null,
+    session.totalChangeSecondary && session.totalChangeSecondary !== '0.00' && session.secondaryCurrency
+      ? formatMoney(session.totalChangeSecondary, session.secondaryCurrency)
+      : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? ` · monnaie rendue ${parts.join(' + ')}` : '';
 }

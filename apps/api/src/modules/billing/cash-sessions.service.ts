@@ -150,6 +150,7 @@ export class CashSessionsService {
             totals: totals.byMethod,
             cancelledCount: totals.cancelledCount,
             change: fromCents(totals.changeCents),
+            changeSecondary: fromCents(totals.changeSecondaryCents),
             prescriberPayouts: totals.cashPayouts,
             cashOperations: totals.cashOperations,
           },

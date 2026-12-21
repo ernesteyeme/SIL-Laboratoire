@@ -36,6 +36,7 @@ export function toPaymentDto(p: Payment & { cashSession: { number: string } }, n
     tenderedAmount: money(p.tenderedAmount),
     exchangeRate: p.exchangeRate ? p.exchangeRate.toFixed(4) : null,
     changeAmount: money(p.changeAmount),
+    changeCurrency: p.changeCurrency,
     method: p.method,
     reference: p.reference,
     receivedAt: p.receivedAt.toISOString(),
@@ -84,7 +85,10 @@ export function toInvoiceDetail(i: InvoiceDetailRow, names: Map<string, string>)
 export interface SessionTotals {
   byMethod: MethodTotalDto[];
   cancelledCount: number;
+  /** Monnaie rendue en devise de base */
   changeCents: number;
+  /** Monnaie rendue en devise secondaire (paiements en devise secondaire) */
+  changeSecondaryCents?: number;
   /** Rétrocessions versées en espèces depuis la session (non annulées), par devise remise. */
   cashPayouts?: { currency: string; count: number; amount: string }[];
   /** Dépenses, recettes diverses et mouvements de fonds en espèces (non annulés), par sens et devise remise. */
@@ -93,8 +97,8 @@ export interface SessionTotals {
 
 /**
  * Espèces attendues par devise :
- *  - devise de base = fond + espèces remises en devise de base − monnaie rendue (toujours en devise de base) ;
- *  - devise secondaire = fond secondaire + espèces remises en devise secondaire.
+ *  - devise de base = fond + espèces remises en devise de base − monnaie rendue en devise de base ;
+ *  - devise secondaire = fond secondaire + espèces remises en devise secondaire − monnaie rendue en devise secondaire.
  */
 export function expectedCash(s: CashSession, totals: SessionTotals): { baseCents: number; secondaryCents: number | null } {
   const cashIn = (currency: string) =>
@@ -108,7 +112,7 @@ export function expectedCash(s: CashSession, totals: SessionTotals): { baseCents
   return {
     baseCents: toCents(money(s.openingFloat)) + cashIn(s.baseCurrency) - totals.changeCents - cashOut(s.baseCurrency),
     secondaryCents: s.secondaryCurrency
-      ? toCents(money(s.openingFloatSecondary)) + cashIn(s.secondaryCurrency) - cashOut(s.secondaryCurrency)
+      ? toCents(money(s.openingFloatSecondary)) + cashIn(s.secondaryCurrency) - (totals.changeSecondaryCents ?? 0) - cashOut(s.secondaryCurrency)
       : null,
   };
 }
@@ -138,6 +142,7 @@ export function toCashSessionDto(s: CashSession, cashierName: string, totals: Se
     countedCashSecondary: s.countedCashSecondary ? money(s.countedCashSecondary) : null,
     differenceSecondary: s.differenceSecondary ? money(s.differenceSecondary) : null,
     totalChange: fromCents(totals.changeCents),
+    totalChangeSecondary: s.secondaryCurrency ? fromCents(totals.changeSecondaryCents ?? 0) : null,
     closingNote: s.closingNote,
     totals: totals.byMethod,
     totalCollected: fromCents(applied),

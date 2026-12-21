@@ -91,6 +91,9 @@ export function CashSessionPrintPage() {
               {second && (
                 <>
                   <Row label={`Fond de caisse ${second}`} value={formatMoney(data.openingFloatSecondary, second)} />
+                  {data.totalChangeSecondary && data.totalChangeSecondary !== '0.00' && (
+                    <Row label={`Monnaie rendue (${second})`} value={`− ${formatMoney(data.totalChangeSecondary, second)}`} />
+                  )}
                   {data.prescriberPayouts
                     .filter((p) => p.currency === second)
                     .map((p) => (
@@ -101,7 +104,7 @@ export function CashSessionPrintPage() {
                     .map((o) => (
                       <Row key={`op2-${o.direction}`} label={`${o.direction === 'OUT' ? 'Sorties' : 'Entrées'} de fonds en ${second} (${o.count})`} value={`${o.direction === 'OUT' ? '−' : '+'} ${formatMoney(o.amount, second)}`} />
                     ))}
-                  <Row label={`Espèces attendues ${second} (fond + espèces ${second} − rétrocessions ± opérations de caisse)`} value={formatMoney(data.expectedCashSecondary ?? '0', second)} />
+                  <Row label={`Espèces attendues ${second} (fond + espèces ${second} − monnaie rendue − rétrocessions ± opérations de caisse)`} value={formatMoney(data.expectedCashSecondary ?? '0', second)} />
                   <Row label={`Espèces comptées ${second}`} value={data.countedCashSecondary ? formatMoney(data.countedCashSecondary, second) : '—'} />
                   <Row label={`Écart ${second}`} value={data.differenceSecondary ? formatMoney(data.differenceSecondary, second) : '—'} bold />
                 </>
