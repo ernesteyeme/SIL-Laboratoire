@@ -8,21 +8,38 @@ import {
   useMemo,
   useRef,
   useState,
+  type InputHTMLAttributes,
   type KeyboardEvent,
   type ReactNode,
   type SelectHTMLAttributes,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
+import { highlight, suggest } from '@/lib/suggestions';
 import { cn } from '@/lib/utils';
-import { FieldShell } from './Field';
+import { FieldShell } from './FieldShell';
 
-type Props = { label: string; error?: string; hint?: ReactNode; containerClassName?: string } & SelectHTMLAttributes<HTMLSelectElement>;
+type Props = {
+  label: string;
+  error?: string;
+  hint?: ReactNode;
+  containerClassName?: string;
+  /** Sans libellé visible (cellule de tableau) : le libellé reste lu par les lecteurs d'écran. */
+  compact?: boolean;
+  /** Attributs du champ de saisie, par exemple pour la navigation au clavier d'une grille. */
+  inputProps?: InputHTMLAttributes<HTMLInputElement> & { [data: `data-${string}`]: unknown };
+} & SelectHTMLAttributes<HTMLSelectElement>;
 
 interface Opt {
   value: string;
   label: string;
+  disabled: boolean;
 }
+
+/** Nombre de choix à partir duquel le clavier tactile s'ouvre : en dessous, toucher un choix suffit. */
+const TOUCH_KEYBOARD_FROM = 8;
+
+const nativeValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!;
 
 /** Texte d'une option (<option>{a} {b}</option>). */
 function textOf(node: ReactNode): string {
@@ -36,10 +53,10 @@ function textOf(node: ReactNode): string {
 /** Options déclarées comme enfants <option>, y compris dans des fragments ou des listes. */
 function collectOptions(children: ReactNode, out: Opt[] = []): Opt[] {
   Children.forEach(children, (child) => {
-    if (!isValidElement<{ value?: string | number; children?: ReactNode }>(child)) return;
+    if (!isValidElement<{ value?: string | number; disabled?: boolean; children?: ReactNode }>(child)) return;
     if (child.type === 'option') {
       const label = textOf(child.props.children);
-      out.push({ value: child.props.value !== undefined ? String(child.props.value) : label, label });
+      out.push({ value: child.props.value !== undefined ? String(child.props.value) : label, label, disabled: !!child.props.disabled });
     } else {
       collectOptions(child.props.children, out);
     }
@@ -47,22 +64,16 @@ function collectOptions(children: ReactNode, out: Opt[] = []): Opt[] {
   return out;
 }
 
-/** Comparaison sans accents ni majuscules : « equateur » trouve « Équateur ». */
-const normalize = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase();
-
 /**
- * Liste déroulante avec recherche : on tape quelques lettres pour filtrer les choix (sans tenir compte des accents),
+ * Liste déroulante avec recherche : on tape quelques lettres et les choix sont suggérés, les plus proches d'abord
+ * (sans tenir compte des accents ni de l'ordre des mots),
  * flèches haut/bas pour se déplacer, Entrée pour choisir, Échap pour fermer.
  *
- * S'utilise exactement comme SelectField (mêmes enfants <option>, compatible avec `register` de react-hook-form et
+ * S'utilise comme un <select> (mêmes enfants <option>, compatible avec `register` de react-hook-form et
  * avec un usage contrôlé value/onChange) : un <select> masqué porte la valeur et reçoit l'événement change.
  */
 export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function SearchSelectField(
-  { label, error, hint, containerClassName, className, id, required, children, disabled, ...rest },
+  { label, error, hint, containerClassName, className, id, required, children, disabled, compact, inputProps, ...rest },
   ref,
 ) {
   const autoId = useId();
@@ -71,6 +82,7 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
   const selectRef = useRef<HTMLSelectElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
+  const mouse = useRef<{ x: number; y: number } | null>(null);
 
   const options = useMemo(() => collectOptions(children), [children]);
   const [current, setCurrent] = useState<string>(String(rest.value ?? rest.defaultValue ?? ''));
@@ -87,11 +99,35 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
 
   const placeholder = options.find((o) => o.value === '')?.label ?? '';
   const selectedLabel = options.find((o) => o.value === current && o.value !== '')?.label ?? '';
-  const filtered = useMemo(() => {
-    const q = normalize(query.trim());
-    if (!q) return options;
-    return options.filter((o) => o.value !== '' && normalize(o.label).includes(q));
-  }, [options, query]);
+  const filtered = useMemo(
+    () => (query.trim() ? suggest(options.filter((o) => o.value !== ''), query) : options),
+    [options, query],
+  );
+
+  // Dernière version des gestionnaires : après un choix, l'écran parent a déjà enregistré la nouvelle valeur.
+  const latestInputProps = useRef(inputProps);
+  useLayoutEffect(() => {
+    latestInputProps.current = inputProps;
+  });
+
+  const attachSelect = (el: HTMLSelectElement | null) => {
+    selectRef.current = el;
+    if (el && !Object.prototype.hasOwnProperty.call(el, 'value')) {
+      // react-hook-form écrit directement dans le <select> (setValue, reset) : le texte affiché doit suivre.
+      Object.defineProperty(el, 'value', {
+        configurable: true,
+        get: () => nativeValue.get!.call(el) as string,
+        set: (v: string) => {
+          nativeValue.set!.call(el, v);
+          setCurrent(el.value);
+        },
+      });
+      // Et place le curseur sur le champ visible quand la valeur est refusée.
+      el.focus = () => inputRef.current?.focus();
+    }
+    if (typeof ref === 'function') ref(el);
+    else if (ref) ref.current = el;
+  };
 
   const place = () => {
     const r = inputRef.current?.getBoundingClientRect();
@@ -122,6 +158,7 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
     const i = options.findIndex((o) => o.value === current);
     setActive(i >= 0 ? i : 0);
     setQuery('');
+    mouse.current = null;
     setOpen(true);
   };
 
@@ -129,7 +166,7 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
     const el = selectRef.current;
     if (el) {
       // Affecte la valeur au <select> masqué puis déclenche « change » : react-hook-form et onChange la reçoivent.
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(el, value);
+      nativeValue.set!.call(el, value);
       el.dispatchEvent(new Event('change', { bubbles: true }));
     }
     setCurrent(value);
@@ -142,12 +179,15 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
       e.preventDefault();
       if (!open) return openList();
       const step = e.key === 'ArrowDown' ? 1 : -1;
-      setActive((a) => Math.min(Math.max(a + step, 0), Math.max(filtered.length - 1, 0)));
+      let next = active + step;
+      while (filtered[next]?.disabled) next += step;
+      if (filtered[next]) setActive(next);
       return;
     }
     if (e.key === 'Enter') {
       // Le choix est fait ; l'événement continue : Entrée passe ensuite au champ suivant du formulaire.
-      if (open && filtered[active]) choose(filtered[active].value);
+      if (open && filtered[active] && !filtered[active].disabled) flushSync(() => choose(filtered[active].value));
+      latestInputProps.current?.onKeyDown?.(e);
       return;
     }
     if (e.key === 'Escape' && open) {
@@ -158,7 +198,7 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
       return;
     }
     if (e.key === 'Tab' && open) {
-      if (query.trim() && filtered.length === 1) choose(filtered[0].value);
+      if (query.trim() && filtered.length === 1 && !filtered[0].disabled) choose(filtered[0].value);
       else {
         setOpen(false);
         setQuery('');
@@ -166,10 +206,11 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
     }
   };
 
-  return (
-    <FieldShell id={fieldId} label={label} error={error} hint={hint} required={required} className={containerClassName}>
-      <div className="relative">
+  const control = (
+    <>
+      <div className={cn('relative', compact && containerClassName)}>
         <input
+          {...inputProps}
           ref={inputRef}
           id={fieldId}
           type="text"
@@ -179,10 +220,13 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
           aria-autocomplete="list"
           aria-activedescendant={open && filtered[active] ? `${listId}-${active}` : undefined}
           aria-invalid={!!error}
-          aria-describedby={error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined}
+          aria-describedby={compact ? undefined : error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined}
+          aria-label={compact ? label : undefined}
           autoComplete="off"
+          inputMode={options.length < TOUCH_KEYBOARD_FROM ? 'none' : undefined}
           disabled={disabled}
-          placeholder={open ? 'Tapez pour rechercher…' : placeholder}
+          placeholder={open ? selectedLabel || 'Tapez pour rechercher…' : placeholder}
+          title={compact && !open ? selectedLabel || undefined : undefined}
           value={open ? query : selectedLabel}
           onFocus={openList}
           onClick={() => !open && openList()}
@@ -197,19 +241,16 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
           }}
           onKeyDown={onKeyDown}
           className={cn(
-            'block h-10 w-full rounded-md border bg-white pl-3 pr-8 text-sm text-slate-900 placeholder:text-slate-400 shadow-xs',
+            'block w-full rounded-md border bg-white text-sm text-slate-900 placeholder:text-slate-400 shadow-xs text-ellipsis',
+            compact ? 'h-9 pl-2 pr-7' : 'h-10 pl-3 pr-8',
             'focus:outline-none focus:ring-2 focus:ring-brand-600/30 focus:border-brand-600 disabled:bg-slate-100 disabled:text-slate-500',
             error ? 'border-red-400 focus:border-red-500 focus:ring-red-500/20' : 'border-slate-300',
             className,
           )}
         />
-        <ChevronDown className="pointer-events-none absolute right-2.5 top-3 size-4 text-slate-400" aria-hidden />
+        <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
         <select
-          ref={(el) => {
-            selectRef.current = el;
-            if (typeof ref === 'function') ref(el);
-            else if (ref) ref.current = el;
-          }}
+          ref={attachSelect}
           id={`${fieldId}-native`}
           tabIndex={-1}
           aria-hidden
@@ -227,10 +268,12 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
             ref={listRef}
             id={listId}
             role="listbox"
+            onMouseDown={(e) => e.preventDefault()} // barre de défilement : le champ garde le focus
             className="fixed z-[1000] max-h-60 overflow-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg"
             style={{
               left: rect.left,
-              width: rect.width,
+              minWidth: rect.width,
+              maxWidth: Math.max(rect.width, Math.min(448, window.innerWidth - rect.left - 8)),
               ...(rect.flip ? { bottom: window.innerHeight - (inputRef.current?.getBoundingClientRect().top ?? 0) + 4 } : { top: rect.top + 4 }),
             }}
           >
@@ -244,26 +287,51 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
                   data-index={i}
                   role="option"
                   aria-selected={o.value === current}
+                  aria-disabled={o.disabled || undefined}
                   // mousedown : le choix est pris avant que le champ ne perde le focus
                   onMouseDown={(e) => {
                     e.preventDefault();
-                    choose(o.value);
+                    if (!o.disabled) choose(o.value);
                   }}
-                  onMouseEnter={() => setActive(i)}
+                  // Seul un vrai mouvement compte : une liste qui s'ouvre sous le pointeur ne change pas le choix proposé.
+                  onMouseMove={(e) => {
+                    const last = mouse.current;
+                    mouse.current = { x: e.screenX, y: e.screenY };
+                    if (last && (last.x !== e.screenX || last.y !== e.screenY) && !o.disabled) setActive(i);
+                  }}
                   className={cn(
-                    'cursor-pointer px-3 py-1.5',
+                    'px-3 py-1.5',
+                    o.disabled ? 'cursor-not-allowed text-slate-400' : 'cursor-pointer',
                     i === active && 'bg-brand-50',
                     o.value === current && 'font-semibold text-brand-800',
                     o.value === '' && 'text-slate-500',
                   )}
                 >
-                  {o.label}
+                  {query.trim()
+                    ? highlight(o.label, query).map((part, k) =>
+                        part.match ? (
+                          <mark key={k} className="bg-transparent font-semibold text-brand-800 underline underline-offset-2">
+                            {part.text}
+                          </mark>
+                        ) : (
+                          part.text
+                        ),
+                      )
+                    : o.label}
                 </li>
               ))
             )}
           </ul>,
-          document.body,
+          // Dans une fenêtre modale (<dialog>), une liste placée dans <body> resterait cachée derrière elle.
+          inputRef.current?.closest('dialog') ?? document.body,
         )}
+    </>
+  );
+
+  if (compact) return control;
+  return (
+    <FieldShell id={fieldId} label={label} error={error} hint={hint} required={required} className={containerClassName}>
+      {control}
     </FieldShell>
   );
 });
