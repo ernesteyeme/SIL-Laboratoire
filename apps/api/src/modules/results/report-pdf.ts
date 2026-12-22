@@ -41,7 +41,7 @@ export interface ReportContent {
   amendmentReasons: string[];
   pendingExams: string[];
   patient: { fullName: string; code: string; sex: Sex; age: string | null; birthDate: string | null; externalId: string | null };
-  order: { number: string; sampleNumber: string; requestedAt: string | null; facility: string | null; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; clinicalInfo: string | null };
+  order: { number: string; sampleNumber: string; requestedAt: string | null; facility: string | null; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; /** Date d'analyse, ou « du … au … » */ analyzedAt: string | null; clinicalInfo: string | null };
   issuedAt: string;
   sections: {
     name: string;
@@ -64,6 +64,8 @@ export interface ReportContent {
       biologistComment: string | null;
       /** « PCR en temps réel — GeneXpert IV » : technique et appareil choisis à la saisie */
       technique?: string | null;
+      /** Date d'analyse de l'examen, seulement si les examens n'ont pas tous été analysés le même jour */
+      analyzedAt?: string | null;
     }[];
   }[];
   validators: string[];
@@ -127,6 +129,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     if (c.order.facility) kv('ESS :', c.order.facility, right, rightW);
     kv('Prescripteur :', c.order.prescriber, right, rightW);
     kv('Prélevé le :', c.order.collectedAt, right, rightW);
+    kv('Date d’analyse :', c.order.analyzedAt, right, rightW);
     if (c.order.clinicalInfo) kv('Renseignements :', c.order.clinicalInfo, right, rightW);
     doc.y = Math.max(leftBottom, doc.y) + 6;
     doc.rect(M - 6, boxTop - 6, width + 12, doc.y - boxTop + 4).strokeColor(COLORS.line).lineWidth(0.5).stroke();
@@ -200,6 +203,11 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
           doc.font('B').fillColor(COLORS.text).text(exam.technique);
           doc.moveDown(0.15);
         }
+        if (exam.analyzedAt) {
+          doc.font('R').fontSize(8).fillColor(COLORS.muted).text('Date d’analyse : ', M, doc.y, { continued: true });
+          doc.font('B').fillColor(COLORS.text).text(exam.analyzedAt);
+          doc.moveDown(0.15);
+        }
         doc.moveDown(0.2);
         tableHeader();
 
@@ -263,6 +271,21 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     }
     doc.end();
   });
+}
+
+/**
+ * Date d'analyse : jour où le dernier résultat de l'examen a été obtenu (saisi, ou reçu de l'automate).
+ * En-tête : un seul jour, ou « du … au … » ; dans ce second cas, la date est aussi indiquée sous chaque examen.
+ */
+export function analysisDates(exams: { enteredAt: Date | null }[][], timezone: string): { header: string | null; perExam: (string | null)[] } {
+  const format = new Intl.DateTimeFormat('fr-FR', { timeZone: timezone, dateStyle: 'short' });
+  const times = exams.map((results) => results.reduce<number | null>((max, r) => (r.enteredAt && (max === null || r.enteredAt.getTime() > max) ? r.enteredAt.getTime() : max), null));
+  const days = times.map((t) => (t === null ? null : format.format(t)));
+  const known = times.filter((t) => t !== null).sort((a, b) => a - b);
+  if (known.length === 0) return { header: null, perExam: days };
+  const first = format.format(known[0]);
+  const last = format.format(known[known.length - 1]);
+  return first === last ? { header: first, perExam: days.map(() => null) } : { header: `du ${first} au ${last}`, perExam: days };
 }
 
 /** Libellé de la valeur de référence pour l'impression. */
