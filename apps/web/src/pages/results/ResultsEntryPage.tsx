@@ -30,6 +30,9 @@ import {
   type ResultFlag,
   complementaryFormStatus,
   hasViralLoadLog,
+  isNotDetectedInput,
+  isViralLoadUnit,
+  NOT_DETECTED_LABEL,
   viralLoadLog,
   VIRAL_LOAD_LOG_UNIT,
 } from '@lims/shared';
@@ -222,6 +225,7 @@ function liveFlag(r: ResultDto, raw: string): { flag: ResultFlag | null; invalid
     ? { low: r.reference.low, high: r.reference.high, criticalLow: r.reference.criticalLow, criticalHigh: r.reference.criticalHigh, normalText: r.reference.normalText }
     : null;
   if (r.resultType === 'NUMERIC') {
+    if (isViralLoadUnit(r.unit) && isNotDetectedInput(value)) return { flag: computeResultFlag('NUMERIC', { text: value }, range), invalid: false };
     const parsed = parseNumericInput(value);
     if (!parsed) return { flag: null, invalid: true };
     return { flag: computeResultFlag('NUMERIC', { numeric: parsed }, range), invalid: false };
@@ -469,6 +473,19 @@ function ExamCard({
                               {r.displayValue || '—'} <ResultFlagMark flag={r.flag} />
                             </span>
                           )}
+                          {editable && r.resultType === 'NUMERIC' && isViralLoadUnit(r.unit) && !isNotDetectedInput(draft.value) && (
+                            <button
+                              type="button"
+                              className="mt-1 text-xs font-medium text-brand-700 hover:underline"
+                              onClick={(e) => {
+                                setDrafts((d) => ({ ...d, [r.id]: { ...draft, value: NOT_DETECTED_LABEL } }));
+                                // Curseur rendu au champ : Entrée enregistre, comme après une saisie.
+                                e.currentTarget.closest('td')?.querySelector<HTMLElement>('[data-result-input]')?.focus();
+                              }}
+                            >
+                              Non détecté
+                            </button>
+                          )}
                           {r.source === 'INSTRUMENT' && (
                             <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-500" title={`Transmis par ${r.enteredBy ?? 'un automate'}${r.enteredAt ? `, ${formatDateTime(r.enteredAt)}` : ''}`}>
                               <Cable className="size-3" aria-hidden /> {r.enteredBy ?? 'Automate'}
@@ -476,7 +493,7 @@ function ExamCard({
                           )}
                           {(err || live.invalid) && (
                             <p className="mt-0.5 text-xs text-red-700">
-                              {err ?? (r.resultType === 'CHOICE' ? `Choisir : ${r.choices.join(', ')}` : 'Nombre attendu (ex. 12,5 ou <40)')}
+                              {err ?? (r.resultType === 'CHOICE' ? `Choisir : ${r.choices.join(', ')}` : isViralLoadUnit(r.unit) ? 'Nombre attendu (ex. 1000 ou <40) ou « Non détecté »' : 'Nombre attendu (ex. 12,5 ou <40)')}
                             </p>
                           )}
                         </td>
@@ -586,7 +603,7 @@ function ExamCard({
             )}
             {!editable && item.equipment && (
               <p className="mr-auto self-center text-sm text-slate-600">
-                Technique : <strong className="text-slate-800">{item.equipment.technique}</strong> — {item.equipment.name}
+                Appareil / technique : <strong className="text-slate-800">{item.equipment.name}</strong> — {item.equipment.technique}
               </p>
             )}
             {editable && (

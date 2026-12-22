@@ -1,4 +1,4 @@
-import { computeResultFlag, hasViralLoadLog, parseNumericInput, viralLoadLog, type RangeSnapshot } from '@lims/shared';
+import { computeResultFlag, hasViralLoadLog, isNotDetectedInput, parseNumericInput, viralLoadLog, type RangeSnapshot } from '@lims/shared';
 import { Prisma } from '../../generated/prisma/client';
 import type { AuditService } from '../../core/audit/audit.service';
 import type { LabContextService } from '../../core/common/lab-context.service';
@@ -57,6 +57,14 @@ describe('Interprétation des résultats', () => {
     expect(viralLoadLog('<40')).toBe('<1,60');
     expect(viralLoadLog('>10000000')).toBe('>7,00');
     for (const v of ['', '0', 'Non détecté']) expect(viralLoadLog(v)).toBe('');
+  });
+
+  it('charge virale non détectée : formes acceptées, normale, sans log', () => {
+    for (const v of ['Non détecté', 'non detecte', ' ND ', 'TND', 'Target Not Detected']) expect(isNotDetectedInput(v)).toBe(true);
+    for (const v of ['Indétectable', '0', '<40', '']) expect(isNotDetectedInput(v)).toBe(false);
+    const cv: RangeSnapshot = { low: null, high: 1000, criticalLow: null, criticalHigh: null, normalText: null };
+    expect(computeResultFlag('NUMERIC', { text: 'Non détecté' }, cv)).toBe('NORMAL');
+    expect(computeResultFlag('NUMERIC', {}, cv)).toBeNull();
   });
 
   it('log réservé aux copies/mL, et pas en double si le catalogue a déjà un paramètre log', () => {
@@ -199,6 +207,19 @@ describe('ResultsService – règles analytiques', () => {
   it('refuse de valider deux fois', async () => {
     repo.findItemWithOrder.mockResolvedValue(item({ analysisStatus: 'VALIDATED' }) as never);
     await expectRule(service.validate('i1', {}, tech), 'ALREADY_VALIDATED');
+  });
+
+  it('saisie « nd » : enregistrée « Non détecté » pour une charge virale, refusée pour un autre dosage', async () => {
+    const cv = result({ unit: 'copies/mL', parameterName: 'ARN VIH-1', refLow: null, refHigh: D(1000), refCriticalLow: null, refCriticalHigh: null });
+    repo.findItemWithOrder.mockResolvedValue(item({ results: [cv] }) as never);
+    tx.testResult.update.mockResolvedValue({ ...cv, textValue: 'Non détecté', flag: 'NORMAL' });
+    tx.testResult.findMany.mockResolvedValue([{ ...cv, textValue: 'Non détecté' }]);
+    await service.save('i1', { results: [{ resultId: 'r1', value: 'nd' }] } as never, tech);
+    expect(tx.testResult.update).toHaveBeenCalledWith({ where: { id: 'r1' }, data: expect.objectContaining({ numericValue: null, textValue: 'Non détecté', flag: 'NORMAL', enteredById: tech.id }) });
+    expect(tx.orderItem.update).toHaveBeenCalledWith({ where: { id: 'i1' }, data: { analysisStatus: 'ENTERED' } });
+
+    repo.findItemWithOrder.mockResolvedValue(item() as never);
+    await expect(service.save('i1', { results: [{ resultId: 'r1', value: 'nd' }] } as never, tech)).rejects.toBeInstanceOf(DomainException);
   });
 
   it('valide malgré une valeur critique non communiquée, et le mentionne dans l’audit', async () => {

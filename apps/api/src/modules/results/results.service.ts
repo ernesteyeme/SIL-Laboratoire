@@ -5,6 +5,9 @@ import {
   CRITICAL_FLAGS,
   ERROR_CODES,
   formatAgeInterval,
+  isNotDetectedInput,
+  isViralLoadUnit,
+  NOT_DETECTED_LABEL,
   parseNumericInput,
   RANGE_SEX_LABELS,
   resolveReferenceRange,
@@ -36,7 +39,7 @@ import { toPatientSummary } from '../billing/billing.mapper';
 import { OrdersService } from '../orders/orders.service';
 import { QcService } from '../quality/qc.service';
 import { ReportsService } from './reports.service';
-import { displayValueOf, isFilled, itemUserIds, toAnalysisItemDto, toReportDto, type PreviousMap } from './results.mapper';
+import { displayUnitOf, displayValueOf, isFilled, itemUserIds, toAnalysisItemDto, toReportDto, type PreviousMap } from './results.mapper';
 import { formStatusOf } from './complementary-forms.service';
 import { ResultsRepository, type AnalysisItemRow } from './results.repository';
 
@@ -205,7 +208,7 @@ export class ResultsService {
           formStatus: formStatusOf(i, i.order.patient.sex),
           results: i.results
             .filter(isFilled)
-            .map((r) => ({ id: r.id, parameterName: r.parameterName, displayValue: displayValueOf(r), unit: r.unit, flag: r.flag })),
+            .map((r) => ({ id: r.id, parameterName: r.parameterName, displayValue: displayValueOf(r), unit: displayUnitOf(r), flag: r.flag })),
         };
       }),
       total,
@@ -275,9 +278,11 @@ export class ResultsService {
         let text: string | null = null;
         if (raw !== '') {
           if (result.resultType === 'NUMERIC') {
-            numeric = parseNumericInput(raw);
-            if (!numeric) {
-              issues.push({ path: result.id, message: `${result.parameterName} : valeur numérique attendue (ex. 12,5 ou <40).` });
+            const notDetected = isViralLoadUnit(result.unit) && isNotDetectedInput(raw);
+            if (notDetected) text = NOT_DETECTED_LABEL;
+            else numeric = parseNumericInput(raw);
+            if (!numeric && !notDetected) {
+              issues.push({ path: result.id, message: `${result.parameterName} : valeur numérique attendue (ex. 12,5 ou <40)${isViralLoadUnit(result.unit) ? ' ou « Non détecté »' : ''}.` });
               continue;
             }
           } else if (result.resultType === 'CHOICE') {

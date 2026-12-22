@@ -220,7 +220,7 @@ function FormField({ field: f, value, error, onChange }: { field: ComplementaryF
     <TextField
       label={f.label}
       type={f.type === 'date' ? 'date' : f.type === 'datetime' ? 'datetime-local' : 'text'}
-      inputMode={f.type === 'number' || f.type === 'copies' ? 'decimal' : undefined}
+      inputMode={f.type === 'number' ? 'decimal' : undefined}
       max={f.type === 'date' ? todayIso() : undefined}
       maxLength={f.type === 'text' ? f.maxLength : undefined}
       value={text}

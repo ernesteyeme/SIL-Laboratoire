@@ -1,4 +1,4 @@
-import { parseNumericInput, type ResultType } from '@lims/shared';
+import { isNotDetectedInput, isViralLoadUnit, NOT_DETECTED_LABEL, parseNumericInput, type ResultType } from '@lims/shared';
 
 /** Statuts de résultat d'automate signifiant « pas de valeur exploitable » (ASTM R-9 / HL7 OBX-11). */
 const NOT_PERFORMED_STATUSES = new Set(['X', 'D', 'W', 'I']);
@@ -15,7 +15,7 @@ export type NormalizedValue = { ok: true; value: string } | { ok: false; notPerf
 export function normalizeInstrumentValue(
   raw: string,
   resultStatus: string | null,
-  param: { resultType: ResultType; choices: string[]; decimals: number | null },
+  param: { resultType: ResultType; choices: string[]; decimals: number | null; unit: string | null },
   mapping: { factor: number; valueMap: Record<string, string> },
 ): NormalizedValue {
   if (resultStatus && NOT_PERFORMED_STATUSES.has(resultStatus)) {
@@ -27,6 +27,8 @@ export function normalizeInstrumentValue(
   if (v === '') return { ok: false, notPerformed: true, reason: 'Valeur vide transmise par l’automate.' };
 
   if (param.resultType === 'NUMERIC') {
+    // Charge virale : sans correspondance déclarée, « Target Not Detected » donne « Non détecté ».
+    if (isViralLoadUnit(param.unit) && isNotDetectedInput(v)) return { ok: true, value: NOT_DETECTED_LABEL };
     const sci = v.replace(',', '.').match(/^([<>]?)\s*(\d+(?:\.\d+)?)[eE]([+-]?\d+)$/);
     if (sci) v = `${sci[1]}${Number(`${sci[2]}e${sci[3]}`)}`;
     const parsed = parseNumericInput(v);

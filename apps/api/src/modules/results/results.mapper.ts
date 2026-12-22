@@ -19,12 +19,18 @@ export type PreviousMap = Map<
 >;
 
 export function displayValueOf(r: { resultType: string; numericValue: { toNumber(): number } | null; qualifier: string | null; textValue: string | null; decimals: number | null }): string {
-  if (r.resultType === 'NUMERIC') return formatResultValue(decimalToNumber(r.numericValue), (r.qualifier as Qualifier | null) ?? null, r.decimals);
+  // Sans nombre : « Non détecté » (charge virale), gardé en texte.
+  if (r.resultType === 'NUMERIC') return r.numericValue === null ? (r.textValue ?? '') : formatResultValue(decimalToNumber(r.numericValue), (r.qualifier as Qualifier | null) ?? null, r.decimals);
   return r.textValue ?? '';
 }
 
-export function isFilled(r: Pick<TestResult, 'resultType' | 'numericValue' | 'textValue'>): boolean {
-  return r.resultType === 'NUMERIC' ? r.numericValue !== null : !!r.textValue;
+export function isFilled(r: Pick<TestResult, 'numericValue' | 'textValue'>): boolean {
+  return r.numericValue !== null || !!r.textValue;
+}
+
+/** Unité à afficher à côté de la valeur : aucune pour « Non détecté ». */
+export function displayUnitOf(r: Pick<TestResult, 'resultType' | 'numericValue' | 'textValue' | 'unit'>): string | null {
+  return r.resultType === 'NUMERIC' && r.numericValue === null && r.textValue ? null : r.unit;
 }
 
 export function toResultDto(r: TestResult, names: Map<string, string>, previous: PreviousMap): ResultDto {

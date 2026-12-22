@@ -20,7 +20,7 @@ import { labPeriods, NumberingService } from '../../core/numbering/numbering.ser
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 import { SectionAccessService, SectionNotAuthorizedError } from '../../core/security/section-access.service';
 import { buildReportPdf, lastAnalysisDate, referenceText, type ReportContent } from './report-pdf';
-import { displayValueOf, toReportDto, type PreviousMap } from './results.mapper';
+import { displayUnitOf, displayValueOf, toReportDto, type PreviousMap } from './results.mapper';
 import { ResultsRepository } from './results.repository';
 
 @Injectable()
@@ -181,7 +181,7 @@ export class ReportsService {
           const row = {
             name: r.parameterName,
             value: displayValueOf(r),
-            unit: r.unit,
+            unit: displayUnitOf(r),
             flag: r.flag,
             reference: referenceText({
               hasReference: r.hasReference,
@@ -216,7 +216,7 @@ export class ReportsService {
             'Échantillon accepté sous réserve'
           : null,
         biologistComment: item.biologistComment,
-        technique: item.technique ? [item.technique, item.equipmentName].filter(Boolean).join(' — ') : null,
+        technique: item.technique ? [item.equipmentName, item.technique].filter(Boolean).join(' — ') : null,
       });
     }
 
