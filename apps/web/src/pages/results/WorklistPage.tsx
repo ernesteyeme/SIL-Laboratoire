@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Clock, FlaskConical, Search, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, CheckCheck, Clock, FlaskConical, Search, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ANALYSIS_STATUS_LABELS } from '@lims/shared';
 import { AnalysisStatusBadge, PriorityBadge } from '@/components/labels';
+import { Button } from '@/components/ui/Button';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { Alert, Badge, EmptyState, LoadingBlock } from '@/components/ui/feedback';
 import { Card, PageHeader } from '@/components/ui/PageHeader';
@@ -12,6 +13,7 @@ import { useAuth } from '@/auth/useAuth';
 import { sectionsQuery } from '@/features/catalog';
 import { useWorklist, type WorklistFilter, type WorklistStatus } from '@/features/results';
 import { cn, errorMessage, formatDateTime } from '@/lib/utils';
+import { BulkValidateModal } from './BulkValidateModal';
 
 const TABS: { id: WorklistStatus; label: string; hint: string }[] = [
   { id: 'TO_ENTER', label: 'À saisir', hint: 'Échantillons reçus, résultats à saisir' },
@@ -29,6 +31,8 @@ export function WorklistPage() {
   const [filter, setFilter] = useState<WorklistFilter>({ page: 1, pageSize: 25, status, sectionId: sectionId || undefined, q: '' });
   const sections = useQuery(sectionsQuery);
   const { allowedSectionIds } = useAuth();
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setFilter((f) => ({ ...f, status, sectionId: sectionId || undefined, page: 1 }));
@@ -70,6 +74,12 @@ export function WorklistPage() {
         ))}
       </div>
 
+      {notice && (
+        <Alert tone="success" className="mb-4">
+          {notice}
+        </Alert>
+      )}
+
       <Card>
         <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 p-4">
           <SelectField label="Paillasse (section)" value={sectionId} onChange={(e) => update({ section: e.target.value })} containerClassName="w-60">
@@ -85,7 +95,7 @@ export function WorklistPage() {
           <div className="relative min-w-72 flex-1">
             <TextField
               label="Rechercher"
-              placeholder="N° d’échantillon (douchette), de demande, nom ou code patient"
+              placeholder="N° d’échantillon (douchette), de demande, patient ou examen"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               className="pl-9"
@@ -93,6 +103,19 @@ export function WorklistPage() {
             />
             <Search className="pointer-events-none absolute bottom-3 left-3 size-4 text-slate-400" aria-hidden />
           </div>
+          {status === 'ENTERED' && (
+            <Button
+              icon={CheckCheck}
+              // Recherche en cours de frappe : la liste validée doit être celle affichée.
+              disabled={!data || data.total === 0 || filter.status !== status || filter.q !== searchInput || isFetching}
+              onClick={() => {
+                setNotice(null);
+                setBulkOpen(true);
+              }}
+            >
+              Tout valider
+            </Button>
+          )}
         </div>
 
         {isLoading ? (
@@ -172,6 +195,7 @@ export function WorklistPage() {
           </>
         )}
       </Card>
+      <BulkValidateModal open={bulkOpen} filter={{ sectionId: filter.sectionId, q: filter.q }} onClose={() => setBulkOpen(false)} onDone={setNotice} />
     </div>
   );
 }

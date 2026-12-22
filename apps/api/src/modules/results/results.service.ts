@@ -201,6 +201,9 @@ export class ResultsService {
           status: i.analysisStatus,
           hasCritical: i._count.alerts > 0,
           hasReservation: i.sample.hasReservation,
+          results: i.results
+            .filter(isFilled)
+            .map((r) => ({ id: r.id, parameterName: r.parameterName, displayValue: displayValueOf(r), unit: r.unit, flag: r.flag })),
         };
       }),
       total,
