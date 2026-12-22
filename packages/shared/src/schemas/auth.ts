@@ -30,6 +30,11 @@ export const loginSchema = z
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
+/** Corps facultatif de /auth/logout : distingue la déconnexion automatique dans la piste d'audit. */
+export const logoutSchema = z.object({ cause: z.enum(['USER', 'IDLE']).default('USER') }).strict();
+
+export type LogoutInput = z.infer<typeof logoutSchema>;
+
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, 'Le mot de passe actuel est obligatoire.').max(128),
@@ -65,5 +70,7 @@ export interface AuthResponse {
   accessToken: string;
   /** Durée de validité du jeton d'accès, en secondes. */
   expiresIn: number;
+  /** Déconnexion automatique après cette durée sans activité, en secondes. */
+  idleTimeoutSeconds: number;
   user: AuthUser;
 }

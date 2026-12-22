@@ -25,6 +25,15 @@ export class SessionsRepository {
     return result.count === 1;
   }
 
+  /** Repousse l'expiration d'un jeton encore valide ; sans effet s'il est révoqué ou déjà expiré. */
+  async extendIfActive(id: string, expiresAt: Date, db: Db = this.prisma): Promise<boolean> {
+    const result = await db.refreshToken.updateMany({
+      where: { id, revokedAt: null, expiresAt: { gt: new Date() } },
+      data: { expiresAt },
+    });
+    return result.count === 1;
+  }
+
   async revokeFamily(familyId: string, reason: RevokeReason, db: Db = this.prisma): Promise<number> {
     const result = await db.refreshToken.updateMany({
       where: { familyId, revokedAt: null },

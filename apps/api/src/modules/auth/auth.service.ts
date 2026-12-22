@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
-import { ERROR_CODES, type AuthUser, type ChangePasswordInput, type LoginInput } from '@lims/shared';
+import { ERROR_CODES, type AuthUser, type ChangePasswordInput, type LoginInput, type LogoutInput } from '@lims/shared';
 import type { User } from '../../generated/prisma/client';
 import { AuditService } from '../../core/audit/audit.service';
 import { AppConfig } from '../../core/config/app-config';
@@ -149,7 +149,19 @@ export class AuthService {
     });
   }
 
-  async logout(rawToken: string | undefined): Promise<void> {
+  /**
+   * Signe d'activité de l'utilisateur : repousse l'expiration de la session, sans rotation du jeton.
+   * Un jeton expiré, révoqué ou tout juste remplacé par un autre onglet est ignoré.
+   */
+  async keepAlive(rawToken: string | undefined): Promise<void> {
+    const parsed = parseRefreshToken(rawToken);
+    if (!parsed) return;
+    const stored = await this.sessions.findByIdWithUser(parsed.id);
+    if (!stored || !secretMatches(parsed.secret, stored.tokenHash) || !stored.user.isActive) return;
+    await this.sessions.extendIfActive(stored.id, new Date(Date.now() + this.config.sessionTtlMs));
+  }
+
+  async logout(rawToken: string | undefined, cause: LogoutInput['cause'] = 'USER'): Promise<void> {
     const parsed = parseRefreshToken(rawToken);
     if (!parsed) return;
     const stored = await this.sessions.findByIdWithUser(parsed.id);
@@ -163,6 +175,7 @@ export class AuthService {
           entity: 'Session',
           entityId: stored.familyId,
           after: { userId: stored.userId, username: stored.user.username },
+          ...(cause === 'IDLE' ? { reason: 'Déconnexion automatique pour inactivité' } : {}),
           actor: actorOf(stored.user),
         });
       }

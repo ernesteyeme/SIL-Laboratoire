@@ -58,6 +58,7 @@ function setup(user: User | null) {
   const sessions = {
     findByIdWithUser: jest.fn(),
     revokeIfActive: jest.fn().mockResolvedValue(true),
+    extendIfActive: jest.fn().mockResolvedValue(true),
     revokeFamily: jest.fn().mockResolvedValue(2),
     revokeAllForUser: jest.fn().mockResolvedValue(1),
   } as unknown as jest.Mocked<SessionsRepository>;
@@ -68,7 +69,7 @@ function setup(user: User | null) {
     hash: jest.fn().mockResolvedValue('new-hash'),
   } as unknown as jest.Mocked<PasswordService>;
   const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as jest.Mocked<AuditService>;
-  const config = { loginMaxAttempts: 3, loginLockMs: 15 * 60_000 } as AppConfig;
+  const config = { loginMaxAttempts: 3, loginLockMs: 15 * 60_000, sessionTtlMs: 12 * 60_000 } as AppConfig;
 
   const service = new AuthService(prisma, users, sessions, sessionTokens, passwords, audit, config);
   return { service, users, sessions, sessionTokens, passwords, audit, tx };
@@ -188,5 +189,54 @@ describe('AuthService.refresh', () => {
     await expectCode(ctx.service.refresh(`${tokenId}.${secret}`, client), 'REFRESH_INVALID');
     expect(ctx.sessions.revokeFamily).toHaveBeenCalledWith('fam-1', 'REUSE_DETECTED', ctx.tx);
     expect(ctx.audit.record).toHaveBeenCalledWith(ctx.tx, expect.objectContaining({ action: 'TOKEN_REUSE_DETECTED' }));
+  });
+});
+
+describe('AuthService — inactivité', () => {
+  const tokenId = '0b4f7a62-1c2d-4e3f-9a8b-7c6d5e4f3a2b';
+  const secret = 'A'.repeat(43);
+  const stored = (user: User, expiresAt: Date) =>
+    ({ id: tokenId, familyId: 'fam-1', userId: user.id, tokenHash: hashSecret(secret), revokedAt: null, revokedReason: null, expiresAt, user }) as never;
+
+  it('repousse l’expiration de la session quand l’utilisateur est actif', async () => {
+    const user = makeUser();
+    const ctx = setup(user);
+    ctx.sessions.findByIdWithUser.mockResolvedValue(stored(user, new Date(Date.now() + 60_000)));
+
+    await ctx.service.keepAlive(`${tokenId}.${secret}`);
+
+    const [id, expiresAt] = ctx.sessions.extendIfActive.mock.calls[0]!;
+    expect(id).toBe(tokenId);
+    expect(Math.abs(expiresAt.getTime() - (Date.now() + 12 * 60_000))).toBeLessThan(5_000);
+  });
+
+  it('ignore un signe d’activité dont le secret est faux', async () => {
+    const user = makeUser();
+    const ctx = setup(user);
+    ctx.sessions.findByIdWithUser.mockResolvedValue(stored(user, new Date(Date.now() + 60_000)));
+
+    await ctx.service.keepAlive(`${tokenId}.${'B'.repeat(43)}`);
+    expect(ctx.sessions.extendIfActive).not.toHaveBeenCalled();
+  });
+
+  it('refuse de reprendre une session restée inactive', async () => {
+    const user = makeUser();
+    const ctx = setup(user);
+    ctx.sessions.findByIdWithUser.mockResolvedValue(stored(user, new Date(Date.now() - 1_000)));
+
+    await expectCode(ctx.service.refresh(`${tokenId}.${secret}`, { ip: null, userAgent: null }), 'REFRESH_INVALID');
+    expect(ctx.sessionTokens.issue).not.toHaveBeenCalled();
+  });
+
+  it('journalise la déconnexion automatique avec son motif', async () => {
+    const user = makeUser();
+    const ctx = setup(user);
+    ctx.sessions.findByIdWithUser.mockResolvedValue(stored(user, new Date(Date.now() + 60_000)));
+
+    await ctx.service.logout(`${tokenId}.${secret}`, 'IDLE');
+    expect(ctx.audit.record).toHaveBeenCalledWith(
+      ctx.tx,
+      expect.objectContaining({ action: 'LOGOUT', reason: 'Déconnexion automatique pour inactivité' }),
+    );
   });
 });
