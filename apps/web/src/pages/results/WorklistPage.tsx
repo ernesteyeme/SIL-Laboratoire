@@ -136,8 +136,7 @@ export function WorklistPage() {
                       </td>
                       <td className="px-4 py-3">
                         <p className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-xs font-semibold">{i.examCode}</span>
-                          <span>{i.examName}</span>
+                          <span className="font-medium text-slate-900">{i.examName}</span>
                           <PriorityBadge priority={i.priority} />
                         </p>
                         <p className="text-xs text-slate-500">{i.sectionName}</p>

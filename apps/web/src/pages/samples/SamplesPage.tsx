@@ -196,7 +196,7 @@ export function SamplesPage() {
                     </td>
                     <td className="px-4 py-3">
                       {s.sampleType.name}
-                      <span className="block font-mono text-xs text-slate-500">{s.examCodes.join(', ')}</span>
+                      <span className="block text-xs text-slate-500">{s.examNames.join(', ')}</span>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                       {tab === 'PENDING_COLLECTION' && formatDateTime(s.order.createdAt)}

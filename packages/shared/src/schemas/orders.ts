@@ -142,6 +142,8 @@ export interface SampleDto {
   status: SampleStatus;
   sampleType: { id: string; code: string; name: string; container: string | null; instructions: string | null };
   examCodes: string[];
+  /** Noms des examens, dans le même ordre que examCodes */
+  examNames: string[];
   collectedAt: string | null;
   collectedBy: string | null;
   receivedAt: string | null;
@@ -183,6 +185,8 @@ export interface OrderListItemDto {
   patient: PatientSummaryDto;
   prescriberName: string | null;
   examCodes: string[];
+  /** Noms des examens, dans le même ordre que examCodes */
+  examNames: string[];
   createdAt: string;
   invoiceStatus: InvoiceStatus | null;
 }
