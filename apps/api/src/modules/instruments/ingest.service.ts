@@ -62,6 +62,7 @@ interface MappingInfo {
   resultType: ResultType;
   choices: string[];
   decimals: number | null;
+  unit: string | null;
   factor: number;
   valueMap: Record<string, string>;
 }
@@ -71,9 +72,9 @@ const clip = (v: string | null | undefined, n: number) => (v == null ? null : v.
 
 /** Deux saisies équivalentes (même valeur numérique et même qualificatif, ou même texte). */
 function sameValue(existing: { resultType: ResultType; numericValue: { toNumber(): number } | null; qualifier: string | null; textValue: string | null }, value: string): boolean {
-  if (existing.resultType === 'NUMERIC') {
+  if (existing.resultType === 'NUMERIC' && existing.numericValue !== null) {
     const p = parseNumericInput(value);
-    return !!p && existing.numericValue !== null && existing.numericValue.toNumber() === p.value && (existing.qualifier ?? null) === (p.qualifier ?? null);
+    return !!p && existing.numericValue.toNumber() === p.value && (existing.qualifier ?? null) === (p.qualifier ?? null);
   }
   return (existing.textValue ?? '').toLowerCase() === value.toLowerCase();
 }
@@ -270,7 +271,7 @@ export class InstrumentIngestService {
     const [mappings, qcLinks] = await Promise.all([
       this.prisma.instrumentTestMapping.findMany({
         where: { instrumentId: instrument.id, isActive: true },
-        include: { parameter: { select: { id: true, name: true, resultType: true, choices: true, decimals: true } } },
+        include: { parameter: { select: { id: true, name: true, resultType: true, choices: true, decimals: true, unit: true } } },
       }),
       this.prisma.instrumentQcMaterial.findMany({ where: { instrumentId: instrument.id }, include: { material: { select: { id: true, isActive: true } } } }),
     ]);
@@ -282,6 +283,7 @@ export class InstrumentIngestService {
         resultType: m.parameter.resultType,
         choices: m.parameter.choices,
         decimals: m.parameter.decimals,
+        unit: m.parameter.unit,
         factor: m.factor.toNumber(),
         valueMap: (m.valueMap as Record<string, string>) ?? {},
       };
@@ -440,7 +442,7 @@ export class InstrumentIngestService {
         continue;
       }
       const r = found.result;
-      const filled = r.resultType === 'NUMERIC' ? r.numericValue !== null : !!r.textValue;
+      const filled = r.numericValue !== null || !!r.textValue;
       if (filled && sameValue(r, v.value)) {
         out[i] = outcome({ ...base, status: 'APPLIED', testResultId: r.id, reason: 'Valeur identique à celle déjà enregistrée.' });
         claimed.add(r.id);

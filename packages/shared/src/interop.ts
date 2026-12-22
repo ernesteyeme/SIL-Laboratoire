@@ -1,4 +1,5 @@
 import type { Dhis2Measure, RangeSex } from './enums';
+import { isNotDetectedInput } from './results';
 
 /** Identifiant DHIS2 (UID) : 11 caractères alphanumériques, commençant par une lettre. */
 export const DHIS2_UID_REGEX = /^[A-Za-z][A-Za-z0-9]{10}$/;
@@ -104,7 +105,10 @@ export function evaluateDhis2Rule(rule: Dhis2MappingRule, row: Dhis2ResultRow): 
       return row.textValue !== null && rule.textMatch !== null && normalizeText(row.textValue) === normalizeText(rule.textMatch) ? 'COUNT' : 'SKIP';
     case 'NUMERIC_BELOW':
     case 'NUMERIC_AT_OR_ABOVE': {
-      if (row.numericValue === null || rule.threshold === null) return 'SKIP';
+      if (rule.threshold === null) return 'SKIP';
+      // Charge virale non détectée : sous n'importe quel seuil.
+      if (row.numericValue === null && row.textValue !== null && isNotDetectedInput(row.textValue)) return rule.measure === 'NUMERIC_BELOW' ? 'COUNT' : 'SKIP';
+      if (row.numericValue === null) return 'SKIP';
       const cls = classifyAgainstThreshold(row.numericValue, row.qualifier, rule.threshold);
       if (cls === 'UNKNOWN') return 'AMBIGUOUS';
       return (cls === 'BELOW') === (rule.measure === 'NUMERIC_BELOW') ? 'COUNT' : 'SKIP';

@@ -34,7 +34,7 @@ import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 import { SectionAccessService } from '../../core/security/section-access.service';
 import { sheet } from '../statistics/statistics-xlsx';
 import { lastAnalysisDate } from './report-pdf';
-import { displayValueOf, isFilled } from './results.mapper';
+import { displayUnitOf, displayValueOf, isFilled } from './results.mapper';
 
 const EXPORT_LIMIT = 20_000;
 
@@ -235,8 +235,8 @@ export class ComplementaryFormsService {
     const main = filled[0];
     return [
       { label: 'Date d’analyse', value: lastAnalysisDate(item.results, tz) },
-      { label: 'Technique', value: item.technique ? [item.technique, item.equipmentName].filter(Boolean).join(' — ') : null },
-      { label: 'Résultat', value: filled.map((r) => `${displayValueOf(r)}${r.unit ? ` ${r.unit}` : ''}`).join(' ; ') || null },
+      { label: 'Appareil / technique', value: item.technique ? [item.equipmentName, item.technique].filter(Boolean).join(' — ') : null },
+      { label: 'Résultat', value: filled.map((r) => `${displayValueOf(r)}${displayUnitOf(r) ? ` ${displayUnitOf(r)}` : ''}`).join(' ; ') || null },
       ...(kindOf(item) === 'VL' ? [{ label: 'Log', value: (main && hasViralLoadLog(main.unit, item.results) && viralLoadLog(displayValueOf(main))) || null }] : []),
       { label: 'Validé le', value: item.validatedAt ? new Intl.DateTimeFormat('fr-FR', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' }).format(item.validatedAt) : null },
     ];

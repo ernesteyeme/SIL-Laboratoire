@@ -1,6 +1,6 @@
 import { isValidIsoDate } from './clinical';
 import type { Sex } from './enums';
-import { parseNumericInput } from './results';
+import { isNotDetectedInput, NOT_DETECTED_LABEL, parseNumericInput } from './results';
 
 /**
  * Fiches complémentaires renseignées par le service qui réalise l'examen : informations des bons du LNRS
@@ -100,7 +100,7 @@ export const COMPLEMENTARY_FORMS: Record<ComplementaryFormKind, ComplementaryFor
         },
         { key: 'motifAutre', label: 'Autre motif', type: 'text', maxLength: 200, showIf: is('motif', OTHER) },
         { key: 'numeroCv', label: 'Charge virale n°', type: 'number', min: 1, max: 99, optional: true },
-        { key: 'derniereCv', label: 'Dernière charge virale (copies/mL)', type: 'copies', optional: true, hint: 'Ex. : 1000 ou <40' },
+        { key: 'derniereCv', label: 'Dernière charge virale (copies/mL)', type: 'copies', optional: true, hint: 'Ex. : 1000, <40 ou Non détecté' },
         { key: 'dateDerniereCv', label: 'Date de la dernière charge virale', type: 'date', optional: true },
       ],
     },
@@ -159,7 +159,7 @@ export const COMPLEMENTARY_FORMS: Record<ComplementaryFormKind, ComplementaryFor
           showIf: (d) => !(Array.isArray(d.mereArv) && d.mereArv.includes('RIEN')),
         },
         { key: 'mereRegimeAutre', label: 'Autre régime', type: 'text', maxLength: 100, showIf: (d) => d.mereRegime === OTHER && !(Array.isArray(d.mereArv) && d.mereArv.includes('RIEN')) },
-        { key: 'mereCv', label: 'Charge virale de la mère (copies/mL)', type: 'copies', optional: true, hint: 'Ex. : 1000 ou <40' },
+        { key: 'mereCv', label: 'Charge virale de la mère (copies/mL)', type: 'copies', optional: true, hint: 'Ex. : 1000, <40 ou Non détecté' },
         { key: 'mereCd4', label: 'CD4 de la mère (/mm³)', type: 'number', min: 0, max: 9999, optional: true },
       ],
     },
@@ -315,7 +315,8 @@ export function checkComplementaryForm(
       else data[f.key] = n;
     } else if (f.type === 'copies') {
       const parsed = parseNumericInput(text);
-      if (!parsed || parsed.value < 0) fail('Nombre attendu (ex. 1000 ou <40).');
+      if (isNotDetectedInput(text)) data[f.key] = NOT_DETECTED_LABEL;
+      else if (!parsed || parsed.value < 0) fail('Nombre attendu (ex. 1000 ou <40) ou « Non détecté ».');
       else data[f.key] = `${parsed.qualifier ?? ''}${parsed.value}`;
     } else if (f.type === 'date' || f.type === 'datetime') {
       const m = f.type === 'date' ? /^(\d{4}-\d{2}-\d{2})$/.exec(text) : /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d$/.exec(text);

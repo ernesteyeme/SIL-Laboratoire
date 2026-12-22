@@ -156,13 +156,19 @@ describe('CSV', () => {
 });
 
 describe('Normalisation des valeurs', () => {
-  const num = { resultType: 'NUMERIC' as const, choices: [], decimals: 1 };
+  const num = { resultType: 'NUMERIC' as const, choices: [], decimals: 1, unit: null };
   const id = { factor: 1, valueMap: {} };
 
   it('notation scientifique, qualificatifs, virgule', () => {
     expect(normalizeInstrumentValue('1.23E3', 'F', num, id)).toEqual({ ok: true, value: '1230' });
     expect(normalizeInstrumentValue('<4.0e1', null, num, id)).toEqual({ ok: true, value: '<40' });
     expect(normalizeInstrumentValue('12,5', null, num, id)).toEqual({ ok: true, value: '12.5' });
+  });
+
+  it('« Target Not Detected » sans correspondance : « Non détecté » pour une charge virale seulement', () => {
+    const map = { factor: 1, valueMap: {} };
+    expect(normalizeInstrumentValue('Target Not Detected', 'F', { ...num, unit: 'copies/mL' }, map)).toEqual({ ok: true, value: 'Non détecté' });
+    expect(normalizeInstrumentValue('Target Not Detected', 'F', { ...num, unit: 'g/dL' }, map).ok).toBe(false);
   });
 
   it('table de correspondance avant conversion (charge virale « Target Not Detected »)', () => {
@@ -178,7 +184,7 @@ describe('Normalisation des valeurs', () => {
     expect(normalizeInstrumentValue('', 'X', num, id)).toMatchObject({ ok: false, notPerformed: true });
     expect(normalizeInstrumentValue('  ', 'F', num, id)).toMatchObject({ ok: false, notPerformed: true });
     expect(normalizeInstrumentValue('ERR', 'F', num, id)).toMatchObject({ ok: false, notPerformed: false });
-    const choice = { resultType: 'CHOICE' as const, choices: ['Positif', 'Négatif'], decimals: null };
+    const choice = { resultType: 'CHOICE' as const, choices: ['Positif', 'Négatif'], decimals: null, unit: null };
     expect(normalizeInstrumentValue('POS', 'F', choice, { factor: 1, valueMap: { POS: 'Positif' } })).toEqual({ ok: true, value: 'Positif' });
     expect(normalizeInstrumentValue('Indéterminé', 'F', choice, id)).toMatchObject({ ok: false, notPerformed: false });
   });

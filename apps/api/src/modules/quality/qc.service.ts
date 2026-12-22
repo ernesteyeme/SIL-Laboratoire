@@ -395,7 +395,7 @@ export class QcService {
         patientName: formatPatientName(r.orderItem.order.patient),
         examCode: r.orderItem.examCode,
         value:
-          r.resultType === 'NUMERIC'
+          r.numericValue !== null
             ? formatResultValue(r.numericValue?.toNumber() ?? null, (r.qualifier as Qualifier | null) ?? null, r.decimals)
             : (r.textValue ?? ''),
         analysisStatus: r.orderItem.analysisStatus,

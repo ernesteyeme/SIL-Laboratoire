@@ -85,9 +85,9 @@ describe('Agrégation DHIS2 (canevas CV : < 1000, adultes ≥ 15 ans / enfants <
     ];
     const c = aggregateDhis2(rules, rows);
     expect(c.get('total')).toEqual({ count: 7, excludedNoAge: 0, excludedAmbiguous: 0 });
-    expect(c.get('supp')).toEqual({ count: 3, excludedNoAge: 0, excludedAmbiguous: 1 });
+    expect(c.get('supp')).toEqual({ count: 4, excludedNoAge: 0, excludedAmbiguous: 1 });
     expect(c.get('nonsupp')).toEqual({ count: 2, excludedNoAge: 0, excludedAmbiguous: 1 });
-    expect(c.get('adultF<1000')!.count).toBe(1);
+    expect(c.get('adultF<1000')!.count).toBe(2);
     expect(c.get('enfants')).toEqual({ count: 2, excludedNoAge: 1, excludedAmbiguous: 0 });
     expect(c.get('nd')!.count).toBe(1);
   });
