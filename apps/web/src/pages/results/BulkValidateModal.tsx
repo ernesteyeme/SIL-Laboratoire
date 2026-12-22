@@ -19,7 +19,7 @@ interface Props {
 
 /**
  * Validation groupée : la liste montre les valeurs avant de valider. Chaque examen est validé séparément, avec les
- * mêmes contrôles que la validation à l'unité (service, CIQ, valeurs critiques) ; un refus n'arrête pas les autres.
+ * mêmes contrôles que la validation à l'unité (service, CIQ) ; un refus n'arrête pas les autres.
  */
 export function BulkValidateModal({ open, filter, onClose, onDone }: Props) {
   const qc = useQueryClient();
@@ -46,9 +46,8 @@ export function BulkValidateModal({ open, filter, onClose, onDone }: Props) {
   }, []);
 
   const items = (list.data?.items ?? []).filter((i) => !validated.has(i.orderItemId));
-  const selectable = items.filter((i) => !i.hasCritical);
-  const chosen = selectable.filter((i) => !excluded.has(i.orderItemId));
-  const criticalCount = items.length - selectable.length;
+  const chosen = items.filter((i) => !excluded.has(i.orderItemId));
+  const criticalCount = chosen.filter((i) => i.hasCritical).length;
   const failureCount = Object.keys(failures).length;
   const remaining = (list.data?.total ?? 0) - (list.data?.items.length ?? 0);
   const plural = (n: number) => `${n} examen${n > 1 ? 's' : ''}`;
@@ -119,7 +118,7 @@ export function BulkValidateModal({ open, filter, onClose, onDone }: Props) {
           {failureCount > 0 && <Alert tone="error">{plural(failureCount)} non validé{failureCount > 1 ? 's' : ''} : le motif est indiqué sous chacun.</Alert>}
           {criticalCount > 0 && (
             <Alert tone="warning">
-              {plural(criticalCount)} avec une valeur critique non communiquée : à traiter un par un, après avoir tracé la communication au prescripteur.
+              {plural(criticalCount)} sélectionné{criticalCount > 1 ? 's' : ''} avec une valeur critique dont la communication n’est pas tracée : vérifiez-{criticalCount > 1 ? 'les' : 'le'} avant de valider.
             </Alert>
           )}
           {remaining > 0 && (
@@ -127,21 +126,19 @@ export function BulkValidateModal({ open, filter, onClose, onDone }: Props) {
               Les {BULK_VALIDATION_MAX} premiers examens sont affichés ; {remaining} de plus seront proposés ensuite.
             </Alert>
           )}
-          {selectable.length > 0 && (
-            <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-              <input
-                type="checkbox"
-                className="accent-brand-700"
-                checked={chosen.length === selectable.length}
-                disabled={running}
-                onChange={(e) => setExcluded(e.target.checked ? new Set() : new Set(selectable.map((i) => i.orderItemId)))}
-              />
-              Tout sélectionner ({chosen.length}/{selectable.length})
-            </label>
-          )}
+          <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+            <input
+              type="checkbox"
+              className="accent-brand-700"
+              checked={chosen.length === items.length}
+              disabled={running}
+              onChange={(e) => setExcluded(e.target.checked ? new Set() : new Set(items.map((i) => i.orderItemId)))}
+            />
+            Tout sélectionner ({chosen.length}/{items.length})
+          </label>
           <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
             {items.map((i) => (
-              <Row key={i.orderItemId} item={i} checked={!i.hasCritical && !excluded.has(i.orderItemId)} disabled={running || i.hasCritical} failure={failures[i.orderItemId]} onToggle={() => toggle(i.orderItemId)} />
+              <Row key={i.orderItemId} item={i} checked={!excluded.has(i.orderItemId)} disabled={running} failure={failures[i.orderItemId]} onToggle={() => toggle(i.orderItemId)} />
             ))}
           </ul>
         </div>

@@ -103,7 +103,8 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
 
     // ---------------------------------------------------------------- En-tête, titre et date d'édition
     drawLabHeader(doc, c.lab);
-    drawDocTitle(doc, "RÉSULTATS D'ANALYSES", c.issuedAt, !c.printout && c.kind !== 'FINAL' ? { text: REPORT_KIND_LABELS[c.kind], alert: true } : null);
+    // Impression à la demande : moment de l'impression. Compte rendu archivé : moment de son émission (PDF figé).
+    drawDocTitle(doc, "RÉSULTATS D'ANALYSES", `${c.printout ? 'Imprimé' : 'Émis'} le : ${c.issuedAt}`, !c.printout && c.kind !== 'FINAL' ? { text: REPORT_KIND_LABELS[c.kind], alert: true } : null);
 
     // ---------------------------------------------------------------- Patient / demande
     const boxTop = doc.y;
@@ -241,7 +242,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     ensureSpace(118);
     doc.moveTo(M, doc.y).lineTo(M + width, doc.y).strokeColor(COLORS.line).lineWidth(0.5).stroke();
     doc.moveDown(0.4);
-    doc.font('R').fontSize(7.5).fillColor(COLORS.muted).text('↑ / ↓ : valeur hors intervalle de référence · ↑↑ / ↓↓ : valeur critique (communiquée au prescripteur) · * : résultat qualitatif anormal.', M, doc.y, { width });
+    doc.font('R').fontSize(7.5).fillColor(COLORS.muted).text('↑ / ↓ : valeur hors intervalle de référence · ↑↑ / ↓↓ : valeur critique · * : résultat qualitatif anormal.', M, doc.y, { width });
     doc.moveDown(0.8);
     if (c.lab.directorName) doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`Biologiste responsable du laboratoire : ${c.lab.directorName}`, M, doc.y, { width });
     doc.font('R').fontSize(7.5).fillColor(COLORS.muted).text('Document validé et signé. Toute modification ultérieure donne lieu à un compte rendu rectificatif.', { width });

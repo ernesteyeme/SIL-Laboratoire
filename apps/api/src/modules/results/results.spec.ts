@@ -1,4 +1,4 @@
-import { computeResultFlag, parseNumericInput, type RangeSnapshot } from '@lims/shared';
+import { computeResultFlag, hasViralLoadLog, parseNumericInput, viralLoadLog, type RangeSnapshot } from '@lims/shared';
 import { Prisma } from '../../generated/prisma/client';
 import type { AuditService } from '../../core/audit/audit.service';
 import type { LabContextService } from '../../core/common/lab-context.service';
@@ -48,6 +48,24 @@ describe('Interprétation des résultats', () => {
     expect(computeResultFlag('NUMERIC', { numeric: { value: 1000, qualifier: null } }, cv)).toBe('NORMAL');
     expect(computeResultFlag('NUMERIC', { numeric: { value: 1001, qualifier: null } }, cv)).toBe('HIGH');
     expect(computeResultFlag('NUMERIC', { numeric: { value: 10000000, qualifier: '>' } }, cv)).toBe('HIGH');
+  });
+
+  it('charge virale : log calculé depuis les copies/mL, seuil de détection conservé', () => {
+    expect(viralLoadLog('1000')).toBe('3,00');
+    expect(viralLoadLog('1 250 000')).toBe('6,10');
+    expect(viralLoadLog(new Intl.NumberFormat('fr-FR').format(12500))).toBe('4,10');
+    expect(viralLoadLog('<40')).toBe('<1,60');
+    expect(viralLoadLog('>10000000')).toBe('>7,00');
+    for (const v of ['', '0', 'Non détecté']) expect(viralLoadLog(v)).toBe('');
+  });
+
+  it('log réservé aux copies/mL, et pas en double si le catalogue a déjà un paramètre log', () => {
+    const cv = { parameterName: 'ARN VIH-1', unit: 'copies/mL' };
+    expect(hasViralLoadLog('copies/mL', [cv])).toBe(true);
+    expect(hasViralLoadLog('Copies / ml', [cv])).toBe(true);
+    expect(hasViralLoadLog('g/dL', [cv])).toBe(false);
+    expect(hasViralLoadLog(null, [cv])).toBe(false);
+    expect(hasViralLoadLog('copies/mL', [cv, { parameterName: 'Log ARN', unit: null }])).toBe(false);
   });
 
   it('marque « Anormal » un qualitatif différent de la valeur attendue, sans référence → pas d’interprétation', () => {
@@ -183,16 +201,18 @@ describe('ResultsService – règles analytiques', () => {
     await expectRule(service.validate('i1', {}, tech), 'ALREADY_VALIDATED');
   });
 
-  it('bloque la validation tant qu’une valeur critique n’est pas communiquée', async () => {
+  it('valide malgré une valeur critique non communiquée, et le mentionne dans l’audit', async () => {
     repo.findItemWithOrder.mockResolvedValue(
       item({
         analysisStatus: 'ENTERED',
         results: [result({ numericValue: D(6.2), flag: 'CRITICAL_LOW' })],
-        alerts: [{ id: 'a1', acknowledgedAt: null, valueText: '6,2 g/dL', result: { parameterName: 'Hémoglobine' } }],
+        alerts: [{ id: 'a1', detectedAt: new Date(), acknowledgedAt: null, valueText: '6,2 g/dL', result: { parameterName: 'Hémoglobine' } }],
       }) as never,
     );
-    await expectRule(service.validate('i1', {}, tech), 'CRITICAL_NOT_COMMUNICATED');
-    expect(reports.issue).not.toHaveBeenCalled();
+    tx.orderItem.findMany.mockResolvedValue([{ analysisStatus: 'VALIDATED' }, { analysisStatus: 'ENTERED' }]);
+    await service.validate('i1', {}, tech);
+    expect(tx.orderItem.update).toHaveBeenCalledWith({ where: { id: 'i1' }, data: expect.objectContaining({ analysisStatus: 'VALIDATED' }) });
+    expect(audit.record).toHaveBeenCalledWith(tx, expect.objectContaining({ after: expect.objectContaining({ uncommunicatedCriticals: ['Hémoglobine 6,2 g/dL'] }) }));
   });
 
   it('le technicien valide en une seule étape : statut Validé et compte rendu définitif quand tout est validé', async () => {

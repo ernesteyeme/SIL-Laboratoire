@@ -359,7 +359,7 @@ export class ResultsService {
         entity: 'CriticalAlert',
         entityId: alert.id,
         after: { exam: item.examCode, parameter: result.parameterCode, value: valueText, flag: result.flag },
-        reason: 'Valeur critique détectée : communication au prescripteur requise',
+        reason: 'Valeur critique détectée : à communiquer au prescripteur',
       });
     }
   }
@@ -396,8 +396,8 @@ export class ResultsService {
 
   /**
    * Validation des résultats (étape unique : il n'y a plus de validation biologique distincte).
-   * Réservée au personnel habilité au service de l'examen. Exige des résultats complets, un CIQ conforme
-   * et la communication de toute valeur critique. Quand tous les examens de la demande sont validés,
+   * Réservée au personnel habilité au service de l'examen. Exige des résultats complets et un CIQ
+   * conforme ; la communication des valeurs critiques est facultative. Quand tous les examens de la demande sont validés,
    * le compte rendu définitif (ou rectificatif) est archivé automatiquement.
    */
   async validate(itemId: string, input: ValidationInput, actor: RequestUser): Promise<AnalysisItemDto> {
@@ -415,13 +415,8 @@ export class ResultsService {
           throw new BusinessRuleError('INVALID_STATUS', 'Ces résultats ne sont pas en attente de validation.');
         }
         await this.qc.assertQcAllowsValidation(tx, item.results.map((r) => r.parameterId));
-        const pending = item.alerts.filter((a) => !a.acknowledgedAt);
-        if (pending.length > 0) {
-          throw new BusinessRuleError(
-            'CRITICAL_NOT_COMMUNICATED',
-            `Valeur(s) critique(s) non communiquée(s) : ${pending.map((a) => `${a.result.parameterName} ${a.valueText}`).join(', ')}. Tracez la communication avant de valider.`,
-          );
-        }
+        // Une valeur critique non communiquée ne bloque pas la validation : l'alerte reste ouverte et l'audit le mentionne.
+        const uncommunicated = item.alerts.filter((a) => !a.acknowledgedAt).map((a) => `${a.result.parameterName} ${a.valueText}`);
         const now = new Date();
         await tx.orderItem.update({
           where: { id: itemId },
@@ -440,7 +435,7 @@ export class ResultsService {
           entity: 'Result',
           entityId: itemId,
           before: { status: item.analysisStatus },
-          after: { status: 'VALIDATED', version: item.version, results: item.results.map(resultAuditView), comment: input.comment ?? null },
+          after: { status: 'VALIDATED', version: item.version, results: item.results.map(resultAuditView), comment: input.comment ?? null, ...(uncommunicated.length > 0 ? { uncommunicatedCriticals: uncommunicated } : {}) },
           reason: `Validation ${item.examCode} v${item.version} (échantillon ${item.sample.number})`,
         });
 

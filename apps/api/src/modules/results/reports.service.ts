@@ -7,6 +7,9 @@ import {
   NON_CONFORMITY_TYPE_LABELS,
   type ReportDto,
   type ReportKind,
+  hasViralLoadLog,
+  viralLoadLog,
+  VIRAL_LOAD_LOG_UNIT,
 } from '@lims/shared';
 import { AuditService } from '../../core/audit/audit.service';
 import { LabContextService } from '../../core/common/lab-context.service';
@@ -172,9 +175,10 @@ export class ReportsService {
         code: item.examCode,
         panel: item.panelName,
         sampleType: item.sample.sampleType.name,
-        results: item.results.map((r) => {
+        results: item.results.flatMap((r) => {
           const prev = prevResults.get(r.parameterId);
-          return {
+          const day = (d: Date) => new Intl.DateTimeFormat('fr-FR', { timeZone: tz, dateStyle: 'short' }).format(d);
+          const row = {
             name: r.parameterName,
             value: displayValueOf(r),
             unit: r.unit,
@@ -187,9 +191,25 @@ export class ReportsService {
               normalText: r.refNormalText,
               label: r.refLabel,
             }),
-            previous: prev ? `${displayValueOf(prev)} (${new Intl.DateTimeFormat('fr-FR', { timeZone: tz, dateStyle: 'short' }).format(prev.validatedAt)})` : null,
+            previous: prev ? `${displayValueOf(prev)} (${day(prev.validatedAt)})` : null,
             comment: [r.comment, r.refComment].filter(Boolean).join(' — ') || null,
           };
+          // Charge virale en copies/mL : une ligne de plus avec le log, calculé depuis la valeur.
+          const log = hasViralLoadLog(r.unit, item.results) ? viralLoadLog(row.value) : '';
+          if (!log) return [row];
+          const previousLog = prev ? viralLoadLog(displayValueOf(prev)) : '';
+          return [
+            row,
+            {
+              name: `${r.parameterName} (log)`,
+              value: log,
+              unit: VIRAL_LOAD_LOG_UNIT,
+              flag: null,
+              reference: '—',
+              previous: prev && previousLog ? `${previousLog} (${day(prev.validatedAt)})` : null,
+              comment: null,
+            },
+          ];
         }),
         reservation: item.sample.hasReservation
           ? item.sample.nonConformities.map((n) => `${NON_CONFORMITY_TYPE_LABELS[n.type]}${n.comment ? ` — ${n.comment}` : ''}`).join(' ; ') ||

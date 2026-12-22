@@ -78,3 +78,26 @@ export function formatResultValue(value: number | null, qualifier: Qualifier | n
       : new Intl.NumberFormat('fr-FR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value);
   return `${qualifier ?? ''}${formatted}`;
 }
+
+const COPIES_PER_ML = /^(copies?|cps?)\s*\/\s*ml\b/i;
+
+/** Unité affichée du log d'une charge virale. */
+export const VIRAL_LOAD_LOG_UNIT = 'log10';
+
+/**
+ * Paramètre exprimé en copies/mL, dont le log est affiché automatiquement.
+ * Faux si l'examen a déjà un paramètre « log » au catalogue : il ne figurerait pas deux fois.
+ */
+export function hasViralLoadLog(unit: string | null, exam: { parameterName: string; unit: string | null }[]): boolean {
+  return !!unit && COPIES_PER_ML.test(unit.trim()) && !exam.some((p) => /\blog/i.test(p.parameterName) || /\blog/i.test(p.unit ?? ''));
+}
+
+/**
+ * Log décimal d'une charge virale en copies/mL, à deux décimales : « 1000 » → « 3,00 », « <40 » → « <1,60 ».
+ * Vide si la valeur n'est pas un nombre positif (non saisie, 0, « Non détecté »).
+ */
+export function viralLoadLog(copies: string): string {
+  const parsed = parseNumericInput(copies);
+  if (!parsed || parsed.value <= 0) return '';
+  return formatResultValue(Math.log10(parsed.value), parsed.qualifier, 2);
+}
