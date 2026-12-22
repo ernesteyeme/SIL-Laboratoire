@@ -38,7 +38,6 @@ export class ActivityResetService {
       cashSessions: of('cash_sessions'),
       cashOperations: of('cash_operations'),
       journalEntries: of('journal_entries'),
-      payrollAgents: of('agents_paie'),
       payrollAdvances: of('avances_paie'),
       payrollSlips: of('bulletins_paie'),
       auditEntries: of('audit_log'),

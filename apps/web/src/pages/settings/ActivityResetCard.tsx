@@ -22,7 +22,6 @@ const LINES: [Exclude<keyof ActivityCountsDto, 'total'>, string][] = [
   ['cashSessions', 'Sessions de caisse'],
   ['cashOperations', 'Opérations de caisse'],
   ['journalEntries', 'Écritures comptables'],
-  ['payrollAgents', 'Paie : agents'],
   ['payrollAdvances', 'Paie : avances et prêts'],
   ['payrollSlips', 'Paie : bulletins'],
   ['auditEntries', 'Piste d’audit et journal'],
@@ -40,12 +39,12 @@ export function ActivityResetCard() {
       <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-red-700">Remise à zéro des données</h2>
       <p className="text-sm text-slate-600">
         Supprime les patients, demandes, échantillons, résultats, factures, reçus, opérations de caisse, écritures comptables, fiches de
-        non-conformité et échanges DHIS2/VLSM, ainsi que toute la paie (agents, avances et prêts, bulletins, mois clôturés, journal) et la
+        non-conformité et échanges DHIS2/VLSM, ainsi que les avances et prêts, bulletins, mois clôturés et journal de la paie, et la
         piste d’audit. La numérotation repart à 1.
       </p>
       <p className="mb-4 mt-2 text-sm text-slate-600">
-        Sont conservés : utilisateurs, paramètres, catalogue, prescripteurs, zones de santé, appareils et automates, contrôle qualité et
-        plan comptable.
+        Sont conservés : utilisateurs, paramètres, catalogue, prescripteurs, zones de santé, appareils et automates, contrôle qualité,
+        plan comptable, agents de la paie et leurs pourcentages.
       </p>
       <Button
         variant="danger"
