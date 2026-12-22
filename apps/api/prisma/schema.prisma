@@ -887,7 +887,7 @@ model TestResult {
   @@map("test_results")
 }
 
-/// Résultat critique : sa communication (qui, quand, à qui) doit être tracée avant validation (ISO 15189 §7.4.1.3).
+/// Résultat critique : sa communication (qui, quand, à qui) peut être tracée avant ou après validation (ISO 15189 §7.4.1.3).
 model CriticalAlert {
   id               String     @id @default(uuid()) @db.Uuid
   resultId         String     @map("result_id") @db.Uuid

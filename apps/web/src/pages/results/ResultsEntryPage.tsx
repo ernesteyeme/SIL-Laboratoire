@@ -146,7 +146,7 @@ export function ResultsEntryPage() {
       )}
       {openAlerts.length > 0 && (
         <Alert tone="error" className="mb-4" title="Valeur(s) critique(s) à communiquer au prescripteur">
-          {openAlerts.map((a) => `${a.parameterName} ${a.valueText}`).join(' · ')} — la validation est bloquée tant que la communication n’est pas tracée.
+          {openAlerts.map((a) => `${a.parameterName} ${a.valueText}`).join(' · ')} — communication non tracée (facultative, possible avant ou après la validation).
         </Alert>
       )}
 
@@ -185,7 +185,7 @@ export function ResultsEntryPage() {
                 <ResultFlagMark flag="HIGH" /> / <ResultFlagMark flag="LOW" /> hors intervalle de référence
               </li>
               <li>
-                <ResultFlagMark flag="CRITICAL_HIGH" /> / <ResultFlagMark flag="CRITICAL_LOW" /> valeur critique : communication obligatoire
+                <ResultFlagMark flag="CRITICAL_HIGH" /> / <ResultFlagMark flag="CRITICAL_LOW" /> valeur critique : à communiquer au prescripteur
               </li>
               <li>
                 <ResultFlagMark flag="ABNORMAL" /> qualitatif différent de la valeur attendue
@@ -589,15 +589,13 @@ function ExamCard({
                 )}
                 <Button
                   icon={CheckCheck}
-                  disabled={dirty || item.status !== 'ENTERED' || openAlerts.length > 0}
+                  disabled={dirty || item.status !== 'ENTERED'}
                   title={
                     dirty
                       ? 'Enregistrez d’abord les modifications'
                       : item.status !== 'ENTERED'
                         ? 'Tous les paramètres doivent être renseignés'
-                        : openAlerts.length > 0
-                          ? 'Valeur critique non communiquée'
-                          : undefined
+                        : undefined
                   }
                   loading={validate.isPending}
                   onClick={() =>
@@ -618,8 +616,6 @@ function ExamCard({
                 </Button>
                 <Button
                   icon={CheckCheck}
-                  disabled={openAlerts.length > 0}
-                  title={openAlerts.length > 0 ? 'Valeur critique non communiquée' : undefined}
                   loading={validate.isPending}
                   onClick={() => void run(() => validate.mutateAsync({ itemId: item.id, body: {} }), `${item.examName} : résultats validés.`)}
                 >

@@ -496,7 +496,7 @@ Annulation : `scripts/annuler-remise-a-zero.sql` (voir `docs/notes/v1.39.0.md`).
 
 ### Valeurs critiques (ISO 15189 §7.4.1.3)
 - Une valeur critique **ouvre automatiquement une alerte**. Corrigée avant communication, l’alerte devenue sans objet est retirée.
-- La **communication doit être tracée** (personne prévenue et moyen, note ; l’heure et l’auteur sont enregistrés) par le technicien ou le biologiste. **La validation est bloquée** tant qu’une alerte de l’examen n’est pas communiquée (`CRITICAL_NOT_COMMUNICATED`).
+- La **communication peut être tracée** (personne prévenue et moyen, note ; l’heure et l’auteur sont enregistrés) par le technicien ou le biologiste. Elle est **facultative** et ne bloque pas la validation ; elle reste possible après. L’alerte non tracée reste visible, compte dans les indicateurs, et la validation la mentionne dans l’audit.
 
 ### Validations
 - **Technique** (technicien ou biologiste) : exige tous les paramètres renseignés ; les résultats sont ensuite verrouillés.
@@ -514,7 +514,7 @@ Le biologiste ouvre une **correction** avec motif : les valeurs validées et leu
 
 ### Écrans
 - **Log de la charge virale** : pour tout paramètre en `copies/mL`, le log décimal (deux décimales, « <40 » → « <1,60 ») est calculé à la saisie et imprimé sur le bon de résultats. Il n’est pas stocké, donc pas envoyé à DHIS2 ni à VLSM. Aucun ajout si l’examen a déjà un paramètre « log » au catalogue.
-- **Paillasses** (`/paillasses`) : liste de travail par section et par étape (à saisir, à valider, validés 72 h), triée urgences d’abord puis par ancienneté de réception, avec échéance de rendu (retards en rouge), critiques à communiquer et réserves. Recherche par n° d’échantillon (douchette). Onglet « À valider » : **Tout valider** affiche les examens filtrés avec leurs valeurs, tous cochés ; chacun est validé séparément avec les contrôles habituels (service, CIQ, valeurs critiques) et sa trace d’audit. Les examens avec une valeur critique non communiquée en sont exclus.
+- **Paillasses** (`/paillasses`) : liste de travail par section et par étape (à saisir, à valider, validés 72 h), triée urgences d’abord puis par ancienneté de réception, avec échéance de rendu (retards en rouge), critiques à communiquer et réserves. Recherche par n° d’échantillon (douchette). Onglet « À valider » : **Tout valider** affiche les examens filtrés avec leurs valeurs, tous cochés ; chacun est validé séparément avec les contrôles habituels (service, CIQ) et sa trace d’audit. Les valeurs critiques non communiquées sont signalées.
 - **Résultats d’une demande** (`/resultats/:id`, aussi accessible depuis la fiche demande) : saisie au clavier (Entrée passe au champ suivant), interprétation en direct, alertes, validations, corrections, liste des comptes rendus et ouverture des PDF.
 
 ### API de l’étape 4

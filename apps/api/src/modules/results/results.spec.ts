@@ -201,7 +201,7 @@ describe('ResultsService – règles analytiques', () => {
     await expectRule(service.validate('i1', {}, tech), 'ALREADY_VALIDATED');
   });
 
-  it('bloque la validation tant qu’une valeur critique n’est pas communiquée', async () => {
+  it('valide malgré une valeur critique non communiquée, et le mentionne dans l’audit', async () => {
     repo.findItemWithOrder.mockResolvedValue(
       item({
         analysisStatus: 'ENTERED',
@@ -209,8 +209,10 @@ describe('ResultsService – règles analytiques', () => {
         alerts: [{ id: 'a1', acknowledgedAt: null, valueText: '6,2 g/dL', result: { parameterName: 'Hémoglobine' } }],
       }) as never,
     );
-    await expectRule(service.validate('i1', {}, tech), 'CRITICAL_NOT_COMMUNICATED');
-    expect(reports.issue).not.toHaveBeenCalled();
+    tx.orderItem.findMany.mockResolvedValue([{ analysisStatus: 'VALIDATED' }, { analysisStatus: 'ENTERED' }]);
+    await service.validate('i1', {}, tech);
+    expect(tx.orderItem.update).toHaveBeenCalledWith({ where: { id: 'i1' }, data: expect.objectContaining({ analysisStatus: 'VALIDATED' }) });
+    expect(audit.record).toHaveBeenCalledWith(tx, expect.objectContaining({ after: expect.objectContaining({ uncommunicatedCriticals: ['Hémoglobine 6,2 g/dL'] }) }));
   });
 
   it('le technicien valide en une seule étape : statut Validé et compte rendu définitif quand tout est validé', async () => {
