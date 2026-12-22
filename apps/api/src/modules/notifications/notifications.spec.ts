@@ -23,9 +23,9 @@ const input = (priority: string) => ({
     orderId: 'o1',
     sampleType: { name: 'Sérum' },
     items: [
-      { examCode: 'GLY', exam: { sectionId: 'sec-bioch' } },
-      { examCode: 'CREA', exam: { sectionId: 'sec-bioch' } },
-      { examCode: 'TDR-VIH', exam: { sectionId: 'sec-sero' } },
+      { examName: 'Glycémie', exam: { sectionId: 'sec-bioch' } },
+      { examName: 'Créatinine', exam: { sectionId: 'sec-bioch' } },
+      { examName: 'Test rapide VIH', exam: { sectionId: 'sec-sero' } },
     ],
   },
   order: { number: 'DEM-2026-000010', priority, patient: { code: 'PAT-000001', lastName: 'KAYEYE', firstName: 'DARIUS' } },
@@ -39,8 +39,8 @@ describe('Notifications des services', () => {
     await service.sampleSent(tx, input('ROUTINE'));
     const data = createMany.mock.calls[0][0].data as { sectionId: string; body: string; urgent: boolean; link: string }[];
     expect(data.map((d) => d.sectionId).sort()).toEqual(['sec-bioch', 'sec-sero']);
-    expect(data.find((d) => d.sectionId === 'sec-bioch')!.body).toContain('GLY, CREA');
-    expect(data.find((d) => d.sectionId === 'sec-bioch')!.body).not.toContain('TDR-VIH');
+    expect(data.find((d) => d.sectionId === 'sec-bioch')!.body).toContain('Glycémie, Créatinine');
+    expect(data.find((d) => d.sectionId === 'sec-bioch')!.body).not.toContain('Test rapide VIH');
     expect(data[0].link).toBe('/echantillons?numero=2612180001');
     expect(data.every((d) => !d.urgent)).toBe(true);
   });
