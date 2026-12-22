@@ -50,6 +50,20 @@ export function useExams(filter: ExamsFilter) {
   });
 }
 
+/** Tous les examens actifs, sans limite de page (choix des examens à la réception). */
+export const orderableExamsQuery = queryOptions({
+  queryKey: ['catalog', 'exams', 'orderable'],
+  queryFn: async ({ signal }) => {
+    const pageSize = 100;
+    const items: ExamListItemDto[] = [];
+    for (let page = 1; ; page++) {
+      const res = await api<Paginated<ExamListItemDto>>('/catalog/exams', { query: { page, pageSize, status: 'active' }, signal });
+      items.push(...res.items);
+      if (res.items.length < pageSize || items.length >= res.total) return items;
+    }
+  },
+});
+
 export const examQuery = (id: string) =>
   queryOptions({
     queryKey: ['catalog', 'exam', id],

@@ -34,6 +34,8 @@ interface Opt {
   value: string;
   label: string;
   disabled: boolean;
+  /** Précision affichée sous le libellé, ignorée par la recherche (attribut data-detail de l'<option>). */
+  detail?: string;
 }
 
 /** Nombre de choix à partir duquel le clavier tactile s'ouvre : en dessous, toucher un choix suffit. */
@@ -53,10 +55,10 @@ function textOf(node: ReactNode): string {
 /** Options déclarées comme enfants <option>, y compris dans des fragments ou des listes. */
 function collectOptions(children: ReactNode, out: Opt[] = []): Opt[] {
   Children.forEach(children, (child) => {
-    if (!isValidElement<{ value?: string | number; disabled?: boolean; children?: ReactNode }>(child)) return;
+    if (!isValidElement<{ value?: string | number; disabled?: boolean; 'data-detail'?: string; children?: ReactNode }>(child)) return;
     if (child.type === 'option') {
       const label = textOf(child.props.children);
-      out.push({ value: child.props.value !== undefined ? String(child.props.value) : label, label, disabled: !!child.props.disabled });
+      out.push({ value: child.props.value !== undefined ? String(child.props.value) : label, label, disabled: !!child.props.disabled, detail: child.props['data-detail'] });
     } else {
       collectOptions(child.props.children, out);
     }
@@ -187,6 +189,8 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
     if (e.key === 'Enter') {
       // Le choix est fait ; l'événement continue : Entrée passe ensuite au champ suivant du formulaire.
       if (open && filtered[active] && !filtered[active].disabled) flushSync(() => choose(filtered[active].value));
+      // Choix indisponible : le texte est sélectionné, la saisie suivante le remplace.
+      else if (open && filtered[active]?.disabled) inputRef.current?.select();
       latestInputProps.current?.onKeyDown?.(e);
       return;
     }
@@ -318,6 +322,7 @@ export const SearchSelectField = forwardRef<HTMLSelectElement, Props>(function S
                         ),
                       )
                     : o.label}
+                  {o.detail && <span className="block text-xs font-normal text-slate-500">{o.detail}</span>}
                 </li>
               ))
             )}
