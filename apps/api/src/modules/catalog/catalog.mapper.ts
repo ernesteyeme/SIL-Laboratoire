@@ -83,6 +83,7 @@ export function toExamDetailDto(e: ExamDetailRow): ExamDetailDto {
   return {
     ...toExamListItemDto(e),
     patientInstructions: e.patientInstructions,
+    complementaryForm: e.complementaryForm as ExamDetailDto['complementaryForm'],
     displayOrder: e.displayOrder,
     createdAt: e.createdAt.toISOString(),
     updatedAt: e.updatedAt.toISOString(),
@@ -101,6 +102,7 @@ export function examAuditView(e: ExamDetailRow) {
     price: moneyToString(e.price),
     turnaroundHours: e.turnaroundHours,
     patientInstructions: e.patientInstructions,
+    complementaryForm: e.complementaryForm,
     displayOrder: e.displayOrder,
     isActive: e.isActive,
   };

@@ -8,6 +8,7 @@ import { Alert, Badge, LoadingBlock } from '@/components/ui/feedback';
 import { Modal } from '@/components/ui/Modal';
 import { BULK_VALIDATION_MAX, bulkValidationQuery, invalidateResults, validateItem, type WorklistFilter } from '@/features/results';
 import { cn, errorMessage } from '@/lib/utils';
+import { FormStatusBadge } from './ComplementaryFormPanel';
 
 interface Props {
   open: boolean;
@@ -157,6 +158,7 @@ function Row({ item, checked, disabled, failure, onToggle }: { item: WorklistIte
             <span className="font-medium text-slate-900">{item.examName}</span>
             <PriorityBadge priority={item.priority} />
             {item.hasCritical && <Badge tone="danger">Critique à communiquer</Badge>}
+            {item.formStatus && item.formStatus !== 'COMPLETE' && <FormStatusBadge status={item.formStatus} />}
             {item.hasReservation && <Badge tone="warning">Sous réserve</Badge>}
           </span>
           <span className="block text-xs text-slate-500">

@@ -63,6 +63,7 @@ interface ExamSeed {
   price: string;
   turnaroundHours: number;
   patientInstructions?: string;
+  complementaryForm?: 'VL' | 'EID';
   parameters: ParamSeed[];
 }
 
@@ -140,6 +141,7 @@ const EXAMS: ExamSeed[] = [
   },
   {
     code: 'CV-VIH',
+    complementaryForm: 'VL',
     name: 'Charge virale VIH-1',
     shortName: 'CV VIH',
     section: 'BIOMOL',
@@ -154,6 +156,7 @@ const EXAMS: ExamSeed[] = [
   },
   {
     code: 'EID-PCR',
+    complementaryForm: 'EID',
     name: 'PCR ADN VIH-1 (diagnostic précoce du nourrisson, EID)',
     shortName: 'EID',
     section: 'BIOMOL',
@@ -234,6 +237,7 @@ export async function applyStarterCatalog(tx: Prisma.TransactionClient, reason: 
           price: e.price,
           turnaroundHours: e.turnaroundHours,
           patientInstructions: e.patientInstructions ?? null,
+          complementaryForm: e.complementaryForm ?? null,
           isActive: true,
         },
       });

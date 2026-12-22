@@ -116,6 +116,7 @@ export class ExamsService {
           price: input.price,
           turnaroundHours: input.turnaroundHours,
           patientInstructions: input.patientInstructions,
+          complementaryForm: input.complementaryForm,
           displayOrder: input.displayOrder,
           isActive: input.isActive,
         },

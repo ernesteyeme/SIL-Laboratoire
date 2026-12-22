@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { AnalysisStatus, OrderPriority, OrderStatus, ReportKind, ResultFlag, ResultSource, ResultType } from '../enums';
 import { optionalText, paginationQuerySchema, reasonSchema } from './common';
+import { COMPLEMENTARY_FORM_KINDS, type ComplementaryFormKind, type ComplementaryFormStatus } from '../complementary-forms';
+import { sectionStatsQuerySchema } from './statistics';
 import type { PatientSummaryDto } from './orders';
 
 export const saveResultsSchema = z
@@ -32,6 +34,19 @@ export const validationSchema = z
   })
   .strict();
 export type ValidationInput = z.infer<typeof validationSchema>;
+
+/** Fiche complémentaire : les champs eux-mêmes sont contrôlés par checkComplementaryForm. */
+export const saveComplementaryFormSchema = z
+  .object({
+    data: z.record(z.unknown()),
+    /** Révision lue à l'écran : refus si quelqu'un d'autre a enregistré entre-temps */
+    revision: z.number().int().min(0),
+  })
+  .strict();
+export type SaveComplementaryFormInput = z.infer<typeof saveComplementaryFormSchema>;
+
+export const exportComplementaryFormsQuerySchema = z.intersection(z.object({ kind: z.enum(COMPLEMENTARY_FORM_KINDS) }), sectionStatsQuerySchema);
+export type ExportComplementaryFormsQuery = z.infer<typeof exportComplementaryFormsQuerySchema>;
 
 export const resultReasonSchema = z.object({ reason: reasonSchema }).strict();
 export type ResultReasonInput = z.infer<typeof resultReasonSchema>;
@@ -112,6 +127,8 @@ export interface AnalysisItemDto {
   examCode: string;
   examName: string;
   section: { id: string; name: string };
+  /** Fiche complémentaire à remplir par le service (le contenu n'est servi qu'à celui-ci) */
+  complementaryForm: ComplementaryFormKind | null;
   sampleNumber: string;
   sampleReceivedAt: string | null;
   /** Échéance de rendu : réception + délai de l'examen */
@@ -177,6 +194,8 @@ export interface WorklistItemDto {
   status: AnalysisStatus;
   hasCritical: boolean;
   hasReservation: boolean;
+  /** Fiche complémentaire ; null si l'examen n'en a pas */
+  formStatus: ComplementaryFormStatus | null;
   /** Valeurs saisies (contrôle avant une validation groupée) */
   results: { id: string; parameterName: string; displayValue: string; unit: string | null; flag: ResultFlag | null }[];
 }

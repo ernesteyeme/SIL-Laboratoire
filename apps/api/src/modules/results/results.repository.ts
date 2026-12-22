@@ -5,7 +5,7 @@ import { skipTake } from '../../core/common/pagination';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 
 export const analysisItemInclude = {
-  exam: { select: { turnaroundHours: true, section: { select: { id: true, name: true, displayOrder: true } } } },
+  exam: { select: { turnaroundHours: true, complementaryForm: true, section: { select: { id: true, name: true, displayOrder: true } } } },
   sample: {
     select: {
       number: true,
@@ -154,7 +154,8 @@ export class ResultsRepository {
         where,
         include: {
           order: { include: { patient: true } },
-          exam: { select: { turnaroundHours: true, section: { select: { name: true } } } },
+          exam: { select: { turnaroundHours: true, complementaryForm: true, section: { select: { name: true } } } },
+          complementaryForm: { select: { kind: true, data: true } },
           sample: { select: { number: true, receivedAt: true, hasReservation: true } },
           results: { orderBy: { displayOrder: 'asc' } },
           _count: { select: { alerts: { where: { cancelledAt: null, acknowledgedAt: null } } } },
