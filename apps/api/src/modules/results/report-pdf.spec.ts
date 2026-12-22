@@ -7,9 +7,9 @@ describe('Date d’analyse du bon de résultats', () => {
     expect(analysisDates([[at('2026-12-21T08:00:00Z'), at('2026-12-21T10:00:00Z')], [at('2026-12-21T15:00:00Z')]], 'Africa/Kinshasa')).toEqual({ header: '21/12/2026', perExam: [null, null] });
   });
 
-  it('jours différents : période dans l’en-tête et date de chaque examen', () => {
+  it('jours différents : dernière analyse dans l’en-tête et date de chaque examen', () => {
     expect(analysisDates([[at('2026-12-22T08:00:00Z')], [at('2026-12-20T08:00:00Z')]], 'Africa/Kinshasa')).toEqual({
-      header: 'du 20/12/2026 au 22/12/2026',
+      header: '22/12/2026',
       perExam: ['22/12/2026', '20/12/2026'],
     });
   });

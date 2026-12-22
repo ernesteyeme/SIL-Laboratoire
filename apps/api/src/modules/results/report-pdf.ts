@@ -41,7 +41,7 @@ export interface ReportContent {
   amendmentReasons: string[];
   pendingExams: string[];
   patient: { fullName: string; code: string; sex: Sex; age: string | null; birthDate: string | null; externalId: string | null };
-  order: { number: string; sampleNumber: string; requestedAt: string | null; facility: string | null; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; /** Date d'analyse, ou « du … au … » */ analyzedAt: string | null; clinicalInfo: string | null };
+  order: { number: string; sampleNumber: string; requestedAt: string | null; facility: string | null; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; /** Date de la dernière analyse */ analyzedAt: string | null; clinicalInfo: string | null };
   issuedAt: string;
   sections: {
     name: string;
@@ -275,7 +275,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
 
 /**
  * Date d'analyse : jour où le dernier résultat de l'examen a été obtenu (saisi, ou reçu de l'automate).
- * En-tête : un seul jour, ou « du … au … » ; dans ce second cas, la date est aussi indiquée sous chaque examen.
+ * En-tête : date de la dernière analyse. Si les examens ont été analysés à des jours différents, chacun porte aussi la sienne.
  */
 export function analysisDates(exams: { enteredAt: Date | null }[][], timezone: string): { header: string | null; perExam: (string | null)[] } {
   const format = new Intl.DateTimeFormat('fr-FR', { timeZone: timezone, dateStyle: 'short' });
@@ -285,7 +285,7 @@ export function analysisDates(exams: { enteredAt: Date | null }[][], timezone: s
   if (known.length === 0) return { header: null, perExam: days };
   const first = format.format(known[0]);
   const last = format.format(known[known.length - 1]);
-  return first === last ? { header: first, perExam: days.map(() => null) } : { header: `du ${first} au ${last}`, perExam: days };
+  return first === last ? { header: last, perExam: days.map(() => null) } : { header: last, perExam: days };
 }
 
 /** Libellé de la valeur de référence pour l'impression. */
