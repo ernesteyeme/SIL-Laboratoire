@@ -315,7 +315,7 @@ function ExamCard({
     }, `${item.examCode} : résultats enregistrés.`);
 
   /** Entrée passe au champ suivant (saisie au clavier ou à la douchette sans souris). */
-  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => {
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const inputs = Array.from(ref.current?.querySelectorAll<HTMLElement>('[data-result-input]') ?? []);
@@ -415,13 +415,14 @@ function ExamCard({
                           {editable ? (
                             <div className="flex items-center gap-2">
                               {r.resultType === 'CHOICE' ? (
-                                <select
-                                  data-result-input
-                                  aria-label={r.parameterName}
+                                <SelectField
+                                  compact
+                                  label={r.parameterName}
                                   value={r.choices.find((c) => c.toLowerCase() === draft.value.toLowerCase()) ?? draft.value}
                                   onChange={(e) => setDrafts((d) => ({ ...d, [r.id]: { ...draft, value: e.target.value } }))}
-                                  onKeyDown={onKeyDown}
-                                  className={cn('w-40 rounded-md border px-2 py-1.5 text-sm', err || live.invalid ? 'border-red-500' : 'border-slate-300')}
+                                  inputProps={{ 'data-result-input': true, onKeyDown }}
+                                  containerClassName="w-44"
+                                  error={err ?? (live.invalid ? 'Valeur non prévue' : undefined)}
                                 >
                                   <option value="">—</option>
                                   {r.choices.map((c) => (
@@ -429,7 +430,7 @@ function ExamCard({
                                       {c}
                                     </option>
                                   ))}
-                                </select>
+                                </SelectField>
                               ) : (
                                 <input
                                   data-result-input

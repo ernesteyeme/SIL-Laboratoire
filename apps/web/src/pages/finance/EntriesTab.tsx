@@ -283,11 +283,11 @@ function EntryModal({ open, onClose, onSaved }: { open: boolean; onClose: () => 
         <div className="space-y-2">
           {lines.map((l, i) => (
             <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_7rem_7rem_2rem] items-start gap-2">
-              <select
-                aria-label={`Compte ligne ${i + 1}`}
+              <SelectField
+                compact
+                label={`Compte ligne ${i + 1}`}
                 value={l.accountId}
                 onChange={(e) => setLine(i, { accountId: e.target.value })}
-                className="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm"
               >
                 <option value="">— Compte —</option>
                 {active.map((a) => (
@@ -295,7 +295,7 @@ function EntryModal({ open, onClose, onSaved }: { open: boolean; onClose: () => 
                     {a.number} {a.label}
                   </option>
                 ))}
-              </select>
+              </SelectField>
               <input aria-label="Libellé de ligne" placeholder="Libellé (facultatif)" value={l.label} onChange={(e) => setLine(i, { label: e.target.value })} className="h-9 rounded-md border border-slate-300 px-2 text-sm" />
               <input
                 aria-label="Débit"
