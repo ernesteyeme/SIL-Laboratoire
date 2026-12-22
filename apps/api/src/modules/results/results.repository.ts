@@ -144,6 +144,7 @@ export class ResultsRepository {
             { sample: { number: { contains: q } } },
             { order: { number: { contains: q, mode: 'insensitive' } } },
             { examCode: { contains: q, mode: 'insensitive' } },
+            { examName: { contains: q, mode: 'insensitive' } },
             ...(tokens.length > 0 ? [{ order: { patient: { AND: tokens.map((t) => ({ searchName: { contains: t } })) } } }] : []),
           ]
         : undefined,
@@ -155,6 +156,7 @@ export class ResultsRepository {
           order: { include: { patient: true } },
           exam: { select: { turnaroundHours: true, section: { select: { name: true } } } },
           sample: { select: { number: true, receivedAt: true, hasReservation: true } },
+          results: { orderBy: { displayOrder: 'asc' } },
           _count: { select: { alerts: { where: { cancelledAt: null, acknowledgedAt: null } } } },
         },
         orderBy: [{ order: { priority: 'desc' } }, { sample: { receivedAt: 'asc' } }],

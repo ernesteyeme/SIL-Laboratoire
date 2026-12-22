@@ -177,4 +177,6 @@ export interface WorklistItemDto {
   status: AnalysisStatus;
   hasCritical: boolean;
   hasReservation: boolean;
+  /** Valeurs saisies (contrôle avant une validation groupée) */
+  results: { id: string; parameterName: string; displayValue: string; unit: string | null; flag: ResultFlag | null }[];
 }
