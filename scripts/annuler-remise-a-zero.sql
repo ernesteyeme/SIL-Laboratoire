@@ -19,7 +19,9 @@ BEGIN
     IF a !~ '^raz_[0-9]{8}_[0-9]{6}$' OR to_regnamespace(a) IS NULL THEN
         RAISE EXCEPTION 'Archive introuvable : %', a;
     END IF;
-    SELECT array_agg(x) INTO tables FROM unnest(public.activity_tables()) x WHERE to_regclass(format('%I.%I', a, x)) IS NOT NULL;
+    -- Avant la 1.45.0, la remise à zéro vidait aussi les agents de la paie : ils ne sont rétablis que s'ils sont dans l'archive.
+    SELECT array_agg(x) INTO tables 
+      FROM unnest(public.activity_tables() || ARRAY['grades_paie', 'agents_paie', 'grille_paie']) x WHERE to_regclass(format('%I.%I', a, x)) IS NOT NULL;
     with_audit := 'audit_log' = ANY (tables);
     FOREACH t IN ARRAY tables LOOP
         EXECUTE format('LOCK TABLE public.%I IN ACCESS EXCLUSIVE MODE', t);
@@ -40,7 +42,7 @@ BEGIN
     END IF;
     DELETE FROM public.counters
      WHERE key IN ('PATIENT', 'ORDER', 'SAMPLE', 'INVOICE', 'RECEIPT', 'CASH_SESSION', 'REPORT', 'QUALITY_ISSUE', 'PRESCRIBER_PAYOUT', 'CASH_OPERATION')
-        OR key LIKE 'JRN\_%' OR ('agents_paie' = ANY (tables) AND key LIKE 'PAYROLL\_%');
+        OR key LIKE 'JRN\_%' OR ('bulletins_paie' = ANY (tables) AND key LIKE 'PAYROLL\_%' AND (key <> 'PAYROLL_AGENT' OR 'agents_paie' = ANY (tables)));
     FOREACH t IN ARRAY tables || ARRAY['counters'] LOOP
         SELECT string_agg(quote_ident(x.column_name), ', ' ORDER BY x.ordinal_position) INTO cols
           FROM information_schema.columns x
@@ -56,6 +58,11 @@ BEGIN
         END LOOP;
     END LOOP;
     PERFORM set_config('session_replication_role', 'origin', true);
+    -- Agent conservé par la remise à zéro puis supprimé depuis : ses bulletins et avances n'auraient plus de titulaire.
+    IF EXISTS (SELECT 1 FROM (SELECT agent_id FROM public.bulletins_paie UNION SELECT agent_id FROM public.avances_paie) x
+                WHERE NOT EXISTS (SELECT 1 FROM public.agents_paie g WHERE g.id = x.agent_id)) THEN
+        RAISE EXCEPTION 'Un agent de la paie présent dans l''archive a été supprimé depuis la remise à zéro : rien n''a été modifié.';
+    END IF;
 
     INSERT INTO public.audit_log (action, entity, entity_id, after, reason)
     VALUES ('RESTORE', 'Database', a,

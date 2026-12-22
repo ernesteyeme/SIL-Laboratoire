@@ -160,7 +160,6 @@ export interface ActivityCountsDto {
   cashSessions: number;
   cashOperations: number;
   journalEntries: number;
-  payrollAgents: number;
   payrollAdvances: number;
   payrollSlips: number;
   auditEntries: number;
