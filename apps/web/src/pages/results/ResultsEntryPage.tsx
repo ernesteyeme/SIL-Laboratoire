@@ -14,7 +14,7 @@ import {
   ShieldAlert,
   Stethoscope,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   acknowledgeAlertSchema,
@@ -28,6 +28,9 @@ import {
   type CriticalAlertDto,
   type ResultDto,
   type ResultFlag,
+  hasViralLoadLog,
+  viralLoadLog,
+  VIRAL_LOAD_LOG_UNIT,
 } from '@lims/shared';
 import { ANALYSIS_ROLES } from '@/auth/navigation';
 import { RESULTS_PRINT_ROLES } from '@lims/shared';
@@ -404,8 +407,12 @@ function ExamCard({
                     const live = editable ? liveFlag(r, draft.value) : { flag: r.flag, invalid: false };
                     const critical = live.flag === 'CRITICAL_LOW' || live.flag === 'CRITICAL_HIGH';
                     const err = fieldErrors[r.id];
+                    // Charge virale : log recalculé à chaque frappe depuis les copies/mL, jamais saisi.
+                    const showLog = hasViralLoadLog(r.unit, item.results);
+                    const log = showLog ? viralLoadLog(editable ? draft.value : r.displayValue) : '';
                     return (
-                      <tr key={r.id} className={cn(critical && 'bg-red-50/60')}>
+                      <Fragment key={r.id}>
+                      <tr className={cn(critical && 'bg-red-50/60')}>
                         <td className="py-2 pr-3 align-top">
                           <p className="font-medium text-slate-800">{r.parameterName}</p>
                           <p className="font-mono text-[11px] text-slate-400">{r.parameterCode}</p>
@@ -494,6 +501,29 @@ function ExamCard({
                           )}
                         </td>
                       </tr>
+                      {showLog && (
+                        <tr>
+                          <td className="py-2 pr-3 align-top font-medium text-slate-800">{r.parameterName} (log)</td>
+                          <td className="py-2 pr-3 align-top">
+                            {editable ? (
+                              <output
+                                aria-label={`${r.parameterName} (log)`}
+                                title="Calculé automatiquement depuis les copies/mL"
+                                className="block h-[34px] w-28 rounded-md border border-slate-200 bg-slate-100 px-2 py-1.5 text-sm tabular-nums text-slate-700"
+                              >
+                                {log}
+                              </output>
+                            ) : (
+                              <span className="tabular-nums">{log || '—'}</span>
+                            )}
+                          </td>
+                          <td className="py-2 pr-3 align-top text-slate-600">{VIRAL_LOAD_LOG_UNIT}</td>
+                          <td className="py-2 pr-3 align-top text-slate-600">—</td>
+                          <td className="py-2 pr-3 align-top text-slate-600">{(r.previous && viralLoadLog(r.previous.displayValue)) || <span className="text-slate-300">—</span>}</td>
+                          <td className="py-2 align-top text-xs text-slate-500">{editable ? 'Calcul automatique' : ''}</td>
+                        </tr>
+                      )}
+                      </Fragment>
                     );
                   })}
                 </tbody>

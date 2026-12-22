@@ -1,4 +1,4 @@
-import { computeResultFlag, parseNumericInput, type RangeSnapshot } from '@lims/shared';
+import { computeResultFlag, hasViralLoadLog, parseNumericInput, viralLoadLog, type RangeSnapshot } from '@lims/shared';
 import { Prisma } from '../../generated/prisma/client';
 import type { AuditService } from '../../core/audit/audit.service';
 import type { LabContextService } from '../../core/common/lab-context.service';
@@ -48,6 +48,24 @@ describe('Interprétation des résultats', () => {
     expect(computeResultFlag('NUMERIC', { numeric: { value: 1000, qualifier: null } }, cv)).toBe('NORMAL');
     expect(computeResultFlag('NUMERIC', { numeric: { value: 1001, qualifier: null } }, cv)).toBe('HIGH');
     expect(computeResultFlag('NUMERIC', { numeric: { value: 10000000, qualifier: '>' } }, cv)).toBe('HIGH');
+  });
+
+  it('charge virale : log calculé depuis les copies/mL, seuil de détection conservé', () => {
+    expect(viralLoadLog('1000')).toBe('3,00');
+    expect(viralLoadLog('1 250 000')).toBe('6,10');
+    expect(viralLoadLog(new Intl.NumberFormat('fr-FR').format(12500))).toBe('4,10');
+    expect(viralLoadLog('<40')).toBe('<1,60');
+    expect(viralLoadLog('>10000000')).toBe('>7,00');
+    for (const v of ['', '0', 'Non détecté']) expect(viralLoadLog(v)).toBe('');
+  });
+
+  it('log réservé aux copies/mL, et pas en double si le catalogue a déjà un paramètre log', () => {
+    const cv = { parameterName: 'ARN VIH-1', unit: 'copies/mL' };
+    expect(hasViralLoadLog('copies/mL', [cv])).toBe(true);
+    expect(hasViralLoadLog('Copies / ml', [cv])).toBe(true);
+    expect(hasViralLoadLog('g/dL', [cv])).toBe(false);
+    expect(hasViralLoadLog(null, [cv])).toBe(false);
+    expect(hasViralLoadLog('copies/mL', [cv, { parameterName: 'Log ARN', unit: null }])).toBe(false);
   });
 
   it('marque « Anormal » un qualitatif différent de la valeur attendue, sans référence → pas d’interprétation', () => {
