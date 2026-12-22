@@ -206,7 +206,7 @@ describe('ResultsService – règles analytiques', () => {
       item({
         analysisStatus: 'ENTERED',
         results: [result({ numericValue: D(6.2), flag: 'CRITICAL_LOW' })],
-        alerts: [{ id: 'a1', acknowledgedAt: null, valueText: '6,2 g/dL', result: { parameterName: 'Hémoglobine' } }],
+        alerts: [{ id: 'a1', detectedAt: new Date(), acknowledgedAt: null, valueText: '6,2 g/dL', result: { parameterName: 'Hémoglobine' } }],
       }) as never,
     );
     tx.orderItem.findMany.mockResolvedValue([{ analysisStatus: 'VALIDATED' }, { analysisStatus: 'ENTERED' }]);

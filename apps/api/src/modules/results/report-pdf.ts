@@ -103,7 +103,8 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
 
     // ---------------------------------------------------------------- En-tête, titre et date d'édition
     drawLabHeader(doc, c.lab);
-    drawDocTitle(doc, "RÉSULTATS D'ANALYSES", c.issuedAt, !c.printout && c.kind !== 'FINAL' ? { text: REPORT_KIND_LABELS[c.kind], alert: true } : null);
+    // Impression à la demande : moment de l'impression. Compte rendu archivé : moment de son émission (PDF figé).
+    drawDocTitle(doc, "RÉSULTATS D'ANALYSES", `${c.printout ? 'Imprimé' : 'Émis'} le : ${c.issuedAt}`, !c.printout && c.kind !== 'FINAL' ? { text: REPORT_KIND_LABELS[c.kind], alert: true } : null);
 
     // ---------------------------------------------------------------- Patient / demande
     const boxTop = doc.y;
