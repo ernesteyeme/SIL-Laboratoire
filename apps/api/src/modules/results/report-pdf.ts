@@ -64,8 +64,6 @@ export interface ReportContent {
       biologistComment: string | null;
       /** « PCR en temps réel — GeneXpert IV » : technique et appareil choisis à la saisie */
       technique?: string | null;
-      /** Date d'analyse de l'examen, seulement si les examens n'ont pas tous été analysés le même jour */
-      analyzedAt?: string | null;
     }[];
   }[];
   validators: string[];
@@ -203,11 +201,6 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
           doc.font('B').fillColor(COLORS.text).text(exam.technique);
           doc.moveDown(0.15);
         }
-        if (exam.analyzedAt) {
-          doc.font('R').fontSize(8).fillColor(COLORS.muted).text('Date d’analyse : ', M, doc.y, { continued: true });
-          doc.font('B').fillColor(COLORS.text).text(exam.analyzedAt);
-          doc.moveDown(0.15);
-        }
         doc.moveDown(0.2);
         tableHeader();
 
@@ -273,19 +266,10 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
   });
 }
 
-/**
- * Date d'analyse : jour où le dernier résultat de l'examen a été obtenu (saisi, ou reçu de l'automate).
- * En-tête : date de la dernière analyse. Si les examens ont été analysés à des jours différents, chacun porte aussi la sienne.
- */
-export function analysisDates(exams: { enteredAt: Date | null }[][], timezone: string): { header: string | null; perExam: (string | null)[] } {
-  const format = new Intl.DateTimeFormat('fr-FR', { timeZone: timezone, dateStyle: 'short' });
-  const times = exams.map((results) => results.reduce<number | null>((max, r) => (r.enteredAt && (max === null || r.enteredAt.getTime() > max) ? r.enteredAt.getTime() : max), null));
-  const days = times.map((t) => (t === null ? null : format.format(t)));
-  const known = times.filter((t) => t !== null).sort((a, b) => a - b);
-  if (known.length === 0) return { header: null, perExam: days };
-  const first = format.format(known[0]);
-  const last = format.format(known[known.length - 1]);
-  return first === last ? { header: last, perExam: days.map(() => null) } : { header: last, perExam: days };
+/** Date d'analyse : jour où le dernier résultat du bon a été obtenu (saisi, ou reçu de l'automate). */
+export function lastAnalysisDate(results: { enteredAt: Date | null }[], timezone: string): string | null {
+  const times = results.flatMap((r) => (r.enteredAt ? [r.enteredAt.getTime()] : []));
+  return times.length > 0 ? new Intl.DateTimeFormat('fr-FR', { timeZone: timezone, dateStyle: 'short' }).format(Math.max(...times)) : null;
 }
 
 /** Libellé de la valeur de référence pour l'impression. */

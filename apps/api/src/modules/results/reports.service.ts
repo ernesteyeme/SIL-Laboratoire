@@ -16,7 +16,7 @@ import { BusinessRuleError, NotFoundError } from '../../core/errors/domain.excep
 import { labPeriods, NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 import { SectionAccessService, SectionNotAuthorizedError } from '../../core/security/section-access.service';
-import { analysisDates, buildReportPdf, referenceText, type ReportContent } from './report-pdf';
+import { buildReportPdf, lastAnalysisDate, referenceText, type ReportContent } from './report-pdf';
 import { displayValueOf, toReportDto, type PreviousMap } from './results.mapper';
 import { ResultsRepository } from './results.repository';
 
@@ -160,12 +160,11 @@ export class ReportsService {
 
     const firstCollected = validated.map((i) => i.sample.collectedAt).filter((d): d is Date => !!d).sort((a, b) => a.getTime() - b.getTime())[0];
     const firstReceived = validated.map((i) => i.sample.receivedAt).filter((d): d is Date => !!d).sort((a, b) => a.getTime() - b.getTime())[0];
-    const analyzed = analysisDates(validated.map((i) => i.results), tz);
     const birth = dateToIso(order.patient.birthDate);
     const now = new Date();
 
     const bySection = new Map<string, { name: string; order: number; exams: ReportContent['sections'][number]['exams'] }>();
-    for (const [index, item] of validated.entries()) {
+    for (const item of validated) {
       const key = item.exam.section.name;
       if (!bySection.has(key)) bySection.set(key, { name: key, order: item.exam.section.displayOrder, exams: [] });
       bySection.get(key)!.exams.push({
@@ -198,7 +197,6 @@ export class ReportsService {
           : null,
         biologistComment: item.biologistComment,
         technique: item.technique ? [item.technique, item.equipmentName].filter(Boolean).join(' — ') : null,
-        analyzedAt: analyzed.perExam[index],
       });
     }
 
@@ -252,7 +250,7 @@ export class ReportsService {
         prescriber: order.prescriber ? formatPrescriberName(order.prescriber) : null,
         collectedAt: fmt(firstCollected),
         receivedAt: fmt(firstReceived),
-        analyzedAt: analyzed.header,
+        analyzedAt: lastAnalysisDate(validated.flatMap((i) => i.results), tz),
         clinicalInfo: order.clinicalInfo,
       },
       issuedAt: fmt(now) ?? '',
