@@ -139,7 +139,8 @@ lims/
 
 ### Authentification
 - **Jeton d'accès** JWT HS256, 15 min, en mémoire côté navigateur (jamais dans `localStorage`).
-- **Jeton de rafraîchissement** opaque, 7 jours, dans un cookie `httpOnly`, `SameSite=Strict`, limité à `/api/auth`. Seul son SHA-256 est stocké.
+- **Jeton de rafraîchissement** opaque, dans un cookie `httpOnly`, `SameSite=Strict`, limité à `/api/auth`. Seul son SHA-256 est stocké.
+- **Déconnexion automatique** après `SESSION_IDLE_MINUTES` (10 par défaut) sans clavier, souris ni écran tactile, dans aucun onglet. Un avertissement s'affiche pendant la dernière minute. Les actualisations automatiques ne comptent pas comme une activité. Côté serveur, la session expire aussi d'elle-même (délai + 2 min de marge) si le navigateur est fermé. La piste d'audit porte le motif « Déconnexion automatique pour inactivité ».
 - **Rotation à chaque usage** avec détection de réutilisation : un jeton déjà utilisé, s'il est rejoué après 15 s, révoque toute la session (indice de vol).
 - **`tokenVersion`** : un changement ou une réinitialisation de mot de passe, ou une désactivation, invalide **immédiatement** tous les jetons d'accès émis.
 - Mots de passe **Argon2id** (paramètres OWASP). Politique : 10 caractères minimum, avec majuscule, minuscule, chiffre et caractère spécial.

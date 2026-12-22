@@ -4,10 +4,12 @@ import type { CookieOptions, Request, Response } from 'express';
 import {
   changePasswordSchema,
   loginSchema,
+  logoutSchema,
   type AuthResponse,
   type AuthUser,
   type ChangePasswordInput,
   type LoginInput,
+  type LogoutInput,
 } from '@lims/shared';
 import { AppConfig } from '../../core/config/app-config';
 import type { RequestUser } from '../../core/context/request-context';
@@ -50,11 +52,24 @@ export class AuthController {
     return this.sendSession(res, session);
   }
 
+  /** Signe d'activité envoyé par le navigateur (une fois par minute au plus) : maintient la session ouverte. */
+  @Public()
+  @Throttle({ default: { limit: 600, ttl: 60_000 } })
+  @Post('activity')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async activity(@Req() req: Request): Promise<void> {
+    await this.auth.keepAlive(readRefreshCookie(req));
+  }
+
   @Public()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
-    await this.auth.logout(readRefreshCookie(req));
+  async logout(
+    @Body(new ZodValidationPipe(logoutSchema)) body: LogoutInput,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.auth.logout(readRefreshCookie(req), body.cause);
     res.clearCookie(REFRESH_COOKIE, this.cookieOptions());
   }
 

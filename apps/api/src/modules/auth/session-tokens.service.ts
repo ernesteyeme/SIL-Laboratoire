@@ -41,7 +41,7 @@ export class SessionTokensService {
         userId: user.id,
         familyId,
         tokenHash: hashSecret(secret),
-        expiresAt: new Date(Date.now() + this.config.refreshTokenTtlMs),
+        expiresAt: new Date(Date.now() + this.config.sessionTtlMs),
         ip: client.ip?.slice(0, 64) ?? null,
         userAgent: client.userAgent?.slice(0, 500) ?? null,
       },
@@ -54,6 +54,7 @@ export class SessionTokensService {
       response: {
         accessToken,
         expiresIn: this.accessTokens.ttlSeconds,
+        idleTimeoutSeconds: this.config.sessionIdleSeconds,
         user: toAuthUser(user, (await db.userSection.findMany({ where: { userId: user.id }, select: { sectionId: true } })).map((s) => s.sectionId)),
       },
       refreshToken: `${id}.${secret}`,

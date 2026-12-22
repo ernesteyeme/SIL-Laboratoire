@@ -131,7 +131,9 @@ check('Vérification de la chaîne d’audit → valide', r30.status === 200 && 
 const r31 = await call('GET', '/route-inexistante', { token: adminToken });
 check('Route inconnue → 404 format uniforme', r31.status === 404 && r31.body.code === 'NOT_FOUND', r31.body);
 
-await call('POST', '/auth/logout', { cookie: adminCookie });
+const r31b = await call('POST', '/auth/activity', { cookie: adminCookie });
+check('Signe d’activité → 204', r31b.status === 204, r31b.body);
+await call('POST', '/auth/logout', { cookie: adminCookie, body: { cause: 'IDLE' } });
 const r32 = await call('POST', '/auth/refresh', { cookie: adminCookie });
 check('Après logout, refresh → 401', r32.status === 401, r32.body);
 

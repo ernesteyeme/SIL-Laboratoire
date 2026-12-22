@@ -158,6 +158,8 @@ COOKIE_SECURE=true
 JWT_ACCESS_SECRET=$(random_secret 48)
 JWT_ACCESS_TTL_SECONDS=900
 REFRESH_TOKEN_TTL_DAYS=7
+# Déconnexion automatique après ce nombre de minutes sans activité (2 à 480)
+SESSION_IDLE_MINUTES=10
 LOGIN_MAX_ATTEMPTS=5
 LOGIN_LOCK_MINUTES=15
 # Clé AES-256 des secrets DHIS2/VLSM/OpenHIM : à conserver avec les sauvegardes.

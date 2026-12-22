@@ -17,6 +17,8 @@ export const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET doit contenir au moins 32 caractères.'),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  /** Déconnexion automatique après ce nombre de minutes sans activité de l'utilisateur. */
+  SESSION_IDLE_MINUTES: z.coerce.number().int().min(2).max(480).default(10),
   COOKIE_SECURE: booleanFromEnv,
   LOGIN_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(20).default(5),
   LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
@@ -100,6 +102,16 @@ export class AppConfig {
   }
   get refreshTokenTtlMs() {
     return this.env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
+  }
+  get sessionIdleSeconds() {
+    return this.env.SESSION_IDLE_MINUTES * 60;
+  }
+  /**
+   * Durée de vie d'une session côté serveur sans signe d'activité : délai d'inactivité + 2 min de marge,
+   * car le navigateur ne signale l'activité qu'une fois par minute au plus.
+   */
+  get sessionTtlMs() {
+    return Math.min(this.refreshTokenTtlMs, (this.sessionIdleSeconds + 120) * 1000);
   }
   get cookieSecure() {
     return this.env.COOKIE_SECURE;

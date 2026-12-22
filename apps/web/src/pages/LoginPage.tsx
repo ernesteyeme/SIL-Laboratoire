@@ -16,7 +16,7 @@ import { formatVersion, setupStatusQuery } from '@/features/setup';
 import { errorMessage } from '@/lib/utils';
 
 export function LoginPage() {
-  const { status, user, login } = useAuth();
+  const { status, user, login, idleLogoutMinutes } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/';
@@ -65,6 +65,9 @@ export function LoginPage() {
         </div>
 
         <form onSubmit={onSubmit} noValidate className="space-y-4 rounded-lg bg-white p-6 shadow-xl">
+          {idleLogoutMinutes !== null && !formError && (
+            <Alert tone="info">Session fermée après {idleLogoutMinutes} minutes d’inactivité. Reconnectez-vous pour continuer.</Alert>
+          )}
           {formError && <Alert tone="error">{formError}</Alert>}
           <TextField
             label="Identifiant"

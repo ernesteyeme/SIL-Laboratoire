@@ -1,6 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { isSectionScoped, type AuthResponse, type AuthUser, type ChangePasswordInput, type LoginInput, type Role, hasModule, type AppModule } from '@lims/shared';
+import { IdleWarning } from './IdleWarning';
+import { endDeadline, isDeadlinePassed, startDeadline } from './idleDeadline';
+import { useIdleLogout } from './useIdleLogout';
 import { api, onSessionChange, refreshSession, setAccessToken } from '@/lib/api';
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
@@ -8,6 +11,8 @@ type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
 export interface AuthContextValue {
   status: AuthStatus;
   user: AuthUser | null;
+  /** Minutes d'inactivité ayant fermé la session, ou null si elle a été fermée autrement. */
+  idleLogoutMinutes: number | null;
   login: (input: LoginInput) => Promise<AuthUser>;
   logout: () => Promise<void>;
   changePassword: (input: ChangePasswordInput) => Promise<void>;
@@ -27,10 +32,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthUser | null>(null);
 
+  const [idleSeconds, setIdleSeconds] = useState(600);
+  const [idleLogoutMinutes, setIdleLogoutMinutes] = useState<number | null>(null);
+
   const applySession = useCallback((session: AuthResponse | null) => {
     if (session) {
       setAccessToken(session.accessToken);
       setUser(session.user);
+      setIdleSeconds(session.idleTimeoutSeconds);
+      setIdleLogoutMinutes(null);
       setStatus('authenticated');
     } else {
       setAccessToken(null);
@@ -45,7 +55,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       applySession(session);
       if (!session) queryClient.clear();
     });
-    void refreshSession();
+    if (isDeadlinePassed()) {
+      // Navigateur rouvert après le délai d'inactivité : la session n'est pas reprise.
+      void api<void>('/auth/logout', { method: 'POST', body: { cause: 'IDLE' }, skipRefresh: true })
+        .catch(() => undefined)
+        .then(() => applySession(null));
+    } else {
+      void refreshSession();
+    }
     return unsubscribe;
   }, [applySession, queryClient]);
 
@@ -53,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (input: LoginInput) => {
       const session = await api<AuthResponse>('/auth/login', { method: 'POST', body: input, skipRefresh: true });
       queryClient.clear();
+      startDeadline(session.idleTimeoutSeconds * 1000);
       applySession(session);
       return session.user;
     },
@@ -63,10 +81,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api<void>('/auth/logout', { method: 'POST', skipRefresh: true });
     } finally {
+      endDeadline();
       queryClient.clear();
       applySession(null);
     }
   }, [applySession, queryClient]);
+
+  // L'écran est masqué tout de suite ; la révocation côté serveur suit (sans réseau, la session y expire seule).
+  const onIdle = useCallback(() => {
+    void api<void>('/auth/logout', { method: 'POST', body: { cause: 'IDLE' }, skipRefresh: true }).catch(() => undefined);
+    endDeadline();
+    queryClient.clear();
+    applySession(null);
+    setIdleLogoutMinutes(Math.round(idleSeconds / 60));
+  }, [applySession, queryClient, idleSeconds]);
+
+  const onEndedElsewhere = useCallback(() => {
+    queryClient.clear();
+    applySession(null);
+  }, [applySession, queryClient]);
+
+  const { secondsLeft, stayConnected } = useIdleLogout({
+    enabled: status === 'authenticated',
+    timeoutMs: idleSeconds * 1000,
+    onIdle,
+    onEndedElsewhere,
+  });
 
   const changePassword = useCallback(
     async (input: ChangePasswordInput) => {
@@ -87,9 +127,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, login, logout, changePassword, hasRole, hasModule: hasModuleAccess, canActOnSection, allowedSectionIds }),
-    [status, user, login, logout, changePassword, hasRole, hasModuleAccess, canActOnSection, allowedSectionIds],
+    () => ({ status, user, idleLogoutMinutes, login, logout, changePassword, hasRole, hasModule: hasModuleAccess, canActOnSection, allowedSectionIds }),
+    [status, user, idleLogoutMinutes, login, logout, changePassword, hasRole, hasModuleAccess, canActOnSection, allowedSectionIds],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {secondsLeft !== null && <IdleWarning secondsLeft={secondsLeft} onStay={stayConnected} />}
+    </AuthContext.Provider>
+  );
 }
