@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/Button';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Alert, Spinner } from '@/components/ui/feedback';
 import { Card, PageHeader } from '@/components/ui/PageHeader';
-import { panelsQuery, sectionsQuery, useExams } from '@/features/catalog';
+import { orderableExamsQuery, panelsQuery, sectionsQuery } from '@/features/catalog';
 import { todayRateQuery } from '@/features/billing';
 import { useCreateOrder } from '@/features/orders';
 import { usePatients } from '@/features/patients';
@@ -382,33 +382,39 @@ function ExamPicker({
   /** Bilan sélectionné qui contient déjà cet examen */
   const panelOf = (examId: string) => panels.find((p) => p.exams.some((e) => e.id === examId));
   const isPanelSelected = (id: string) => panels.some((p) => p.id === id);
-  const togglePanel = (panel: PanelDto) => {
-    if (isPanelSelected(panel.id)) return onPanelsChange(panels.filter((p) => p.id !== panel.id));
-    // Les examens déjà cochés seuls et compris dans le bilan sont retirés : ils sont facturés avec le bilan.
+  const addPanel = (panel: PanelDto) => {
+    // Les examens déjà choisis seuls et compris dans le bilan sont retirés : ils sont facturés avec le bilan.
     onChange(selected.filter((e) => !panel.exams.some((x) => x.id === e.id)));
     onPanelsChange([...panels, panel]);
   };
   /** Un bilan qui partage un examen avec un bilan déjà choisi ne peut pas être ajouté. */
   const overlaps = (panel: PanelDto) =>
     !isPanelSelected(panel.id) && panels.some((p) => p.exams.some((e) => panel.exams.some((x) => x.id === e.id)));
-  const [q, setQ] = useState('');
   const [sectionId, setSectionId] = useState('');
   const sections = useQuery(sectionsQuery);
-  const exams = useExams({ page: 1, pageSize: 100, status: 'active' });
-  const isSelected = (id: string) => selected.some((e) => e.id === id);
+  const exams = useQuery(orderableExamsQuery);
+  const visible = (exams.data ?? []).filter((e) => !sectionId || e.section.id === sectionId);
+  const visiblePanels = sectionId ? [] : orderablePanels;
 
-  const visible = (exams.data?.items ?? []).filter((e) => {
-    if (sectionId && e.section.id !== sectionId) return false;
-    if (!q.trim()) return true;
-    const needle = q.trim().toLowerCase();
-    return e.code.toLowerCase().includes(needle) || e.name.toLowerCase().includes(needle) || (e.shortName ?? '').toLowerCase().includes(needle);
-  });
+  /** Ajoute le choix à la demande ; la liste revient à vide pour l'examen suivant. */
+  const add = (value: string) => {
+    const [kind, id] = value.split(':');
+    if (kind === 'exam') {
+      const exam = visible.find((e) => e.id === id);
+      if (exam && !selected.some((e) => e.id === id) && !panelOf(exam.id)) onChange([...selected, exam]);
+    } else if (kind === 'panel') {
+      const panel = visiblePanels.find((p) => p.id === id);
+      if (panel && !isPanelSelected(panel.id) && !overlaps(panel)) addPanel(panel);
+    }
+  };
 
-  const toggle = (exam: ExamListItemDto) => onChange(isSelected(exam.id) ? selected.filter((e) => e.id !== exam.id) : [...selected, exam]);
-  const needle = q.trim().toLowerCase();
-  const visiblePanels = orderablePanels.filter(
-    (p) => !needle || p.code.toLowerCase().includes(needle) || p.name.toLowerCase().includes(needle) || p.exams.some((e) => e.name.toLowerCase().includes(needle)),
-  );
+  /** Pourquoi ce choix n'est plus disponible (null : disponible). */
+  const examBlocked = (e: ExamListItemDto) => {
+    const inPanel = panelOf(e.id);
+    return inPanel ? `compris dans ${inPanel.name}` : selected.some((x) => x.id === e.id) ? 'déjà choisi' : null;
+  };
+  const panelBlocked = (p: PanelDto) =>
+    isPanelSelected(p.id) ? 'déjà choisi' : overlaps(p) ? 'un examen est déjà compris dans un autre bilan choisi' : null;
 
   return (
     <Card className={cn('p-5', error && 'ring-1 ring-red-300')}>
@@ -418,8 +424,48 @@ function ExamPicker({
           {error}
         </Alert>
       )}
-      <div className="mb-3 grid gap-3 sm:grid-cols-[1fr_200px]">
-        <TextField label="Rechercher" placeholder="Code ou nom (NFS, glycémie…)" value={q} onChange={(e) => setQ(e.target.value)} />
+      {exams.isError && (
+        <Alert tone="error" className="mb-3">
+          {errorMessage(exams.error)}
+        </Alert>
+      )}
+      <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
+        <SelectField
+          label="Ajouter un examen ou un bilan"
+          value=""
+          onChange={(e) => add(e.target.value)}
+          disabled={!exams.data}
+          hint="Tapez le code ou le nom, Entrée pour ajouter, puis tapez l’examen suivant."
+        >
+          <option value="">{exams.isLoading ? 'Chargement du catalogue…' : 'Code ou nom (NFS, glycémie, bilan…)'}</option>
+          {/* Examens avant bilans : « cholestérol » + Entrée ajoute l'examen, pas le bilan qui le contient. */}
+          {visible.map((e) => {
+            const blocked = examBlocked(e);
+            return (
+              <option
+                key={e.id}
+                value={`exam:${e.id}`}
+                disabled={!!blocked}
+                data-detail={blocked ?? [e.section.name, e.sampleType.name, e.price !== null && formatMoney(e.price, currency)].filter(Boolean).join(' · ')}
+              >
+                {`${e.code} — ${e.name}${e.shortName && e.shortName !== e.code && e.shortName !== e.name ? ` (${e.shortName})` : ''}`}
+              </option>
+            );
+          })}
+          {visiblePanels.map((p) => {
+            const blocked = panelBlocked(p);
+            return (
+              <option
+                key={p.id}
+                value={`panel:${p.id}`}
+                disabled={!!blocked}
+                data-detail={blocked ?? ['Bilan', p.price !== null && formatMoney(p.price, currency)].filter(Boolean).join(' · ')}
+              >
+                {`${p.code} — ${p.name} : ${p.exams.map((e) => e.name).join(', ')}`}
+              </option>
+            );
+          })}
+        </SelectField>
         <SelectField label="Section" value={sectionId} onChange={(e) => setSectionId(e.target.value)}>
           <option value="">Toutes</option>
           {sections.data?.filter((s) => s.isActive).map((s) => (
@@ -428,61 +474,6 @@ function ExamPicker({
             </option>
           ))}
         </SelectField>
-      </div>
-      {visiblePanels.length > 0 && !sectionId && (
-        <div className="mb-3">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Bilans</p>
-          <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
-            {visiblePanels.map((p) => {
-              const blocked = overlaps(p);
-              return (
-                <li key={p.id}>
-                  <label className={cn('flex items-start gap-3 p-3 text-sm', blocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-slate-50', isPanelSelected(p.id) && 'bg-brand-50')}>
-                    <input type="checkbox" className="mt-1 accent-brand-700" checked={isPanelSelected(p.id)} disabled={blocked} onChange={() => togglePanel(p)} />
-                    <span className="min-w-0 flex-1">
-                      <span className="font-mono text-xs font-semibold text-slate-700">{p.code}</span> <span className="font-medium text-slate-900">{p.name}</span>
-                      <span className="block text-xs text-slate-500">
-                        {p.exams.map((e) => e.name).join(' · ')}
-                        {blocked && ' — un examen est déjà compris dans un autre bilan choisi'}
-                      </span>
-                    </span>
-                    <span className="whitespace-nowrap tabular-nums text-slate-700">{p.price !== null && formatMoney(p.price, currency)}</span>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-      <div className="max-h-96 overflow-y-auto rounded-md border border-slate-200">
-        {exams.isLoading ? (
-          <p className="flex items-center gap-2 p-3 text-sm text-slate-500">
-            <Spinner className="size-4" /> Chargement du catalogue…
-          </p>
-        ) : visible.length === 0 ? (
-          <p className="p-3 text-sm text-slate-500">Aucun examen commandable ne correspond.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {visible.map((e) => {
-              const inPanel = panelOf(e.id);
-              return (
-              <li key={e.id}>
-                <label className={cn('flex items-start gap-3 p-3 text-sm', inPanel ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-slate-50', (isSelected(e.id) || inPanel) && 'bg-brand-50')}>
-                  <input type="checkbox" className="mt-1 accent-brand-700" checked={isSelected(e.id) || !!inPanel} disabled={!!inPanel} onChange={() => toggle(e)} />
-                  <span className="min-w-0 flex-1">
-                    <span className="font-mono text-xs font-semibold text-slate-700">{e.code}</span> <span className="font-medium text-slate-900">{e.name}</span>
-                    <span className="block text-xs text-slate-500">
-                      {e.section.name} · {e.sampleType.name} · résultat en {formatTurnaround(e.turnaroundHours)}
-                      {inPanel && ` · compris dans ${inPanel.name}`}
-                    </span>
-                  </span>
-                  <span className="whitespace-nowrap tabular-nums text-slate-700">{e.price !== null && formatMoney(e.price, currency)}</span>
-                </label>
-              </li>
-              );
-            })}
-          </ul>
-        )}
       </div>
     </Card>
   );
