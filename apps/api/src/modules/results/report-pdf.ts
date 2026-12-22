@@ -194,7 +194,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
         }
         currentPanel = exam.panel ?? null;
         doc.font('B').fontSize(10).fillColor(COLORS.text).text(exam.name, M, doc.y, { continued: true });
-        doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`   ${exam.code} · ${exam.sampleType}`);
+        doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`   ${exam.sampleType}`);
         if (exam.technique) {
           doc.font('R').fontSize(8).fillColor(COLORS.muted).text('Technique : ', M, doc.y, { continued: true });
           doc.font('B').fillColor(COLORS.text).text(exam.technique);
@@ -237,13 +237,17 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     }
 
     // ---------------------------------------------------------------- Légende et signature
-    ensureSpace(80);
+    ensureSpace(118);
     doc.moveTo(M, doc.y).lineTo(M + width, doc.y).strokeColor(COLORS.line).lineWidth(0.5).stroke();
     doc.moveDown(0.4);
     doc.font('R').fontSize(7.5).fillColor(COLORS.muted).text('↑ / ↓ : valeur hors intervalle de référence · ↑↑ / ↓↓ : valeur critique (communiquée au prescripteur) · * : résultat qualitatif anormal.', M, doc.y, { width });
     doc.moveDown(0.8);
     if (c.lab.directorName) doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`Biologiste responsable du laboratoire : ${c.lab.directorName}`, M, doc.y, { width });
     doc.font('R').fontSize(7.5).fillColor(COLORS.muted).text('Document validé et signé. Toute modification ultérieure donne lieu à un compte rendu rectificatif.', { width });
+    // Sans nom : l'espace en dessous est réservé à la signature et au cachet.
+    doc.moveDown(1);
+    doc.font('B').fontSize(9).fillColor(COLORS.text).text('Validé par :', M + width - 200, doc.y, { width: 200 });
+    doc.y += 45;
 
     // ---------------------------------------------------------------- Pied de page
     const range = doc.bufferedPageRange();

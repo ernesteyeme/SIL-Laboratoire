@@ -231,8 +231,8 @@ export class ReportsService {
       version: (previous?.version ?? 0) + 1,
       kind,
       supersedes: previous ? { number: previous.number, issuedAt: fmt(previous.issuedAt) ?? '' } : null,
-      amendmentReasons: kind === 'AMENDED' ? validated.flatMap((i) => (i.version > 1 && i.amendments[0] ? [`${i.examCode} : ${i.amendments[0].reason}`] : [])) : [],
-      pendingExams: visibleItems.filter((i) => i.analysisStatus !== 'VALIDATED').map((i) => i.examCode),
+      amendmentReasons: kind === 'AMENDED' ? validated.flatMap((i) => (i.version > 1 && i.amendments[0] ? [`${i.examName} : ${i.amendments[0].reason}`] : [])) : [],
+      pendingExams: visibleItems.filter((i) => i.analysisStatus !== 'VALIDATED').map((i) => i.examName),
       patient: {
         fullName: formatPatientName(order.patient),
         code: order.patient.code,

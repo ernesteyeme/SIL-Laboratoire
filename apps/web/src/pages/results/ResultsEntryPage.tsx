@@ -312,7 +312,7 @@ function ExamCard({
         },
       });
       if (equipmentChanged) rememberEquipment(item.section.id, equipmentId || null);
-    }, `${item.examCode} : résultats enregistrés.`);
+    }, `${item.examName} : résultats enregistrés.`);
 
   /** Entrée passe au champ suivant (saisie au clavier ou à la douchette sans souris). */
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -330,7 +330,6 @@ function ExamCard({
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3">
           <div>
             <p className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs font-semibold text-brand-800">{item.examCode}</span>
               <span className="font-semibold text-slate-900">{item.examName}</span>
               <AnalysisStatusBadge status={item.status} />
               {item.version > 1 && <Badge tone="danger">Version {item.version}</Badge>}
@@ -575,7 +574,7 @@ function ExamCard({
                     void run(async () => {
                       await validate.mutateAsync({ itemId: item.id, body: { comment: comment || undefined } });
                       setComment('');
-                    }, `${item.examCode} : résultats validés. Vous pouvez imprimer les résultats.`)
+                    }, `${item.examName} : résultats validés. Vous pouvez imprimer les résultats.`)
                   }
                 >
                   Valider
@@ -592,7 +591,7 @@ function ExamCard({
                   disabled={openAlerts.length > 0}
                   title={openAlerts.length > 0 ? 'Valeur critique non communiquée' : undefined}
                   loading={validate.isPending}
-                  onClick={() => void run(() => validate.mutateAsync({ itemId: item.id, body: {} }), `${item.examCode} : résultats validés.`)}
+                  onClick={() => void run(() => validate.mutateAsync({ itemId: item.id, body: {} }), `${item.examName} : résultats validés.`)}
                 >
                   Valider
                 </Button>
@@ -618,25 +617,25 @@ function ExamCard({
 
       <ReasonModal
         open={modal === 'return'}
-        title={`Renvoyer ${item.examCode} en saisie`}
+        title={`Renvoyer ${item.examName} en saisie`}
         description="Les résultats repassent en saisie pour modification. Le motif est consigné dans la piste d’audit."
         confirmLabel="Renvoyer en saisie"
         onClose={() => setModal(null)}
         onConfirm={async (reason) => {
           await returnM.mutateAsync({ itemId: item.id, reason });
-          onNotice(`${item.examCode} renvoyé en saisie.`);
+          onNotice(`${item.examName} renvoyé en saisie.`);
         }}
       />
       <ReasonModal
         open={modal === 'amend'}
-        title={`Corriger ${item.examCode} après validation`}
+        title={`Corriger ${item.examName} après validation`}
         description="Les valeurs validées sont archivées (version conservée), l’examen repasse en saisie. Après la nouvelle validation, réimprimez les résultats ; le motif est consigné dans la piste d’audit."
         confirmLabel="Ouvrir la correction"
         danger
         onClose={() => setModal(null)}
         onConfirm={async (reason) => {
           await amend.mutateAsync({ itemId: item.id, reason });
-          onNotice(`${item.examCode} : correction ouverte (version ${item.version + 1}).`);
+          onNotice(`${item.examName} : correction ouverte (version ${item.version + 1}).`);
         }}
       />
       <AcknowledgeModal alert={ackAlert} onClose={() => setAckAlert(null)} onDone={(m) => onNotice(m)} />

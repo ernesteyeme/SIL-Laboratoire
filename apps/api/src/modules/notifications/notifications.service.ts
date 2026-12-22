@@ -8,8 +8,10 @@ import { SectionAccessService } from '../../core/security/section-access.service
 const WINDOW_MS = 7 * 24 * 3600_000;
 const LIMIT = 50;
 
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
 export interface SampleSentInput {
-  sample: { id: string; number: string; orderId: string; sampleType: { name: string }; items: { examCode: string; exam: { sectionId: string } }[] };
+  sample: { id: string; number: string; orderId: string; sampleType: { name: string }; items: { examName: string; exam: { sectionId: string } }[] };
   order: { number: string; priority: string; patient: { code: string; lastName: string; firstName: string | null } };
   actorId: string;
 }
@@ -28,7 +30,7 @@ export class NotificationsService {
   /** Échantillon prélevé → une notification par service concerné par ses examens. */
   async sampleSent(tx: Db, input: SampleSentInput): Promise<void> {
     const bySection = new Map<string, string[]>();
-    for (const i of input.sample.items) bySection.set(i.exam.sectionId, [...(bySection.get(i.exam.sectionId) ?? []), i.examCode]);
+    for (const i of input.sample.items) bySection.set(i.exam.sectionId, [...(bySection.get(i.exam.sectionId) ?? []), i.examName]);
     if (bySection.size === 0) return;
     const urgent = input.order.priority === 'URGENT';
     const patient = [input.order.patient.lastName, input.order.patient.firstName].filter(Boolean).join(' ');
@@ -37,7 +39,8 @@ export class NotificationsService {
         sectionId,
         kind: 'SAMPLE_SENT',
         title: `${urgent ? 'URGENT — ' : ''}Échantillon ${input.sample.number} envoyé pour analyse`,
-        body: `${input.sample.sampleType.name} · ${exams.join(', ')} · ${patient} (${input.order.patient.code}) · demande ${input.order.number}`.slice(0, 500),
+        // Noms des examens raccourcis au besoin : le patient et la demande restent toujours lisibles.
+        body: `${input.sample.sampleType.name} · ${clip(exams.join(', '), 250)} · ${patient} (${input.order.patient.code}) · demande ${input.order.number}`.slice(0, 500),
         link: `/echantillons?numero=${encodeURIComponent(input.sample.number)}`,
         urgent,
         sampleId: input.sample.id,

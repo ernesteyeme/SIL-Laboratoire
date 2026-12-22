@@ -16,8 +16,8 @@ function order(): OrderListRow {
     prescriber: null,
     invoice: { status: 'PAID' },
     items: [
-      { examCode: 'CREA', analysisStatus: 'VALIDATED', exam: { sectionId: BIOCH } },
-      { examCode: 'CV', analysisStatus: 'AWAITING_SAMPLE', exam: { sectionId: BIOMOL } },
+      { examCode: 'CREA', examName: 'Créatinine', analysisStatus: 'VALIDATED', exam: { sectionId: BIOCH } },
+      { examCode: 'CV', examName: 'Charge virale VIH', analysisStatus: 'AWAITING_SAMPLE', exam: { sectionId: BIOMOL } },
     ],
     samples: [
       { status: 'RECEIVED', items: [{ exam: { sectionId: BIOCH } }] },
@@ -30,12 +30,14 @@ describe('Cloisonnement des demandes par service', () => {
   it('sans restriction : tous les examens et le statut enregistré', () => {
     const dto = toOrderListItem(order(), null);
     expect(dto.examCodes).toEqual(['CREA', 'CV']);
+    expect(dto.examNames).toEqual(['Créatinine', 'Charge virale VIH']);
     expect(dto.status).toBe('PARTIALLY_VALIDATED');
   });
 
   it('biochimie : ses seuls examens, statut calculé sur eux (validée)', () => {
     const dto = toOrderListItem(order(), new Set([BIOCH]), false);
     expect(dto.examCodes).toEqual(['CREA']);
+    expect(dto.examNames).toEqual(['Créatinine']);
     expect(dto.status).toBe('VALIDATED');
     expect(dto.invoiceStatus).toBeNull();
   });
@@ -43,6 +45,7 @@ describe('Cloisonnement des demandes par service', () => {
   it('biologie moléculaire : ses seuls examens, statut calculé sur eux (enregistrée)', () => {
     const dto = toOrderListItem(order(), new Set([BIOMOL]), false);
     expect(dto.examCodes).toEqual(['CV']);
+    expect(dto.examNames).toEqual(['Charge virale VIH']);
     expect(dto.status).toBe('REGISTERED');
   });
 });

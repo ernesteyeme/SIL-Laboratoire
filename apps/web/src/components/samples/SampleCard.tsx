@@ -77,7 +77,7 @@ export function SampleCard({ sample, orderId, orderCancelled, onDone, highlighte
             {sample.sampleType.container && <span className="font-normal text-slate-500"> · {sample.sampleType.container}</span>}
           </p>
           <p className="text-sm text-slate-600">
-            Examens : <span className="font-mono font-medium">{sample.examCodes.length > 0 ? sample.examCodes.join(', ') : '— (transférés)'}</span>
+            Examens : <span className="font-medium">{sample.examNames.length > 0 ? sample.examNames.join(', ') : '— (transférés)'}</span>
           </p>
           {sample.sampleType.instructions && sample.status === 'PENDING_COLLECTION' && (
             <p className="text-xs text-slate-500">{sample.sampleType.instructions}</p>
@@ -175,7 +175,7 @@ export function SampleCard({ sample, orderId, orderCancelled, onDone, highlighte
       <ReasonModal
         open={recollectOpen}
         title={`Nouveau prélèvement — ${sample.sampleType.name}`}
-        description={`Un nouvel échantillon (nouveau code-barres) sera créé ; les examens ${sample.examCodes.join(', ')} y seront transférés. L’échantillon ${sample.number} reste archivé.`}
+        description={`Un nouvel échantillon (nouveau code-barres) sera créé ; les examens ${sample.examNames.join(', ')} y seront transférés. L’échantillon ${sample.number} reste archivé.`}
         confirmLabel="Créer le nouveau prélèvement"
         placeholder="Ex. : patient rappelé le 23/11 à 8 h"
         onClose={() => setRecollectOpen(false)}
@@ -227,7 +227,7 @@ function CollectModal({ open, sample, onClose, onDone }: { open: boolean; sample
       open={open}
       onClose={onClose}
       title={`Prélèvement — ${sample.sampleType.name}`}
-      description={`Échantillon ${sample.number} · examens ${sample.examCodes.join(', ')}`}
+      description={`Échantillon ${sample.number} · examens ${sample.examNames.join(', ')}`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -304,7 +304,7 @@ function NonConformityModal({
       open={open}
       onClose={onClose}
       title={`Non-conformité — échantillon ${sample.number}`}
-      description={`${sample.sampleType.name} · examens ${sample.examCodes.join(', ')}`}
+      description={`${sample.sampleType.name} · examens ${sample.examNames.join(', ')}`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
