@@ -41,7 +41,7 @@ export interface ReportContent {
   amendmentReasons: string[];
   pendingExams: string[];
   patient: { fullName: string; code: string; sex: Sex; age: string | null; birthDate: string | null; externalId: string | null };
-  order: { number: string; sampleNumber: string; requestedAt: string | null; facility: string | null; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; clinicalInfo: string | null };
+  order: { number: string; sampleNumber: string; requestedAt: string | null; facility: string | null; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; /** Date de la dernière analyse */ analyzedAt: string | null; clinicalInfo: string | null };
   issuedAt: string;
   sections: {
     name: string;
@@ -127,6 +127,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     if (c.order.facility) kv('ESS :', c.order.facility, right, rightW);
     kv('Prescripteur :', c.order.prescriber, right, rightW);
     kv('Prélevé le :', c.order.collectedAt, right, rightW);
+    kv('Date d’analyse :', c.order.analyzedAt, right, rightW);
     if (c.order.clinicalInfo) kv('Renseignements :', c.order.clinicalInfo, right, rightW);
     doc.y = Math.max(leftBottom, doc.y) + 6;
     doc.rect(M - 6, boxTop - 6, width + 12, doc.y - boxTop + 4).strokeColor(COLORS.line).lineWidth(0.5).stroke();
@@ -263,6 +264,12 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     }
     doc.end();
   });
+}
+
+/** Date d'analyse : jour où le dernier résultat du bon a été obtenu (saisi, ou reçu de l'automate). */
+export function lastAnalysisDate(results: { enteredAt: Date | null }[], timezone: string): string | null {
+  const times = results.flatMap((r) => (r.enteredAt ? [r.enteredAt.getTime()] : []));
+  return times.length > 0 ? new Intl.DateTimeFormat('fr-FR', { timeZone: timezone, dateStyle: 'short' }).format(Math.max(...times)) : null;
 }
 
 /** Libellé de la valeur de référence pour l'impression. */

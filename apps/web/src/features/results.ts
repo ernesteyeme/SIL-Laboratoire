@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type {
   AcknowledgeAlertInput,
   AnalysisItemDto,
@@ -30,18 +30,41 @@ export function useWorklist(filter: WorklistFilter) {
   });
 }
 
+/** Examens proposés en une fois à la validation groupée (taille de page maximale de l'API). */
+export const BULK_VALIDATION_MAX = 100;
+
+/** Examens à valider, avec leurs valeurs. Toujours relus à l'ouverture, jamais rafraîchis pendant le contrôle. */
+export const bulkValidationQuery = (filter: Pick<WorklistFilter, 'sectionId' | 'q'>) =>
+  queryOptions({
+    queryKey: ['bulk-validation', filter],
+    queryFn: ({ signal }) =>
+      api<Paginated<WorklistItemDto>>('/results/worklist', { query: { ...filter, status: 'ENTERED', page: 1, pageSize: BULK_VALIDATION_MAX }, signal }),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
 export const orderResultsQuery = (orderId: string) =>
   queryOptions({
     queryKey: ['order-results', orderId],
     queryFn: ({ signal }) => api<OrderResultsDto>(`/results/orders/${orderId}`, { signal }),
   });
 
+/** À appeler après toute écriture sur les résultats. */
+export function invalidateResults(qc: QueryClient): void {
+  for (const key of ['order-results', 'worklist', 'orders', 'order', 'audit']) void qc.invalidateQueries({ queryKey: [key] });
+}
+
+/** Validation d'un examen, sans commentaire (validation groupée). */
+export const validateItem = (itemId: string) => api<AnalysisItemDto>(`/results/items/${itemId}/validation`, { method: 'POST', body: {} });
+
 function useResultsMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResult>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
     onSuccess: () => {
-      for (const key of ['order-results', 'worklist', 'orders', 'order', 'audit']) void qc.invalidateQueries({ queryKey: [key] });
+      invalidateResults(qc);
     },
   });
 }

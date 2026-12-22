@@ -16,7 +16,7 @@ import { BusinessRuleError, NotFoundError } from '../../core/errors/domain.excep
 import { labPeriods, NumberingService } from '../../core/numbering/numbering.service';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 import { SectionAccessService, SectionNotAuthorizedError } from '../../core/security/section-access.service';
-import { buildReportPdf, referenceText, type ReportContent } from './report-pdf';
+import { buildReportPdf, lastAnalysisDate, referenceText, type ReportContent } from './report-pdf';
 import { displayValueOf, toReportDto, type PreviousMap } from './results.mapper';
 import { ResultsRepository } from './results.repository';
 
@@ -250,6 +250,7 @@ export class ReportsService {
         prescriber: order.prescriber ? formatPrescriberName(order.prescriber) : null,
         collectedAt: fmt(firstCollected),
         receivedAt: fmt(firstReceived),
+        analyzedAt: lastAnalysisDate(validated.flatMap((i) => i.results), tz),
         clinicalInfo: order.clinicalInfo,
       },
       issuedAt: fmt(now) ?? '',

@@ -513,7 +513,7 @@ Annulation : `scripts/annuler-remise-a-zero.sql` (voir `docs/notes/v1.39.0.md`).
 Le biologiste ouvre une **correction** avec motif : les valeurs validées et leurs valideurs sont archivés (`result_amendments`), la version de l’examen est incrémentée et l’examen repasse en saisie. À la nouvelle validation, un **compte rendu rectificatif** est émis. Il annule et remplace le précédent, dont le PDF reste consultable, et mentionne le motif.
 
 ### Écrans
-- **Paillasses** (`/paillasses`) : liste de travail par section et par étape (à saisir, à valider, validés 72 h), triée urgences d’abord puis par ancienneté de réception, avec échéance de rendu (retards en rouge), critiques à communiquer et réserves. Recherche par n° d’échantillon (douchette).
+- **Paillasses** (`/paillasses`) : liste de travail par section et par étape (à saisir, à valider, validés 72 h), triée urgences d’abord puis par ancienneté de réception, avec échéance de rendu (retards en rouge), critiques à communiquer et réserves. Recherche par n° d’échantillon (douchette). Onglet « À valider » : **Tout valider** affiche les examens filtrés avec leurs valeurs, tous cochés ; chacun est validé séparément avec les contrôles habituels (service, CIQ, valeurs critiques) et sa trace d’audit. Les examens avec une valeur critique non communiquée en sont exclus.
 - **Résultats d’une demande** (`/resultats/:id`, aussi accessible depuis la fiche demande) : saisie au clavier (Entrée passe au champ suivant), interprétation en direct, alertes, validations, corrections, liste des comptes rendus et ouverture des PDF.
 
 ### API de l’étape 4
