@@ -37,6 +37,7 @@ import { OrdersService } from '../orders/orders.service';
 import { QcService } from '../quality/qc.service';
 import { ReportsService } from './reports.service';
 import { displayValueOf, isFilled, itemUserIds, toAnalysisItemDto, toReportDto, type PreviousMap } from './results.mapper';
+import { formStatusOf } from './complementary-forms.service';
 import { ResultsRepository, type AnalysisItemRow } from './results.repository';
 
 function snapshotOf(r: TestResult): RangeSnapshot | null {
@@ -201,6 +202,7 @@ export class ResultsService {
           status: i.analysisStatus,
           hasCritical: i._count.alerts > 0,
           hasReservation: i.sample.hasReservation,
+          formStatus: formStatusOf(i, i.order.patient.sex),
           results: i.results
             .filter(isFilled)
             .map((r) => ({ id: r.id, parameterName: r.parameterName, displayValue: displayValueOf(r), unit: r.unit, flag: r.flag })),

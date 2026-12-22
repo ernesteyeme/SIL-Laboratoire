@@ -21,6 +21,7 @@ export * from './schemas/finance';
 export * from './payroll';
 export * from './schemas/payroll';
 export * from './results';
+export * from './complementary-forms';
 export * from './schemas/results';
 export * from './qc';
 export * from './schemas/quality';

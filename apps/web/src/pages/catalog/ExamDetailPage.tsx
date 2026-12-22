@@ -14,6 +14,8 @@ import {
   type ExamParameterDto,
   type ReferenceRangeDto,
   type UpdateExamInput,
+  COMPLEMENTARY_FORM_KINDS,
+  COMPLEMENTARY_FORM_LABELS,
 } from '@lims/shared';
 import { CATALOG_EXAM_EDIT_ROLES, CATALOG_PARAMETER_WRITE_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
@@ -288,7 +290,7 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-const EDIT_FIELDS = ['name', 'shortName', 'sectionId', 'sampleTypeId', 'price', 'turnaroundHours', 'patientInstructions', 'displayOrder'] as const;
+const EDIT_FIELDS = ['name', 'shortName', 'sectionId', 'sampleTypeId', 'price', 'turnaroundHours', 'patientInstructions', 'displayOrder', 'complementaryForm'] as const;
 
 function EditExamModal({
   open,
@@ -324,6 +326,7 @@ function EditExamModal({
         turnaroundHours: exam.turnaroundHours,
         patientInstructions: exam.patientInstructions ?? '',
         displayOrder: exam.displayOrder,
+        complementaryForm: exam.complementaryForm,
       });
     }
   }, [open, exam, reset]);
@@ -393,6 +396,19 @@ function EditExamModal({
         )}
         <TextField label="Délai de rendu (heures)" type="number" min={1} error={errors.turnaroundHours?.message} {...register('turnaroundHours')} />
         <TextField label="Ordre d’affichage" type="number" min={0} error={errors.displayOrder?.message} {...register('displayOrder')} />
+        <SelectField
+          label="Fiche complémentaire"
+          hint="Remplie et vue par le service seulement."
+          error={errors.complementaryForm?.message}
+          {...register('complementaryForm')}
+        >
+          <option value="">Aucune</option>
+          {COMPLEMENTARY_FORM_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {COMPLEMENTARY_FORM_LABELS[k]}
+            </option>
+          ))}
+        </SelectField>
         <TextAreaField
           label="Préparation du patient"
           containerClassName="sm:col-span-3"

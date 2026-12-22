@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCheck, Clock, FlaskConical, Search, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, CheckCheck, Clock, FileSpreadsheet, FlaskConical, Search, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ANALYSIS_STATUS_LABELS } from '@lims/shared';
@@ -13,7 +13,10 @@ import { useAuth } from '@/auth/useAuth';
 import { sectionsQuery } from '@/features/catalog';
 import { useWorklist, type WorklistFilter, type WorklistStatus } from '@/features/results';
 import { cn, errorMessage, formatDateTime } from '@/lib/utils';
+import { complementaryFormKindsQuery } from '@/features/complementaryForms';
 import { BulkValidateModal } from './BulkValidateModal';
+import { FormStatusBadge } from './ComplementaryFormPanel';
+import { ExportFormsModal } from './ExportFormsModal';
 
 const TABS: { id: WorklistStatus; label: string; hint: string }[] = [
   { id: 'TO_ENTER', label: 'À saisir', hint: 'Échantillons reçus, résultats à saisir' },
@@ -32,6 +35,8 @@ export function WorklistPage() {
   const sections = useQuery(sectionsQuery);
   const { allowedSectionIds } = useAuth();
   const [bulkOpen, setBulkOpen] = useState(false);
+  const formKinds = useQuery(complementaryFormKindsQuery);
+  const [exportOpen, setExportOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -103,6 +108,11 @@ export function WorklistPage() {
             />
             <Search className="pointer-events-none absolute bottom-3 left-3 size-4 text-slate-400" aria-hidden />
           </div>
+          {!!formKinds.data?.length && (
+            <Button variant="secondary" icon={FileSpreadsheet} onClick={() => setExportOpen(true)}>
+              Exporter les fiches
+            </Button>
+          )}
           {status === 'ENTERED' && (
             <Button
               icon={CheckCheck}
@@ -178,6 +188,7 @@ export function WorklistPage() {
                               Critique à communiquer
                             </Badge>
                           )}
+                          {i.formStatus && i.formStatus !== 'COMPLETE' && <FormStatusBadge status={i.formStatus} />}
                           {i.hasReservation && (
                             <Badge tone="warning">
                               <ShieldAlert className="mr-0.5 inline size-3" aria-hidden />
@@ -195,6 +206,7 @@ export function WorklistPage() {
           </>
         )}
       </Card>
+      {!!formKinds.data?.length && <ExportFormsModal open={exportOpen} kinds={formKinds.data} onClose={() => setExportOpen(false)} />}
       <BulkValidateModal open={bulkOpen} filter={{ sectionId: filter.sectionId, q: filter.q }} onClose={() => setBulkOpen(false)} onDone={setNotice} />
     </div>
   );

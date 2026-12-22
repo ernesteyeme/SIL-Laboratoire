@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { RANGE_SEXES, RESULT_TYPES, type RangeSex, type ResultType } from '../enums';
+import { COMPLEMENTARY_FORM_KINDS, type ComplementaryFormKind } from '../complementary-forms';
 import { optionalText, paginationQuerySchema, reasonSchema } from './common';
 
 /** Code catalogue : majuscules, chiffres, « _ », « - », « . » */
@@ -104,6 +105,8 @@ export const updateExamSchema = withStatusChange({
   sampleTypeId: examFields.sampleTypeId.optional(),
   price: moneySchema.optional(),
   turnaroundHours: examFields.turnaroundHours.optional(),
+  /** Fiche complémentaire remplie par le service (« » : aucune) */
+  complementaryForm: z.preprocess((v) => (v === '' ? null : v), z.enum(COMPLEMENTARY_FORM_KINDS).nullable().optional()),
   patientInstructions: examFields.patientInstructions,
   displayOrder: z.coerce.number().int().min(0).max(9999).optional(),
 });
@@ -327,6 +330,7 @@ export interface ExamListItemDto {
 
 export interface ExamDetailDto extends ExamListItemDto {
   patientInstructions: string | null;
+  complementaryForm: ComplementaryFormKind | null;
   displayOrder: number;
   createdAt: string;
   updatedAt: string;

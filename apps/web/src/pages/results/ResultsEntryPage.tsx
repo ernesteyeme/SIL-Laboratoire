@@ -28,6 +28,7 @@ import {
   type CriticalAlertDto,
   type ResultDto,
   type ResultFlag,
+  complementaryFormStatus,
   hasViralLoadLog,
   viralLoadLog,
   VIRAL_LOAD_LOG_UNIT,
@@ -51,6 +52,8 @@ import {
   useSaveResults,
   useValidateResults,
 } from '@/features/results';
+import { complementaryFormQuery } from '@/features/complementaryForms';
+import { ComplementaryFormPanel } from './ComplementaryFormPanel';
 import { ApiError } from '@/lib/api';
 import { lastEquipmentOf, rememberEquipment, useEquipment } from '@/features/equipment';
 import { cn, errorMessage, formatDate, formatDateTime, zodFieldErrors } from '@/lib/utils';
@@ -289,6 +292,12 @@ function ExamCard({
   const changed = item.results.filter((r) => drafts[r.id] && (drafts[r.id].value !== initial[r.id].value || drafts[r.id].comment !== initial[r.id].comment));
   const dirty = changed.length > 0 || equipmentChanged;
   const openAlerts = item.alerts.filter((a) => !a.acknowledgedAt);
+  // Fiche complémentaire : facultative pour valider, mais signalée tant qu'elle est incomplète.
+  const hasForm = isAnalyst && item.complementaryForm !== null;
+  const form = useQuery({ ...complementaryFormQuery(item.id), enabled: hasForm });
+  const [formDirty, setFormDirty] = useState(false);
+  const formIncomplete = !!form.data && complementaryFormStatus(form.data.kind, form.data.data, form.data.sex) !== 'COMPLETE';
+  const showFormWarning = hasForm && (item.status === 'ENTERED' || item.status === 'TECHNICAL_VALIDATED') && (formDirty || formIncomplete);
 
   const run = async (fn: () => Promise<unknown>, success: string) => {
     setError(null);
@@ -548,6 +557,13 @@ function ExamCard({
                 </p>
               ))}
             </div>
+          )}
+
+          {hasForm && <ComplementaryFormPanel itemId={item.id} onDirtyChange={setFormDirty} />}
+          {showFormWarning && (
+            <Alert tone="warning">
+              {formDirty ? 'La fiche complémentaire a des modifications non enregistrées.' : 'La fiche complémentaire est incomplète.'} La validation reste possible ; la fiche pourra être complétée après.
+            </Alert>
           )}
 
           {/* Actions */}

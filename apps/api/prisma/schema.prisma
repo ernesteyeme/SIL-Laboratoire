@@ -334,6 +334,8 @@ model Exam {
   price               Decimal  @db.Decimal(12, 2)
   turnaroundHours     Int      @map("turnaround_hours")
   patientInstructions String?  @map("patient_instructions") @db.VarChar(500)
+  /// Fiche complémentaire remplie par le service : VL (charge virale) ou EID (PCR-DNA)
+  complementaryForm   String?  @map("complementary_form") @db.VarChar(10)
   displayOrder        Int      @default(0) @map("display_order")
   isActive            Boolean  @default(true) @map("is_active")
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -575,6 +577,7 @@ model OrderItem {
   results    TestResult[]
   alerts     CriticalAlert[]
   amendments ResultAmendment[]
+  complementaryForm ComplementaryForm?
   vlsmSubmissions VlsmSubmission[]
 
   @@unique([orderId, examId])
@@ -885,6 +888,25 @@ model TestResult {
   @@unique([orderItemId, parameterId])
   @@index([parameterId])
   @@map("test_results")
+}
+
+/// Fiche complémentaire d'un examen (ARV, grossesse, allaitement…), lue et remplie par le seul service de l'examen.
+/// Champs : packages/shared/src/complementary-forms.ts. L'audit note les champs modifiés, jamais leurs valeurs ;
+/// les versions précédentes sont gardées dans « history ».
+model ComplementaryForm {
+  orderItemId String   @id @map("order_item_id") @db.Uuid
+  kind        String   @db.VarChar(10)
+  data        Json
+  revision    Int      @default(1)
+  history     Json     @default("[]")
+  createdById String   @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedById String   @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+
+  @@map("complementary_forms")
 }
 
 /// Résultat critique : sa communication (qui, quand, à qui) peut être tracée avant ou après validation (ISO 15189 §7.4.1.3).
