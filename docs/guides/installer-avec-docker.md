@@ -34,7 +34,7 @@ Variables utiles au moment de l'installation :
 | `TZ` | Fuseau horaire | `Africa/Kinshasa` |
 | `LIMS_DOCKER_DIR` | Dossier de l'installation | `/opt/lims-docker` |
 
-Le certificat de l'autorité locale du conteneur est servi sur `http://<serveur>/lims-ca.crt`, à importer sur les postes comme sur Ubuntu. Pour un certificat de l'établissement, placez `server.crt` et `server.key` dans le volume `lims_tls`, puis redémarrez le conteneur `web`.
+Le certificat de l'autorité locale du conteneur est servi sur `http://<serveur>/lims-ca.crt`, à importer sur les postes comme sur Ubuntu. Sous Windows, un [script en un double-clic](preparer-un-poste-windows.md) configure Chrome, Edge et Firefox. Pour un certificat de l'établissement, placez `server.crt` et `server.key` dans le volume `lims_tls`, puis redémarrez le conteneur `web`.
 
 ### Adresse IP du serveur
 

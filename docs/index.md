@@ -16,6 +16,7 @@ cd ~ && wget -O install.sh "https://raw.githubusercontent.com/ernesteyeme/SIL-La
 | Installer un serveur de laboratoire | [Installer le LIMS sur Ubuntu](guides/installer-sur-ubuntu.md) |
 | Essayer le LIMS, former, petit site | [Installer le LIMS avec Docker](guides/installer-avec-docker.md) |
 | Le laboratoire n'a qu'un PC Windows | [Installer le LIMS sur Windows (WSL 2)](guides/installer-sur-windows.md) |
+| Supprimer l'alerte de sécurité sur un poste Windows | [Préparer un poste Windows](guides/preparer-un-poste-windows.md) |
 | Relier un automate | [Installer le connecteur d'automate sur un poste](guides/installer-le-connecteur.md) |
 | Garder les données à l'abri | [Configurer les sauvegardes hors machine](guides/sauvegardes-hors-machine.md) |
 | Revenir en arrière après une erreur ou une panne | [Restaurer une sauvegarde](guides/restaurer-une-sauvegarde.md) |
