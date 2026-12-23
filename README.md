@@ -421,6 +421,8 @@ Dépenses (réactifs, carburant, loyer, salaires…), recettes diverses, verseme
 ### Rapports (écran, impression A4/PDF, Excel)
 Journal de caisse (CDF et USD, solde progressif), rapport financier (synthèse comparée à la période précédente, encaissements par mode, par service et par examen, dépenses par rubrique, rétrocessions, trésorerie, créances), journal général, grand livre, balance générale, compte de résultat et bilan (présentation SYSCOHADA simplifiée). Chaque rapport affiche ses contrôles de cohérence (balance équilibrée, actif = passif, encaissements = 7061). Un seul document (`ReportDocumentDto`) alimente l’écran, l’impression et l’export `.xlsx`.
 
+Caisse bi-devise : tous les rapports se présentent en CDF ou en USD (`currency=`). La comptabilité reste tenue en devise de base. En USD, chaque opération est convertie au taux de son jour (une opération réglée en USD garde son montant exact) ; trésorerie, créances et dettes du bilan et du rapport financier sont au taux de clôture, avec une ligne « Écart de conversion » au bilan.
+
 Les capitaux, immobilisations et soldes de départ se saisissent une fois en écritures d’**à-nouveaux** (journal AN).
 
 | Méthode | Route | Accès |

@@ -237,7 +237,7 @@ export const reportQuerySchema = z
   .object({
     from: isoDateSchema,
     to: isoDateSchema,
-    /** Journal de caisse : devise de la caisse (défaut : devise de base) */
+    /** Journal de caisse : caisse tenue dans cette devise ; autres rapports : devise de présentation (défaut : devise de base) */
     currency: currencyCode.optional(),
     /** Journal général : un seul journal */
     journal: z.enum(JOURNAL_CODES).optional(),

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { parseIsoDate, type ListCashOperationsQuery, type ListEntriesQuery } from '@lims/shared';
+import { parseIsoDate, SYSTEM_ACCOUNTS, type ListCashOperationsQuery, type ListEntriesQuery } from '@lims/shared';
 import { Prisma } from '../../generated/prisma/client';
 import { skipTake } from '../../core/common/pagination';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
@@ -46,6 +46,69 @@ export interface LedgerLineRow {
 }
 
 const dateOnly = (iso: string) => Prisma.sql`${iso}::date`;
+
+/** Présentation d'un rapport dans la devise secondaire (la comptabilité reste tenue en devise de base). */
+export interface ReportConversion {
+  base: string;
+  target: string;
+  timezone: string;
+}
+
+/** Facteur devise de base → devise cible au taux d'un jour : dernier taux connu ce jour-là, sinon le premier taux saisi. */
+const factorAt = (v: ReportConversion, date: Prisma.Sql) => {
+  const rate = Prisma.sql`COALESCE(
+    (SELECT r."cdf_per_usd" FROM "exchange_rates" r WHERE r."effective_date" <= ${date} ORDER BY r."effective_date" DESC LIMIT 1),
+    (SELECT r."cdf_per_usd" FROM "exchange_rates" r ORDER BY r."effective_date" LIMIT 1))`;
+  return v.base === 'CDF' ? Prisma.sql`(1::numeric / ${rate})` : rate;
+};
+
+/**
+ * Lignes d'écritures dans la devise du rapport. Un seul taux par écriture :
+ *  - celui de l'opération si elle a été réglée en devise cible (le montant remis est retrouvé au centime) ;
+ *  - sinon le taux du jour de l'écriture (d'origine pour une contre-passation, qui s'annule donc exactement).
+ * L'arrondi porte sur le cumul des lignes : chaque écriture reste équilibrée au centime.
+ */
+function journalLines(v: ReportConversion | null): Prisma.Sql {
+  if (!v) return Prisma.sql`"journal_lines"`;
+  return Prisma.sql`(
+    SELECT x."id", x."entry_id", x."line_no", x."account_id", x."label", x."currency", x."foreign_amount",
+           ROUND(x.cum_d * x.k, 2) - ROUND((x.cum_d - x."debit") * x.k, 2) AS "debit",
+           ROUND(x.cum_c * x.k, 2) - ROUND((x.cum_c - x."credit") * x.k, 2) AS "credit"
+    FROM (
+      SELECT jl.*, f.k, SUM(jl."debit") OVER w AS cum_d, SUM(jl."credit") OVER w AS cum_c
+      FROM "journal_lines" jl
+      JOIN (
+        SELECT je."id",
+               COALESCE(
+                 (SELECT SUM(fl."foreign_amount") / NULLIF(SUM(fl."debit" + fl."credit"), 0) FROM "journal_lines" fl
+                   WHERE fl."entry_id" = je."id" AND fl."currency" = ${v.target} AND fl."foreign_amount" IS NOT NULL),
+                 ${factorAt(v, Prisma.sql`COALESCE(jo."entry_date", je."entry_date")`)}) AS k
+        FROM "journal_entries" je LEFT JOIN "journal_entries" jo ON jo."id" = je."reversal_of_id"
+      ) f ON f."id" = jl."entry_id"
+      WINDOW w AS (PARTITION BY jl."entry_id" ORDER BY jl."line_no")
+    ) x)`;
+}
+
+/** Documents de caisse avec leur montant « amt » dans la devise du rapport : celui de leur écriture, sinon le taux du jour. */
+function cashDocuments(v: ReportConversion | null, doc: 'payments' | 'cash_operations' | 'prescriber_payouts'): Prisma.Sql {
+  const table = Prisma.raw(`"${doc}"`);
+  if (!v) return Prisma.sql`(SELECT d.*, d."amount" AS amt FROM ${table} d)`;
+  const [type, at] = { payments: ['PAYMENT', 'received_at'], cash_operations: ['CASH_OPERATION', 'performed_at'], prescriber_payouts: ['PAYOUT', 'paid_at'] }[doc];
+  // Encaissement : montant imputé (7061), sans l'éventuelle monnaie rendue dans une autre devise.
+  const account = doc === 'payments' ? Prisma.sql`AND da."number" = ${SYSTEM_ACCOUNTS.REVENUE}` : Prisma.empty;
+  const side = Prisma.raw(doc === 'payments' ? 'dl."credit"' : 'dl."debit"');
+  return Prisma.sql`(
+    SELECT d.*, COALESCE(posted.v, ROUND(d."amount" * ${factorAt(v, Prisma.sql`(d.${Prisma.raw(`"${at}"`)} AT TIME ZONE ${v.timezone})::date`)}, 2)) AS amt
+    FROM ${table} d
+    LEFT JOIN (
+      SELECT de."source_id", SUM(${side}) AS v
+      FROM ${journalLines(v)} dl
+      JOIN "journal_entries" de ON de."id" = dl."entry_id"
+      JOIN "accounts" da ON da."id" = dl."account_id"
+      WHERE de."source_type" = ${type} ${account}
+      GROUP BY de."source_id"
+    ) posted ON posted."source_id" = d."id")`;
+}
 
 @Injectable()
 export class FinanceRepository {
@@ -160,7 +223,7 @@ export class FinanceRepository {
   // --- Requêtes des rapports comptables --------------------------------------------------------
 
   /** Soldes d'ouverture (avant `from`) et mouvements [from ; to] de chaque compte. */
-  accountBalances(from: string, to: string): Promise<AccountBalanceRow[]> {
+  accountBalances(from: string, to: string, v: ReportConversion | null = null): Promise<AccountBalanceRow[]> {
     return this.prisma.$queryRaw<AccountBalanceRow[]>`
       SELECT a."number", a."label", a."class",
              COALESCE(SUM(l."debit")  FILTER (WHERE e."entry_date" <  ${dateOnly(from)}), 0)::text AS open_debit,
@@ -168,14 +231,14 @@ export class FinanceRepository {
              COALESCE(SUM(l."debit")  FILTER (WHERE e."entry_date" >= ${dateOnly(from)}), 0)::text AS debit,
              COALESCE(SUM(l."credit") FILTER (WHERE e."entry_date" >= ${dateOnly(from)}), 0)::text AS credit
       FROM "accounts" a
-      LEFT JOIN "journal_lines" l ON l."account_id" = a."id"
+      LEFT JOIN ${journalLines(v)} l ON l."account_id" = a."id"
       LEFT JOIN "journal_entries" e ON e."id" = l."entry_id" AND e."entry_date" <= ${dateOnly(to)}
       GROUP BY a."id", a."number", a."label", a."class"
       ORDER BY a."number"`;
   }
 
   /** Lignes d'écritures de la période, filtrables par journal et par préfixe de compte. */
-  ledgerLines(from: string, to: string, opts: { journal?: string; accountPrefix?: string; accountNumbers?: string[] } = {}): Promise<LedgerLineRow[]> {
+  ledgerLines(from: string, to: string, opts: { journal?: string; accountPrefix?: string; accountNumbers?: string[] } = {}, v: ReportConversion | null = null): Promise<LedgerLineRow[]> {
     const journal = opts.journal ? Prisma.sql`AND e."journal_code" = ${opts.journal}` : Prisma.empty;
     const prefix = opts.accountPrefix ? Prisma.sql`AND a."number" LIKE ${`${opts.accountPrefix}%`}` : Prisma.empty;
     const numbers = opts.accountNumbers ? Prisma.sql`AND a."number" IN (${Prisma.join(opts.accountNumbers)})` : Prisma.empty;
@@ -183,7 +246,7 @@ export class FinanceRepository {
       SELECT e."id" AS entry_id, e."number" AS entry_number, e."journal_code", e."entry_date", e."label" AS entry_label, e."reference",
              e."source_type", a."number" AS account_number, a."label" AS account_label, l."label" AS line_label,
              l."debit"::text AS debit, l."credit"::text AS credit, l."currency", l."foreign_amount"::text AS foreign_amount
-      FROM "journal_lines" l
+      FROM ${journalLines(v)} l
       JOIN "journal_entries" e ON e."id" = l."entry_id"
       JOIN "accounts" a ON a."id" = l."account_id"
       WHERE e."entry_date" BETWEEN ${dateOnly(from)} AND ${dateOnly(to)} ${journal} ${prefix} ${numbers}
@@ -202,24 +265,46 @@ export class FinanceRepository {
     return rows[0];
   }
 
+  /** Dernier taux connu à une date (sinon le premier taux saisi) : conversion des soldes. */
+  async rateAt(date: string): Promise<{ date: string; cdfPerUsd: string } | null> {
+    const day = parseIsoDate(date);
+    const r =
+      (await this.prisma.exchangeRate.findFirst({ where: { effectiveDate: { lte: day } }, orderBy: { effectiveDate: 'desc' } })) ??
+      (await this.prisma.exchangeRate.findFirst({ orderBy: { effectiveDate: 'asc' } }));
+    return r ? { date: r.effectiveDate.toISOString().slice(0, 10), cdfPerUsd: r.cdfPerUsd.toFixed(4) } : null;
+  }
+
+  /** Soldes (débit − crédit) à une date, séparés : montants tenus dans `currency`, et reste en devise de base. */
+  accountPositions(to: string, currency: string): Promise<{ number: string; held: string; base: string }[]> {
+    return this.prisma.$queryRaw<{ number: string; held: string; base: string }[]>`
+      SELECT a."number",
+             COALESCE(SUM(SIGN(l."debit" - l."credit") * l."foreign_amount") FILTER (WHERE l."currency" = ${currency} AND l."foreign_amount" IS NOT NULL), 0)::text AS held,
+             COALESCE(SUM(l."debit" - l."credit") FILTER (WHERE l."currency" IS DISTINCT FROM ${currency} OR l."foreign_amount" IS NULL), 0)::text AS base
+      FROM "journal_lines" l
+      JOIN "journal_entries" e ON e."id" = l."entry_id"
+      JOIN "accounts" a ON a."id" = l."account_id"
+      WHERE e."entry_date" <= ${dateOnly(to)}
+      GROUP BY a."number"`;
+  }
+
   // --- Requêtes du rapport financier (données de gestion) ---------------------------------------
 
-  paymentsByMethod(start: Date, end: Date) {
+  paymentsByMethod(start: Date, end: Date, v: ReportConversion | null = null) {
     return this.prisma.$queryRaw<{ method: string; currency: string; count: number; tendered: string; amount: string }[]>`
       SELECT p."method"::text AS method, p."currency", count(*)::int AS count,
-             SUM(p."tendered_amount")::text AS tendered, SUM(p."amount")::text AS amount
-      FROM "payments" p
+             SUM(p."tendered_amount")::text AS tendered, SUM(p.amt)::text AS amount
+      FROM ${cashDocuments(v, 'payments')} p
       WHERE p."cancelled_at" IS NULL AND p."received_at" >= ${start} AND p."received_at" < ${end}
-      GROUP BY p."method", p."currency" ORDER BY SUM(p."amount") DESC`;
+      GROUP BY p."method", p."currency" ORDER BY SUM(p.amt) DESC`;
   }
 
   /** Encaissements ventilés au prorata des lignes de facture (service du laboratoire, examen). */
-  revenueAllocation(start: Date, end: Date, by: 'section' | 'exam') {
+  revenueAllocation(start: Date, end: Date, by: 'section' | 'exam', v: ReportConversion | null = null) {
     const key = by === 'section' ? Prisma.sql`COALESCE(sec."name", 'Non affecté')` : Prisma.sql`COALESCE(oi."exam_code" || ' — ' || oi."exam_name", il."label")`;
     const limit = by === 'exam' ? Prisma.sql`LIMIT 10` : Prisma.empty;
     return this.prisma.$queryRaw<{ label: string; exams: number; amount: string }[]>`
       WITH pay AS (
-        SELECT p."invoice_id", SUM(p."amount") AS amount FROM "payments" p
+        SELECT p."invoice_id", SUM(p.amt) AS amount FROM ${cashDocuments(v, 'payments')} p
         WHERE p."cancelled_at" IS NULL AND p."received_at" >= ${start} AND p."received_at" < ${end}
         GROUP BY p."invoice_id"
       ),
@@ -240,29 +325,38 @@ export class FinanceRepository {
       GROUP BY 1 ORDER BY SUM(pay."amount" * il."amount" / NULLIF(tot."t", 0)) DESC NULLS LAST ${limit}`;
   }
 
-  cashOperationsByCategory(start: Date, end: Date) {
+  cashOperationsByCategory(start: Date, end: Date, v: ReportConversion | null = null) {
     return this.prisma.$queryRaw<{ direction: 'IN' | 'OUT'; label: string; account: string; account_class: number; count: number; amount: string }[]>`
       SELECT o."direction"::text AS direction, c."label", a."number" AS account, a."class"::int AS account_class,
-             count(*)::int AS count, SUM(o."amount")::text AS amount
-      FROM "cash_operations" o
+             count(*)::int AS count, SUM(o.amt)::text AS amount
+      FROM ${cashDocuments(v, 'cash_operations')} o
       JOIN "cash_operation_categories" c ON c."id" = o."category_id"
       JOIN "accounts" a ON a."id" = c."account_id"
       WHERE o."status" = 'RECORDED' AND o."performed_at" >= ${start} AND o."performed_at" < ${end}
-      GROUP BY o."direction", c."label", a."number", a."class" ORDER BY o."direction", SUM(o."amount") DESC`;
+      GROUP BY o."direction", c."label", a."number", a."class" ORDER BY o."direction", SUM(o.amt) DESC`;
   }
 
-  async invoiceActivity(start: Date, end: Date) {
+  /** Taux d'une facture : celui de ses tarifs s'ils sont en devise, sinon celui du jour de la facture. */
+  private invoiceFactor(v: ReportConversion | null): Prisma.Sql {
+    if (!v) return Prisma.sql`1`;
+    const day = factorAt(v, Prisma.sql`(i."created_at" AT TIME ZONE ${v.timezone})::date`);
+    return Prisma.sql`COALESCE(${v.base === 'CDF' ? Prisma.sql`1::numeric / NULLIF(i."price_rate", 0)` : Prisma.sql`i."price_rate"`}, ${day})`;
+  }
+
+  async invoiceActivity(start: Date, end: Date, v: ReportConversion | null = null) {
+    const k = this.invoiceFactor(v);
     const rows = await this.prisma.$queryRaw<{ invoices: number; total: string; discounts: string; third_party: string }[]>`
-      SELECT count(*)::int AS invoices, COALESCE(SUM(i."total_amount"), 0)::text AS total,
-             COALESCE(SUM(i."discount_amount"), 0)::text AS discounts, COALESCE(SUM(i."third_party_amount"), 0)::text AS third_party
+      SELECT count(*)::int AS invoices, COALESCE(SUM(ROUND(i."total_amount" * ${k}, 2)), 0)::text AS total,
+             COALESCE(SUM(ROUND(i."discount_amount" * ${k}, 2)), 0)::text AS discounts, COALESCE(SUM(ROUND(i."third_party_amount" * ${k}, 2)), 0)::text AS third_party
       FROM "invoices" i
       WHERE i."status" <> 'CANCELLED' AND i."created_at" >= ${start} AND i."created_at" < ${end}`;
     return rows[0];
   }
 
-  thirdPartyByPayer(start: Date, end: Date) {
+  thirdPartyByPayer(start: Date, end: Date, v: ReportConversion | null = null) {
+    const k = this.invoiceFactor(v);
     return this.prisma.$queryRaw<{ payer: string; invoices: number; amount: string }[]>`
-      SELECT COALESCE(NULLIF(i."payer_name", ''), 'Non précisé') AS payer, count(*)::int AS invoices, SUM(i."third_party_amount")::text AS amount
+      SELECT COALESCE(NULLIF(i."payer_name", ''), 'Non précisé') AS payer, count(*)::int AS invoices, SUM(ROUND(i."third_party_amount" * ${k}, 2))::text AS amount
       FROM "invoices" i
       WHERE i."status" <> 'CANCELLED' AND i."third_party_amount" > 0 AND i."created_at" >= ${start} AND i."created_at" < ${end}
       GROUP BY 1 ORDER BY SUM(i."third_party_amount") DESC`;
@@ -276,10 +370,10 @@ export class FinanceRepository {
     return rows[0];
   }
 
-  async payoutsTotal(start: Date, end: Date): Promise<{ count: number; amount: string }> {
+  async payoutsTotal(start: Date, end: Date, v: ReportConversion | null = null): Promise<{ count: number; amount: string }> {
     const rows = await this.prisma.$queryRaw<{ count: number; amount: string }[]>`
-      SELECT count(*)::int AS count, COALESCE(SUM("amount"), 0)::text AS amount
-      FROM "prescriber_payouts" WHERE "status" = 'RECORDED' AND "paid_at" >= ${start} AND "paid_at" < ${end}`;
+      SELECT count(*)::int AS count, COALESCE(SUM(p.amt), 0)::text AS amount
+      FROM ${cashDocuments(v, 'prescriber_payouts')} p WHERE "status" = 'RECORDED' AND "paid_at" >= ${start} AND "paid_at" < ${end}`;
     return rows[0];
   }
 }

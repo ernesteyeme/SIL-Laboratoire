@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  convertCents,
   ENTRY_SOURCE_LABELS,
   fromCents,
   JOURNAL_LABELS,
@@ -23,7 +24,7 @@ import type { LabSettings } from '../../generated/prisma/client';
 import { LabContextService } from '../../core/common/lab-context.service';
 import { addDaysIso, zonedPeriod } from '../../core/common/time';
 import { BusinessRuleError } from '../../core/errors/domain.exception';
-import { FinanceRepository, type AccountBalanceRow } from './finance.repository';
+import { FinanceRepository, type AccountBalanceRow, type ReportConversion } from './finance.repository';
 
 const c = (v: string | null | undefined) => toCents(v ?? '0');
 const m = (cents: number) => fromCents(cents);
@@ -59,6 +60,25 @@ const toBal = (r: AccountBalanceRow): Bal => ({
 });
 const closing = (b: Bal) => b.openD + b.movD - b.openC - b.movC;
 const opening = (b: Bal) => b.openD - b.openC;
+
+/** Devise de présentation d'un rapport. `conversion` null : devise de base, montants tels que comptabilisés. */
+interface Presentation {
+  currency: string;
+  conversion: ReportConversion | null;
+}
+
+/** Solde dans la devise du rapport : montants détenus dans cette devise, plus le reste converti au taux de clôture. */
+export function positionCents(held: string, base: string, baseCurrency: string, target: string, cdfPerUsd: string): number {
+  const rest = c(base);
+  return c(held) + Math.sign(rest) * convertCents(Math.abs(rest), baseCurrency, target, cdfPerUsd);
+}
+
+const frDay = (d: string) => d.split('-').reverse().join('/');
+const rateText = (rate: { date: string; cdfPerUsd: string }) =>
+  `1 USD = ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 }).format(Number(rate.cdfPerUsd))} CDF, taux du ${frDay(rate.date)}`;
+
+/** Grand livre et balance cumulent des mouvements convertis chacun à son taux. */
+const BALANCE_RATE_NOTE = 'Les soldes cumulent des mouvements convertis chacun à son taux : pour la trésorerie, se reporter au bilan ou au journal de caisse.';
 
 interface Rubric {
   key: string;
@@ -109,21 +129,51 @@ export class ReportsService {
 
   async build(code: ReportCode, q: ReportQuery): Promise<ReportDocumentDto> {
     const s = await this.lab.settings();
+    if (code === 'cash-journal') return this.cashJournal(s, q);
+    const p = await this.presentation(s, q);
+    const doc = await this.statement(code, s, q, p);
+    if (!secondaryCurrencyFor(s.currency, s.secondaryCurrencyEnabled)) return doc;
+    const note = p.conversion
+      ? `Présentation en ${p.currency} d’une comptabilité tenue en ${s.currency}. Chaque opération est convertie au taux de son jour ; une opération réglée en ${p.currency} garde son montant exact.`
+      : null;
+    return { ...doc, title: `${doc.title} — ${p.currency}`, footnote: [doc.footnote, note].filter(Boolean).join(' ') || undefined };
+  }
+
+  /** Devise demandée : devise de base ou, si la caisse est bi-devise, devise secondaire (exige au moins un taux saisi). */
+  private async presentation(s: LabSettings, q: ReportQuery): Promise<Presentation> {
+    const currency = q.currency ?? s.currency;
+    if (currency === s.currency) return { currency, conversion: null };
+    if (currency !== secondaryCurrencyFor(s.currency, s.secondaryCurrencyEnabled)) throw new BusinessRuleError('CURRENCY_NOT_ACCEPTED', `Pas de rapport en ${currency}.`);
+    await this.closingRate(q.to);
+    return { currency, conversion: { base: s.currency, target: currency, timezone: s.timezone } };
+  }
+
+  private async closingRate(date: string): Promise<{ date: string; cdfPerUsd: string }> {
+    const rate = await this.repo.rateAt(date);
+    if (!rate) throw new BusinessRuleError('NO_EXCHANGE_RATE', 'Aucun taux de change saisi : enregistrez le taux du jour pour afficher ce rapport dans l’autre devise.');
+    return rate;
+  }
+
+  /** Soldes par compte à une date, dans la devise de présentation (taux de clôture). */
+  private async positions(v: ReportConversion, to: string) {
+    const [rows, rate] = await Promise.all([this.repo.accountPositions(to, v.target), this.closingRate(to)]);
+    return { rate, amounts: new Map(rows.map((r) => [r.number, positionCents(r.held, r.base, v.base, v.target, rate.cdfPerUsd)])), rows: new Map(rows.map((r) => [r.number, r])) };
+  }
+
+  private statement(code: Exclude<ReportCode, 'cash-journal'>, s: LabSettings, q: ReportQuery, p: Presentation): Promise<ReportDocumentDto> {
     switch (code) {
-      case 'cash-journal':
-        return this.cashJournal(s, q);
       case 'financial-report':
-        return this.financialReport(s, q);
+        return this.financialReport(s, q, p);
       case 'general-journal':
-        return this.generalJournal(s, q);
+        return this.generalJournal(s, q, p);
       case 'general-ledger':
-        return this.generalLedger(s, q);
+        return this.generalLedger(s, q, p);
       case 'trial-balance':
-        return this.trialBalance(s, q);
+        return this.trialBalance(s, q, p);
       case 'income-statement':
-        return this.incomeStatement(s, q);
+        return this.incomeStatement(s, q, p);
       case 'balance-sheet':
-        return this.balanceSheet(s, q);
+        return this.balanceSheet(s, q, p);
     }
   }
 
@@ -241,22 +291,22 @@ export class ReportsService {
   // Rapport financier (gestion)
   // =====================================================================================
 
-  private async financialReport(s: LabSettings, q: ReportQuery): Promise<ReportDocumentDto> {
-    const cur = s.currency;
+  private async financialReport(s: LabSettings, q: ReportQuery, { currency, conversion }: Presentation): Promise<ReportDocumentDto> {
+    const cur = currency;
     const prev = previousPeriod(q.from, q.to);
     const range = zonedPeriod(q.from, q.to, s.timezone);
     const [balRows, prevRows, endRows, byMethod, bySection, topExams, ops, activity, payers, receivables, payouts, fx] = await Promise.all([
-      this.repo.accountBalances(q.from, q.to),
-      this.repo.accountBalances(prev.from, prev.to),
-      this.repo.accountBalances(addDaysIso(q.to, 1), q.to),
-      this.repo.paymentsByMethod(range.start, range.end),
-      this.repo.revenueAllocation(range.start, range.end, 'section'),
-      this.repo.revenueAllocation(range.start, range.end, 'exam'),
-      this.repo.cashOperationsByCategory(range.start, range.end),
-      this.repo.invoiceActivity(range.start, range.end),
-      this.repo.thirdPartyByPayer(range.start, range.end),
+      this.repo.accountBalances(q.from, q.to, conversion),
+      this.repo.accountBalances(prev.from, prev.to, conversion),
+      this.repo.accountBalances(addDaysIso(q.to, 1), q.to, conversion),
+      this.repo.paymentsByMethod(range.start, range.end, conversion),
+      this.repo.revenueAllocation(range.start, range.end, 'section', conversion),
+      this.repo.revenueAllocation(range.start, range.end, 'exam', conversion),
+      this.repo.cashOperationsByCategory(range.start, range.end, conversion),
+      this.repo.invoiceActivity(range.start, range.end, conversion),
+      this.repo.thirdPartyByPayer(range.start, range.end, conversion),
       this.repo.patientReceivables(),
-      this.repo.payoutsTotal(range.start, range.end),
+      this.repo.payoutsTotal(range.start, range.end, conversion),
       this.repo.accountOpening(SYSTEM_ACCOUNTS.CASH_SECONDARY, addDaysIso(q.to, 1)),
     ]);
     const bal = balRows.map(toBal);
@@ -282,10 +332,25 @@ export class ReportsService {
       .map(toBal)
       .filter((b) => b.class === 5 && closing(b) !== 0)
       .map((b) => ({ b, amount: opening(b) }));
+    // Autre devise : dollars réellement détenus, le reste au taux de clôture (et non au taux de chaque mouvement).
+    const pos = conversion ? await this.positions(conversion, q.to) : null;
+    if (pos && conversion) {
+      treasury.length = 0;
+      for (const b of endRows.map(toBal)) if (b.class === 5 && pos.amounts.get(b.number)) treasury.push({ b, amount: pos.amounts.get(b.number)! });
+    }
     const treasuryTotal = treasury.reduce((t, x) => t + x.amount, 0);
     const payableAccount = endRows.map(toBal).find((b) => b.number === SYSTEM_ACCOUNTS.COMMISSION_PAYABLE);
-    const commissionPayable = payableAccount ? -opening(payableAccount) : 0;
-    const secondary = secondaryCurrencyFor(cur, s.secondaryCurrencyEnabled);
+    const commissionPayable = pos ? -(pos.amounts.get(SYSTEM_ACCOUNTS.COMMISSION_PAYABLE) ?? 0) : payableAccount ? -opening(payableAccount) : 0;
+    const secondary = secondaryCurrencyFor(s.currency, s.secondaryCurrencyEnabled);
+    const receivableRate = conversion ? await this.closingRate(iso(new Date())) : null;
+    const receivableCents = receivableRate ? positionCents('0', receivables.amount, s.currency, cur, receivableRate.cdfPerUsd) : c(receivables.amount);
+    /** Colonne « En devise » de la trésorerie : le solde dans l'autre devise que celle du rapport. */
+    const otherCurrency = (account: string): string | null => {
+      if (!secondary) return null;
+      if (!pos) return account === SYSTEM_ACCOUNTS.CASH_SECONDARY ? `${m(c(fx.foreign))} ${secondary}` : null;
+      const base = c(pos.rows.get(account)?.base);
+      return base ? `${m(base)} ${s.currency}` : null;
+    };
 
     const collected = byMethod.reduce((t, r) => t + c(r.amount), 0);
     const out = ops.filter((o) => o.direction === 'OUT');
@@ -336,7 +401,7 @@ export class ReportsService {
           { cells: { method: 'Total', count: byMethod.reduce((t, r) => t + r.count, 0), amount: m(collected) }, style: 'total' as const },
         ],
         emptyText: 'Aucun encaissement sur la période.',
-        note: secondary ? `« Montant remis » est dans la devise remise (${cur} ou ${secondary}).` : undefined,
+        note: secondary ? `« Montant remis » est dans la devise remise (${s.currency} ou ${secondary}).` : undefined,
       },
       {
         title: 'Recettes par service du laboratoire',
@@ -414,12 +479,13 @@ export class ReportsService {
               account: b.number,
               label: b.label,
               amount: m(amount),
-              foreign: b.number === SYSTEM_ACCOUNTS.CASH_SECONDARY && secondary ? `${m(c(fx.foreign))} ${secondary}` : null,
+              foreign: otherCurrency(b.number),
             },
           })),
           { cells: { label: 'Total trésorerie', amount: m(treasuryTotal) }, style: 'total' as const },
         ],
         emptyText: 'Aucun solde de trésorerie.',
+        note: pos ? `Montants détenus en ${cur} tels quels ; montants en ${s.currency} convertis au taux de clôture (${rateText(pos.rate)}).` : undefined,
       },
       {
         title: 'Activité de facturation et créances',
@@ -433,13 +499,14 @@ export class ReportsService {
           { cells: { label: 'Remises accordées sur ces factures', amount: m(c(activity.discounts)) } },
           { cells: { label: 'Part tiers payant facturée sur la période', amount: m(c(activity.third_party)) } },
           ...payers.map((r) => ({ cells: { label: `   dont ${r.payer}`, count: r.invoices, amount: m(c(r.amount)) }, style: 'muted' as const })),
-          { cells: { label: 'Créances patients non soldées (à la date d’édition)', count: receivables.invoices, amount: m(c(receivables.amount)) }, style: 'subtotal' },
+          { cells: { label: 'Créances patients non soldées (à la date d’édition)', count: receivables.invoices, amount: m(receivableCents) }, style: 'subtotal' },
         ],
         note: 'La part tiers payant est facturée à l’organisme payeur ; elle n’entre en recette qu’à son règlement.',
       },
     ];
 
     return this.doc(s, 'financial-report', q, {
+      currency,
       subtitle: `Période du ${q.from} au ${q.to}, comparée au ${prev.from} – ${prev.to}`,
       kpis: [
         { label: 'Recettes encaissées', value: m(f.revenue), kind: 'money', hint: variation(f.revenue, p.revenue) ? `${variation(f.revenue, p.revenue)} % vs période précédente` : undefined, tone: 'positive' },
@@ -463,8 +530,8 @@ export class ReportsService {
   // Journal général
   // =====================================================================================
 
-  private async generalJournal(s: LabSettings, q: ReportQuery): Promise<ReportDocumentDto> {
-    const lines = await this.repo.ledgerLines(q.from, q.to, { journal: q.journal });
+  private async generalJournal(s: LabSettings, q: ReportQuery, { currency, conversion }: Presentation): Promise<ReportDocumentDto> {
+    const lines = await this.repo.ledgerLines(q.from, q.to, { journal: q.journal }, conversion);
     const rows: ReportRow[] = [];
     let last = '';
     let td = 0;
@@ -491,7 +558,7 @@ export class ReportsService {
       rows.push({
         cells: {
           account: l.account_number,
-          label: `${l.account_label}${l.line_label ? ` — ${l.line_label}` : ''}${l.currency ? ` (${l.foreign_amount} ${l.currency})` : ''}`,
+          label: `${l.account_label}${l.line_label ? ` — ${l.line_label}` : ''}${l.currency && l.currency !== currency ? ` (${l.foreign_amount} ${l.currency})` : ''}`,
           debit: d ? m(d) : null,
           credit: cr ? m(cr) : null,
         },
@@ -499,6 +566,7 @@ export class ReportsService {
     }
     rows.push({ cells: { label: `Total (${entries} écriture·s)`, debit: m(td), credit: m(tc) }, style: 'total' });
     return this.doc(s, 'general-journal', q, {
+      currency,
       title: q.journal ? `Journal ${q.journal} — ${JOURNAL_LABELS[q.journal]}` : 'Journal général',
       subtitle: `Période du ${q.from} au ${q.to}`,
       kpis: [
@@ -538,8 +606,8 @@ export class ReportsService {
   // Grand livre
   // =====================================================================================
 
-  private async generalLedger(s: LabSettings, q: ReportQuery): Promise<ReportDocumentDto> {
-    const [balRows, lines] = await Promise.all([this.repo.accountBalances(q.from, q.to), this.repo.ledgerLines(q.from, q.to, { accountPrefix: q.account })]);
+  private async generalLedger(s: LabSettings, q: ReportQuery, { currency, conversion }: Presentation): Promise<ReportDocumentDto> {
+    const [balRows, lines] = await Promise.all([this.repo.accountBalances(q.from, q.to, conversion), this.repo.ledgerLines(q.from, q.to, { accountPrefix: q.account }, conversion)]);
     const accounts = balRows
       .map(toBal)
       .filter((b) => (!q.account || b.number.startsWith(q.account)) && (b.openD || b.openC || b.movD || b.movC));
@@ -575,6 +643,7 @@ export class ReportsService {
     }
     rows.push({ cells: { label: 'Total des mouvements', debit: m(td), credit: m(tc) }, style: 'total' });
     return this.doc(s, 'general-ledger', q, {
+      currency,
       title: q.account ? `Grand livre — comptes ${q.account}…` : 'Grand livre',
       subtitle: `Période du ${q.from} au ${q.to}`,
       kpis: [
@@ -598,7 +667,7 @@ export class ReportsService {
           emptyText: 'Aucun compte mouvementé.',
         },
       ],
-      footnote: 'Solde positif = solde débiteur ; solde négatif = solde créditeur.',
+      footnote: `Solde positif = solde débiteur ; solde négatif = solde créditeur.${conversion ? ` ${BALANCE_RATE_NOTE}` : ''}`,
       checks: q.account ? [] : [{ label: 'Total débit = total crédit', ok: td === tc }],
     });
   }
@@ -607,8 +676,8 @@ export class ReportsService {
   // Balance générale
   // =====================================================================================
 
-  private async trialBalance(s: LabSettings, q: ReportQuery): Promise<ReportDocumentDto> {
-    const bal = (await this.repo.accountBalances(q.from, q.to)).map(toBal).filter((b) => b.openD || b.openC || b.movD || b.movC);
+  private async trialBalance(s: LabSettings, q: ReportQuery, { currency, conversion }: Presentation): Promise<ReportDocumentDto> {
+    const bal = (await this.repo.accountBalances(q.from, q.to, conversion)).map(toBal).filter((b) => b.openD || b.openC || b.movD || b.movC);
     const rows: ReportRow[] = [];
     const tot = { od: 0, oc: 0, md: 0, mc: 0, cd: 0, cc: 0 };
     const cells = (label: string, t: typeof tot, account: string | null = null) => ({
@@ -638,6 +707,7 @@ export class ReportsService {
     rows.push({ cells: cells('Total général', tot), style: 'total' });
     const money = (key: string, label: string): ReportColumn => ({ key, label, kind: 'money', width: 15 });
     return this.doc(s, 'trial-balance', q, {
+      currency,
       subtitle: `Période du ${q.from} au ${q.to} (soldes d’ouverture : toutes écritures antérieures au ${q.from})`,
       kpis: [
         { label: 'Comptes', value: String(bal.length), kind: 'int' },
@@ -664,6 +734,7 @@ export class ReportsService {
         { label: 'Mouvements : débit = crédit', ok: tot.md === tot.mc },
         { label: 'Soldes : débiteurs = créditeurs', ok: tot.cd === tot.cc },
       ],
+      footnote: conversion ? BALANCE_RATE_NOTE : undefined,
     });
   }
 
@@ -671,9 +742,9 @@ export class ReportsService {
   // Compte de résultat
   // =====================================================================================
 
-  private async incomeStatement(s: LabSettings, q: ReportQuery): Promise<ReportDocumentDto> {
+  private async incomeStatement(s: LabSettings, q: ReportQuery, { currency, conversion }: Presentation): Promise<ReportDocumentDto> {
     const prev = previousPeriod(q.from, q.to);
-    const [cur, before] = await Promise.all([this.repo.accountBalances(q.from, q.to), this.repo.accountBalances(prev.from, prev.to)]);
+    const [cur, before] = await Promise.all([this.repo.accountBalances(q.from, q.to, conversion), this.repo.accountBalances(prev.from, prev.to, conversion)]);
     const sums = (rows: AccountBalanceRow[]) => {
       const map = new Map<string, number>();
       for (const b of rows.map(toBal)) {
@@ -725,6 +796,7 @@ export class ReportsService {
       line('RÉSULTAT NET', ra.rn, rb.rn, 'total'),
     ];
     return this.doc(s, 'income-statement', q, {
+      currency,
       subtitle: `Période du ${q.from} au ${q.to} (comparée au ${prev.from} – ${prev.to}) — présentation SYSCOHADA simplifiée`,
       kpis: [
         { label: 'Produits d’exploitation', value: m(group(a, PRODUCT_RUBRICS, 'EXPL')), kind: 'money', tone: 'positive' },
@@ -750,10 +822,16 @@ export class ReportsService {
   // Bilan
   // =====================================================================================
 
-  private async balanceSheet(s: LabSettings, q: ReportQuery): Promise<ReportDocumentDto> {
+  private async balanceSheet(s: LabSettings, q: ReportQuery, { currency, conversion }: Presentation): Promise<ReportDocumentDto> {
     const yearStart = `${q.to.slice(0, 4)}-01-01`;
-    const bal = (await this.repo.accountBalances(yearStart, q.to)).map(toBal);
-    const end = (b: Bal) => closing(b); // débit − crédit, toutes écritures jusqu'à la date
+    const bal = (await this.repo.accountBalances(yearStart, q.to, conversion)).map(toBal);
+    // Autre devise : tiers et trésorerie (classes 4 et 5) au taux de clôture ; l'écart avec les taux des opérations
+    // est porté en capitaux propres (écart de conversion), ce qui équilibre le bilan.
+    const pos = conversion ? await this.positions(conversion, q.to) : null;
+    const monetary = (b: Bal) => b.class === 4 || b.class === 5;
+    // débit − crédit, toutes écritures jusqu'à la date
+    const end = (b: Bal) => (pos && monetary(b) ? (pos.amounts.get(b.number) ?? 0) : closing(b));
+    const translation = pos ? bal.filter(monetary).reduce((t, b) => t + end(b) - closing(b), 0) : 0;
     const sum = (pred: (b: Bal) => boolean, f: (b: Bal) => number) => bal.filter(pred).reduce((t, b) => t + f(b), 0);
     const pl = (b: Bal) => isProduct(b) || isCharge(b);
     const yearResult = sum(pl, (b) => b.movC - b.movD);
@@ -780,7 +858,7 @@ export class ReportsService {
     const debts = cap(['16', '17', '18', '19']);
 
     const totalAssets = fixedGross - depreciation + stocks + receivables + cash;
-    const equity = capital + reserves + carried + resultAccounts + yearResult + priorResults + subsidies;
+    const equity = capital + reserves + carried + resultAccounts + yearResult + priorResults + subsidies + translation;
     const totalLiabilities = equity + debts + payables + overdraft;
 
     const r = (label: string, amount: number | null, style?: ReportRow['style'], account: string | null = null): ReportRow => ({
@@ -811,6 +889,7 @@ export class ReportsService {
       r('Résultats antérieurs non affectés', priorResults + resultAccounts),
       r(`Résultat net de l’exercice (du ${yearStart} au ${q.to})`, yearResult),
       r('Subventions et provisions réglementées', subsidies),
+      ...(pos ? [r('Écart de conversion (variation du taux de change)', translation)] : []),
       r('Total capitaux propres', equity, 'subtotal'),
       r('DETTES FINANCIÈRES', null, 'heading'),
       r('Emprunts et dettes financières', debts),
@@ -828,6 +907,7 @@ export class ReportsService {
       { key: 'amount', label: `Au ${q.to}`, kind: 'money', width: 18 },
     ];
     return this.doc(s, 'balance-sheet', q, {
+      currency,
       from: yearStart,
       subtitle: `Situation au ${q.to} — présentation SYSCOHADA simplifiée`,
       kpis: [
@@ -842,7 +922,8 @@ export class ReportsService {
       ],
       checks: [{ label: 'Total actif = total passif', ok: totalAssets === totalLiabilities, detail: totalAssets === totalLiabilities ? undefined : `Écart ${m(totalAssets - totalLiabilities)}` }],
       footnote:
-        'Sans écritures d’à-nouveaux, le capital et les immobilisations de départ n’apparaissent pas : saisissez-les une fois dans le journal AN (Comptabilité → Écritures).',
+        'Sans écritures d’à-nouveaux, le capital et les immobilisations de départ n’apparaissent pas : saisissez-les une fois dans le journal AN (Comptabilité → Écritures).' +
+        (pos ? ` Créances, dettes et trésorerie au taux de clôture (${rateText(pos.rate)}).` : ''),
     });
   }
 }

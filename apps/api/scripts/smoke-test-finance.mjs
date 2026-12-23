@@ -61,7 +61,7 @@ const comptable = await createStaff(admin, `comf.${RUN}`, ['COMPTABLE']);
 const reception = await createStaff(admin, `recf.${RUN}`, ['RECEPTION']);
 
 const settings0 = (await call('GET', '/settings/lab', { token: admin })).body;
-const { updatedAt: _u, secondaryCurrency: _s, ...settingsRest } = settings0;
+const { updatedAt: _u, secondaryCurrency: _s, hasLogo: _l, ...settingsRest } = settings0;
 await call('PUT', '/settings/lab', { token: admin, body: { ...settingsRest, currency: 'CDF', secondaryCurrencyEnabled: true, requirePaymentBeforeCollection: false } });
 await call('PUT', '/exchange-rates/today', { token: comptable, body: { cdfPerUsd: '2800' } });
 const today = new Date().toLocaleDateString('en-CA', { timeZone: settings0.timezone });
@@ -196,6 +196,20 @@ const cj = (await call('GET', `/finance/reports/cash-journal?${q}`, { token: cai
 check('Journal de caisse accessible à la caisse', cj?.code === 'cash-journal', cj?.message);
 const cjUsd = (await call('GET', `/finance/reports/cash-journal?${q}&currency=USD`, { token: caisse })).body;
 check('Journal de caisse USD en dollars', cjUsd?.currency === 'USD' && cjUsd.sections[0].rows.length > 2, cjUsd?.kpis);
+// Mêmes rapports présentés dans l'autre devise
+const usd = {};
+for (const code of codes.slice(1)) {
+  const r = await call('GET', `/finance/reports/${code}?${q}&currency=USD`, { token: comptable });
+  const failed = (r.body?.checks ?? []).filter((c) => !c.ok);
+  usd[code] = r.body;
+  check(`Rapport ${code} en USD → 200, contrôles OK`, r.status === 200 && r.body.currency === 'USD' && failed.length === 0, failed.length ? failed : r.body?.message);
+}
+const cashUsd = cjUsd?.kpis?.at(-1)?.value;
+const inTreasury = usd['financial-report'].sections.find((x) => x.title?.startsWith('Trésorerie')).rows.find((r) => r.cells.account === '5712');
+const inSheet = usd['balance-sheet'].sections[0].rows.find((r) => r.cells.account === '5712');
+check('Caisse USD identique : journal de caisse, rapport financier, bilan', [inTreasury, inSheet].every((r) => (r?.cells.amount ?? '0.00') === cashUsd), [cashUsd, inTreasury, inSheet]);
+const badCurrency = await call('GET', `/finance/reports/balance-sheet?${q}&currency=EUR`, { token: comptable });
+check('Devise non gérée → 422', badCurrency.status === 422, badCurrency.body);
 const tbDenied = await call('GET', `/finance/reports/trial-balance?${q}`, { token: caisse });
 check('Balance générale refusée à la caisse → 403', tbDenied.status === 403, tbDenied.body);
 const xlsx = await call('GET', `/finance/reports/trial-balance/xlsx?${q}`, { token: comptable, raw: true });

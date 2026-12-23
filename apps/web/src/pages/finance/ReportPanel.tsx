@@ -66,8 +66,8 @@ export function ReportPanel({ code, currencies }: { code: ReportCode; currencies
         >
           {!asOf && <TextField label="Du" type="date" value={draft.from} max={today} onChange={(e) => setDraft({ ...draft, from: e.target.value })} containerClassName="w-40" />}
           <TextField label={asOf ? 'Situation au' : 'Au'} type="date" value={draft.to} max={today} onChange={(e) => setDraft({ ...draft, to: e.target.value })} containerClassName="w-40" />
-          {code === 'cash-journal' && currencies && currencies.length > 1 && (
-            <SelectField label="Caisse" value={draft.currency ?? currencies[0]} onChange={(e) => apply({ ...draft, currency: e.target.value })} containerClassName="w-32">
+          {currencies && currencies.length > 1 && (
+            <SelectField label={code === 'cash-journal' ? 'Caisse' : 'Devise'} value={draft.currency ?? currencies[0]} onChange={(e) => apply({ ...draft, currency: e.target.value })} containerClassName="w-32">
               {currencies.map((c) => (
                 <option key={c} value={c}>
                   {c}
