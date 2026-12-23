@@ -41,6 +41,27 @@ describe('Activité de la réception', () => {
     expect(s.granularity).toBe('month');
   });
 
+  it('registre : n° d’échantillon sans doublon ni tube remplacé', async () => {
+    const order = {
+      number: 'DEM-2026-000001', priority: 'ROUTINE', status: 'COLLECTED', createdAt: new Date('2026-12-23T09:00:00Z'), createdById: null, facilityName: null, prescriber: null,
+      patient: { code: 'PAT-1', lastName: 'TEST', middleName: null, firstName: null, birthDate: null, sex: 'MALE', category: null },
+      items: [],
+    };
+    const tube = (number: string, replacedBy: { id: string } | null = null) => ({ number, status: 'COLLECTED', replacesId: null, replacedBy });
+    const register = jest.fn().mockResolvedValue([
+      [{ ...order, samples: [tube('2612230001'), tube('2612230001')] }, { ...order, samples: [tube('2612230002', { id: 'x' }), tube('2612230009')] }],
+      2,
+    ]);
+    const withRegister = new ReceptionStatsService(
+      {} as PrismaService,
+      { register } as unknown as ReceptionStatsRepository,
+      { ...lab, userNames: jest.fn().mockResolvedValue(new Map()) } as unknown as LabContextService,
+      {} as AuditService,
+    );
+    const page = await withRegister.register({ from: '2026-12-23', to: '2026-12-23', page: 1, pageSize: 50, cancelled: 'EXCLUDE' });
+    expect(page.items.map((r) => r.sampleNumbers)).toEqual([['2612230001'], ['2612230009']]);
+  });
+
   it('affiche un délai court en minutes', () => {
     expect(hours(0.26)).toBe('16 min');
     expect(hours(2.5)).toBe('2,5 h');

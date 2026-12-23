@@ -115,7 +115,7 @@ export async function buildReceptionStatsWorkbook({ stats: s, register, register
     `Registre des demandes — ${label}${register.length < registerTotal ? ` (${register.length} premières sur ${registerTotal})` : ''}`,
     [
       { label: 'Enregistrée le', width: 17 },
-      { label: 'N° demande', width: 17 },
+      { label: 'N° échantillon', width: 17 },
       { label: 'Priorité', width: 10 },
       { label: 'Statut', width: 22 },
       { label: 'Code patient', width: 14 },
@@ -132,7 +132,7 @@ export async function buildReceptionStatsWorkbook({ stats: s, register, register
     ],
     register.map((r) => [
       formatDateTime(r.createdAt),
-      r.orderNumber,
+      r.sampleNumbers.join(', '),
       ORDER_PRIORITY_LABELS[r.priority as OrderPriority] ?? r.priority,
       ORDER_STATUS_LABELS[r.status as OrderStatus] ?? r.status,
       r.patientCode,

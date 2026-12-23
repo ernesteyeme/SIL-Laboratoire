@@ -179,6 +179,8 @@ export interface ReceptionStatsDto {
 export interface ReceptionRegisterRowDto {
   createdAt: string;
   orderNumber: string;
+  /** N° d'échantillon de la demande (plusieurs seulement après un nouveau prélèvement partiel) */
+  sampleNumbers: string[];
   priority: string;
   status: string;
   patientCode: string;

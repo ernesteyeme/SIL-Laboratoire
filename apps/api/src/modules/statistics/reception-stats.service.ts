@@ -113,6 +113,8 @@ export class ReceptionStatsService {
       return {
         createdAt: o.createdAt.toISOString(),
         orderNumber: o.number,
+        // Tubes d'une même demande : même n°. Un tube refusé puis reprélevé laisse la place à son remplaçant.
+        sampleNumbers: [...new Set(o.samples.filter((s) => !s.replacedBy).map((s) => s.number))],
         priority: o.priority,
         status: o.status,
         patientCode: o.patient.code,

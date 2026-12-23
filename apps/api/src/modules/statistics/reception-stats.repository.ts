@@ -211,7 +211,7 @@ export class ReceptionStatsRepository {
           patient: true,
           prescriber: { select: { title: true, lastName: true, firstName: true } },
           items: { select: { examCode: true }, orderBy: { examCode: 'asc' } },
-          samples: { select: { status: true, replacesId: true } },
+          samples: { select: { number: true, status: true, replacesId: true, replacedBy: { select: { id: true } } }, orderBy: { createdAt: 'asc' } },
         },
         orderBy: { createdAt: 'asc' },
         skip: opts.skip,
