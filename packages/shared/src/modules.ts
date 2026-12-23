@@ -35,7 +35,7 @@ export interface AppModuleInfo {
 const PATIENT_READ: Role[] = ['ADMIN', 'RECEPTION', 'CAISSE', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'];
 
 export const APP_MODULE_INFO: Record<AppModule, AppModuleInfo> = {
-  demandes: { label: 'Demandes', roles: PATIENT_READ },
+  demandes: { label: 'Demandes', roles: [...PATIENT_READ, 'DATA_CLERK'] },
   echantillons: { label: 'Échantillons', roles: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE'] },
   paillasses: { label: 'Paillasses (saisie et validation des résultats)', roles: ['TECHNICIEN', 'BIOLOGISTE'] },
   automates: { label: 'Automates', roles: ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'] },
@@ -46,7 +46,7 @@ export const APP_MODULE_INFO: Record<AppModule, AppModuleInfo> = {
   'non-conformites': { label: 'Non-conformités', roles: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'] },
   indicateurs: { label: 'Indicateurs qualité', roles: ['ADMIN', 'BIOLOGISTE', 'QUALITE'] },
   statistiques: { label: 'Rapports et statistiques (réception, services)', roles: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'] },
-  patients: { label: 'Patients', roles: PATIENT_READ },
+  patients: { label: 'Patients', roles: [...PATIENT_READ, 'DATA_CLERK'] },
   prescripteurs: { label: 'Prescripteurs', roles: PATIENT_READ },
   catalogue: { label: 'Catalogue des examens', roles: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'] },
   interoperabilite: { label: 'Interopérabilité (DHIS2, VLSM)', roles: ['ADMIN', 'BIOLOGISTE', 'QUALITE'] },

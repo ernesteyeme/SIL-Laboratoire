@@ -21,13 +21,13 @@ export class PrescribersController {
   constructor(private readonly prescribers: PrescribersService) {}
 
   @Get()
-  @Roles(...rolesOf(ROLE_GROUPS.PATIENT_READ))
+  @Roles(...rolesOf(ROLE_GROUPS.ORDER_READ))
   list(@Query(new ZodValidationPipe(listPrescribersQuerySchema)) query: ListPrescribersQuery): Promise<Paginated<PrescriberDto>> {
     return this.prescribers.list(query);
   }
 
   @Get(':id')
-  @Roles(...rolesOf(ROLE_GROUPS.PATIENT_READ))
+  @Roles(...rolesOf(ROLE_GROUPS.ORDER_READ))
   get(@Param('id', uuidPipe) id: string): Promise<PrescriberDto> {
     return this.prescribers.get(id);
   }

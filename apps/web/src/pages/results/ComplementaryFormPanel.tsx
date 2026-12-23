@@ -29,8 +29,10 @@ export function FormStatusBadge({ status }: { status: ComplementaryFormStatus })
   return <Badge tone={status === 'COMPLETE' ? 'success' : 'warning'}>Fiche : {COMPLEMENTARY_FORM_STATUS_LABELS[status].toLowerCase()}</Badge>;
 }
 
+const ignoreDirty = () => undefined;
+
 /** Fiche complémentaire d'un examen (bons LNRS de charge virale et de PCR-DNA), remplie par le service. */
-export function ComplementaryFormPanel({ itemId, onDirtyChange }: { itemId: string; onDirtyChange: (dirty: boolean) => void }) {
+export function ComplementaryFormPanel({ itemId, onDirtyChange = ignoreDirty }: { itemId: string; onDirtyChange?: (dirty: boolean) => void }) {
   const form = useQuery(complementaryFormQuery(itemId));
   const [open, setOpen] = useState<boolean | null>(null);
   const status = form.data && complementaryFormStatus(form.data.kind, form.data.data, form.data.sex);

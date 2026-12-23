@@ -123,6 +123,7 @@ export function toOrderDetail(
       sampleNumber: i.sample.number,
       turnaroundHours: i.exam.turnaroundHours,
       patientInstructions: i.exam.patientInstructions,
+      complementaryForm: i.exam.complementaryForm as OrderDetailDto['items'][number]['complementaryForm'],
     })),
     // Un technicien ne voit que les échantillons destinés à ses services.
     samples: o.samples.filter((s) => !sections || s.items.some(visible(sections))).map((s) => toSampleDto(s, names, sections)),

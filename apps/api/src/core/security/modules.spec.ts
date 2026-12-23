@@ -5,6 +5,7 @@ describe('modules visibles', () => {
     expect(modulesForRoles(['CAISSE'])).toEqual(['demandes', 'caisse', 'finance', 'patients', 'prescripteurs']);
     expect(modulesForRoles(['COMPTABLE'])).toEqual(['caisse', 'finance', 'paie']);
     expect(modulesForRoles(['DIRECTION'])).toEqual(['paie']);
+    expect(modulesForRoles(['DATA_CLERK'])).toEqual(['demandes', 'patients']);
     expect(effectiveModules(['RECEPTION'], null)).toContain('catalogue');
   });
 
@@ -31,6 +32,7 @@ describe('tarifs et impression des résultats (v1.18.0)', () => {
     expect(canSeePrices(['TECHNICIEN'])).toBe(false);
     expect(canSeePrices(['BIOLOGISTE'])).toBe(false);
     expect(canSeePrices(['QUALITE'])).toBe(false);
+    expect(canSeePrices(['DATA_CLERK'])).toBe(false);
     for (const r of ['ADMIN', 'RECEPTION', 'CAISSE', 'COMPTABLE'] as const) expect(canSeePrices([r])).toBe(true);
     expect(canSeePrices(['TECHNICIEN', 'CAISSE'])).toBe(true);
   });

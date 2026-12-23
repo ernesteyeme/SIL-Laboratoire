@@ -216,6 +216,8 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | Interopérabilité : correspondances DHIS2 et VLSM | ✔ | — | — | — | ✔ | ✔ | — |
 | Interopérabilité : simuler / envoyer à DHIS2, envoyer à VLSM | — | — | — | — | ✔ | ✔ | — |
 
+**DATA_CLERK** (« Data clerk ») : saisie des bons de charge virale et de PCR-DNA (EID), dans les services attribués au compte. Il crée et corrige les patients, crée ces demandes seulement (examens avec une fiche complémentaire au catalogue), saisit la date de prélèvement et la fiche complémentaire, imprime les étiquettes. Ni résultats, ni tarifs, ni caisse, ni annulation. Test : `scripts/smoke-test-data-clerk.mjs`.
+
 **Habilitations par service (version 1.8.0).** Les rôles TECHNICIEN et BIOLOGISTE sont en plus limités aux services (sections) cochés dans leur fiche : voir la section 11 bis.
 
 Règles métier protégées : impossible de se désactiver soi-même, de retirer son propre rôle ADMIN, ou de supprimer le dernier administrateur actif. Toute désactivation, réactivation, réinitialisation ou tout déverrouillage exige un **motif**.

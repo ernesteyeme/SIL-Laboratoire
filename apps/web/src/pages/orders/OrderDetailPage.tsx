@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Ban, EyeOff, FlaskConical, Info, Printer, Wallet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { computeAge, RESULTS_PRINT_ROLES, SEX_LABELS } from '@lims/shared';
-import { CASHIER_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
+import { computeAge, isDataClerkOnly, RESULTS_PRINT_ROLES, SEX_LABELS } from '@lims/shared';
+import { CASHIER_ROLES, PATIENT_READ_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
 import { InvoiceStatusBadge, OrderStatusBadge, PriorityBadge } from '@/components/labels';
 import { SampleCard } from '@/components/samples/SampleCard';
@@ -18,16 +18,25 @@ import { settingsQuery } from '@/features/settings';
 import { errorMessage, formatDateTime, formatMoney, formatTurnaround } from '@/lib/utils';
 import { InvoiceModal } from '../cashier/CashierPage';
 import { NotFoundPage } from '../NotFoundPage';
+import { ComplementaryFormPanel } from '../results/ComplementaryFormPanel';
 
 export function OrderDetailPage() {
   const { id = '' } = useParams();
   const location = useLocation();
-  const { hasRole, hasModule } = useAuth();
+  const { user, hasRole, hasModule } = useAuth();
+  /** Data clerk : date de prélèvement recopiée du bon (pas de prélèvement automatique), puis fiche complémentaire. */
+  const clerk = isDataClerkOnly(user?.roles ?? []);
   const { data: order, isLoading, isError, error } = useQuery(orderQuery(id));
   const settings = useQuery(settingsQuery);
   const cancel = useCancelOrder();
   const justCreated = !!(location.state as { justCreated?: boolean } | null)?.justCreated;
-  const [notice, setNotice] = useState<string | null>(justCreated ? 'Demande enregistrée. Encaissez puis imprimez les étiquettes des échantillons.' : null);
+  const [notice, setNotice] = useState<string | null>(
+    !justCreated
+      ? null
+      : clerk
+        ? 'Demande enregistrée. Indiquez la date de prélèvement du bon, remplissez la fiche complémentaire, puis imprimez l’étiquette.'
+        : 'Demande enregistrée. Encaissez puis imprimez les étiquettes des échantillons.',
+  );
   const [cancelOpen, setCancelOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
@@ -40,7 +49,7 @@ export function OrderDetailPage() {
   const collectPending = useCollectPending();
   const autoCollected = useRef(false);
   useEffect(() => {
-    if (!justCreated || autoCollected.current || !order || !settings.data || !hasRole(...SAMPLE_COLLECT_ROLES)) return;
+    if (!justCreated || autoCollected.current || !order || !settings.data || clerk || !hasRole(...SAMPLE_COLLECT_ROLES)) return;
     const pending = order.samples.some((s) => s.status === 'PENDING_COLLECTION');
     const paymentFirst = settings.data.requirePaymentBeforeCollection && order.priority !== 'URGENT' && order.invoice?.status !== 'PAID';
     if (!pending || paymentFirst) return;
@@ -49,7 +58,7 @@ export function OrderDetailPage() {
       .mutateAsync(order.id)
       .then((r) => r.collected > 0 && setNotice(`Demande enregistrée. Prélèvement enregistré automatiquement (${r.collected} tube${r.collected > 1 ? 's' : ''}).`))
       .catch((err: unknown) => setNotice(`Demande enregistrée. Prélèvement non enregistré : ${errorMessage(err)}`));
-  }, [justCreated, order, settings.data, hasRole, collectPending]);
+  }, [justCreated, order, settings.data, clerk, hasRole, collectPending]);
 
   if (isLoading) return <LoadingBlock />;
   if (isError) return (error as { status?: number })?.status === 404 ? <NotFoundPage /> : <Alert tone="error">{errorMessage(error)}</Alert>;
@@ -103,7 +112,7 @@ export function OrderDetailPage() {
               Imprimer les étiquettes ({printableSamples.length})
             </Button>
           )}
-          {order.samples.some((s) => s.status === 'RECEIVED') && (
+          {hasRole(...PATIENT_READ_ROLES) && order.samples.some((s) => s.status === 'RECEIVED') && (
             <Link
               to={`/resultats/${order.id}`}
               className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -173,6 +182,17 @@ export function OrderDetailPage() {
           {order.samples.map((s) => (
             <SampleCard key={s.id} sample={s} orderId={order.id} orderCancelled={cancelled} onDone={setNotice} />
           ))}
+          {/* Les techniciens remplissent la fiche à la paillasse, sous l'examen. */}
+          {clerk &&
+            !cancelled &&
+            order.items
+              .filter((i) => i.complementaryForm)
+              .map((i) => (
+                <div key={i.id} className="space-y-2">
+                  <h2 className="text-base font-semibold text-slate-900">{i.examName}</h2>
+                  <ComplementaryFormPanel itemId={i.id} />
+                </div>
+              ))}
         </div>
 
         <div className="space-y-4">

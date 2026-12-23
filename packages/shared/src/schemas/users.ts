@@ -24,7 +24,7 @@ const modulesSchema = z
   .refine((m) => new Set(m).size === m.length, 'Un module ne peut pas être attribué deux fois.')
   .nullable();
 
-const SECTION_REQUIRED_MESSAGE = 'Un technicien ou un biologiste doit être habilité sur au moins un service.';
+const SECTION_REQUIRED_MESSAGE = 'Un technicien, un biologiste ou un data clerk doit être habilité sur au moins un service.';
 
 const emailSchema = z
   .string()

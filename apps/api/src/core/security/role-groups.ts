@@ -7,7 +7,13 @@ import type { Role } from '@lims/shared';
 export const ROLE_GROUPS = {
   /** Consultation des dossiers patients : tous les rôles qui traitent des demandes (pas la comptabilité). */
   PATIENT_READ: ['ADMIN', 'RECEPTION', 'CAISSE', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'],
-  /** Création et modification des patients et prescripteurs. */
+  /** Recherche et consultation des patients, prescripteurs et demandes, sans leurs résultats (data clerk : ses services). */
+  ORDER_READ: ['ADMIN', 'RECEPTION', 'CAISSE', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE', 'DATA_CLERK'],
+  /** Création et modification des patients, création d'une demande (data clerk : charge virale et PCR-DNA seulement). */
+  ORDER_ENTRY: ['ADMIN', 'RECEPTION', 'DATA_CLERK'],
+  /** Fiche complémentaire d'un examen, dans ses services. */
+  COMPLEMENTARY_FORM: ['TECHNICIEN', 'BIOLOGISTE', 'DATA_CLERK'],
+  /** Prescripteurs : création et modification ; demandes : annulation. */
   REGISTRATION_WRITE: ['ADMIN', 'RECEPTION'],
   /** Création d'un examen au catalogue (la réception ; pas les services d'analyse). */
   CATALOG_EXAM_CREATE: ['ADMIN', 'RECEPTION'],
@@ -16,7 +22,7 @@ export const ROLE_GROUPS = {
   /** Paramètres et valeurs de référence d'un examen (les services d'analyse ; pas la réception). */
   CATALOG_PARAMETER_WRITE: ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE'],
   /** Prélèvement des échantillons (préleveurs). */
-  SAMPLE_COLLECT: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE'],
+  SAMPLE_COLLECT: ['ADMIN', 'RECEPTION', 'TECHNICIEN', 'BIOLOGISTE', 'DATA_CLERK'],
   /** Réception des échantillons au laboratoire et non-conformités pré-analytiques. */
   SAMPLE_RECEIVE: ['ADMIN', 'TECHNICIEN', 'BIOLOGISTE'],
   /** Demande de nouveau prélèvement après refus. */

@@ -10,6 +10,7 @@ const ROLE_HELP: Record<Role, string> = {
   QUALITE: 'Non-conformités, documents, audit',
   COMPTABLE: 'États financiers, paie des agents',
   DIRECTION: 'Paie et primes des agents',
+  DATA_CLERK: 'Bons de demande de charge virale et d’EID, sans résultats ni tarifs',
 };
 
 interface Props {

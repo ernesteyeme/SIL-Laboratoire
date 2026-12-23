@@ -27,7 +27,7 @@ export class RolesGuard implements CanActivate {
     const targets = [context.getHandler(), context.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) return true;
     const req = context.switchToHttp().getRequest<Request & { user?: RequestUser }>();
-    await this.checkModule(req, this.reflector.getAllAndOverride<AppModule | undefined>(MODULE_KEY, targets));
+    await this.checkModule(req, this.reflector.getAllAndOverride<AppModule[] | undefined>(MODULE_KEY, targets));
     if (this.reflector.getAllAndOverride<boolean>(ANY_ROLE_KEY, targets)) return true;
 
     const required = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES_KEY, targets);
@@ -53,10 +53,11 @@ export class RolesGuard implements CanActivate {
   }
 
   /** Module de la route : il doit faire partie des modules visibles du compte (rôles ∩ sélection de l'administrateur). */
-  private async checkModule(req: Request, module: AppModule | undefined): Promise<void> {
+  private async checkModule(req: Request, modules: AppModule[] | undefined): Promise<void> {
     const user = (req as Request & { user?: RequestUser }).user;
-    if (!module || !user || user.roles.length === 0) return; // comptes techniques (connecteurs d'automates) : pas de modules
-    if (hasModule(user.roles, user.modules ?? null, module)) return;
+    if (!modules?.length || !user || user.roles.length === 0) return; // comptes techniques (connecteurs d'automates) : pas de modules
+    if (modules.some((m) => hasModule(user.roles, user.modules ?? null, m))) return;
+    const [module] = modules;
     await this.recordDenial(req, user, `Module non attribué : ${module}`);
     throw new DomainException(
       HttpStatus.FORBIDDEN,

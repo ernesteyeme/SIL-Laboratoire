@@ -20,8 +20,9 @@ export const AnyRole = () => SetMetadata(ANY_ROLE_KEY, true);
 /**
  * Route rattachée à un module de l'application : en plus du rôle, le module doit être attribué au compte
  * (l'administrateur peut restreindre les modules visibles d'un compte).
+ * Plusieurs modules : un seul suffit.
  */
-export const RequireModule = (module: AppModule) => SetMetadata(MODULE_KEY, module);
+export const RequireModule = (...modules: [AppModule, ...AppModule[]]) => SetMetadata(MODULE_KEY, modules);
 
 /** Route accessible même si l'utilisateur doit encore changer son mot de passe. */
 export const AllowPendingPasswordChange = () => SetMetadata(ALLOW_PENDING_PASSWORD_KEY, true);

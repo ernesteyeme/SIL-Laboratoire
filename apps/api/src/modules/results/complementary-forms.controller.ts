@@ -17,6 +17,8 @@ import { ComplementaryFormsService } from './complementary-forms.service';
 const uuidPipe = new ParseUUIDPipe({ version: '4' });
 /** Techniciens et biologistes seulement ; le service contrôle ensuite l'habilitation au service de l'examen. */
 const ANALYSTS = rolesOf(ROLE_GROUPS.ANALYSIS);
+/** Lecture et saisie d'une fiche : aussi le data clerk, depuis la demande. */
+const FORM = rolesOf(ROLE_GROUPS.COMPLEMENTARY_FORM);
 
 @Controller('complementary-forms')
 @RequireModule('paillasses')
@@ -45,11 +47,15 @@ export class ComplementaryFormsController {
   }
 
   @Get('items/:id')
+  @RequireModule('paillasses', 'demandes')
+  @Roles(...FORM)
   get(@Param('id', uuidPipe) id: string, @CurrentUser() actor: RequestUser): Promise<ComplementaryFormDto> {
     return this.forms.get(id, actor);
   }
 
   @Put('items/:id')
+  @RequireModule('paillasses', 'demandes')
+  @Roles(...FORM)
   save(
     @Param('id', uuidPipe) id: string,
     @Body(new ZodValidationPipe(saveComplementaryFormSchema)) body: SaveComplementaryFormInput,
