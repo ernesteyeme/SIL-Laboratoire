@@ -189,7 +189,8 @@ export class ReceptionStatsRepository {
               { facilityName: { contains: term, mode: 'insensitive' } },
               { patient: { code: { contains: term, mode: 'insensitive' } } },
               { patient: { searchName: { contains: normalizeText(term), mode: 'insensitive' } } },
-              { items: { some: { examCode: { contains: term, mode: 'insensitive' } } } },
+              { samples: { some: { number: { contains: term } } } },
+              { items: { some: { OR: [{ examCode: { contains: term, mode: 'insensitive' } }, { examName: { contains: term, mode: 'insensitive' } }] } } },
             ],
           }
         : {}),

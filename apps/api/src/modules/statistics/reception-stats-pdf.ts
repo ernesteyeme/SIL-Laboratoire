@@ -144,23 +144,23 @@ export function buildReceptionStatsPdf(i: Input): Promise<Buffer> {
       doc,
       [
         { label: 'Date', weight: 1.5 },
-        { label: 'Demande', weight: 2.5 },
+        { label: 'N° échantillon', weight: 1.7 },
         { label: 'Patient', weight: 2.4 },
         { label: 'Sexe / âge', weight: 1.1 },
         { label: 'ESS', weight: 1.6 },
-        { label: 'Examens', weight: 1.9 },
-        { label: 'Éch.', weight: 0.6, align: 'right' },
+        { label: 'Examens', weight: 2.55 },
+        { label: 'Éch.', weight: 0.75, align: 'right' },
         { label: 'Statut', weight: 1.5 },
       ],
       i.register.length > 0
         ? i.register.map((r) => ({
             cells: [
               i.formatDateTime(r.createdAt),
-              `${r.orderNumber}${r.priority === 'URGENT' ? '\nURGENT' : ''}`,
+              `${r.sampleNumbers.join(', ')}${r.priority === 'URGENT' ? '\nURGENT' : ''}`,
               `${r.patientName}\n${r.patientCode}`,
               `${r.sex === 'MALE' ? 'M' : r.sex === 'FEMALE' ? 'F' : '?'}${r.age ? ` · ${r.age}` : ''}`,
               r.facilityName ?? '—',
-              r.examCodes.join(', '),
+              r.examNames.join(', '),
               `${r.samplesCollected}/${r.samples}`,
               ORDER_STATUS_LABELS[r.status as OrderStatus] ?? r.status,
             ],

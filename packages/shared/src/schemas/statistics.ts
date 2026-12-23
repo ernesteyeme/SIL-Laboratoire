@@ -122,7 +122,7 @@ export const receptionRegisterQuerySchema = z
     to: z.string().refine(isValidIsoDate, 'Date invalide (AAAA-MM-JJ).'),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(200).default(50),
-    /** Recherche : n° de demande, code ou nom du patient, ESS, code d'examen */
+    /** Recherche : n° d'échantillon ou de demande, code ou nom du patient, ESS, code ou nom d'examen */
     q: z.string().trim().max(100).optional(),
     /** Demandes annulées : exclues (défaut) ou seules */
     cancelled: z.enum(['EXCLUDE', 'ONLY']).default('EXCLUDE'),
