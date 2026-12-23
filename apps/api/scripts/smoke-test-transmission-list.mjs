@@ -1,6 +1,6 @@
 // Test de fumée de la liste de transmission des échantillons (PDF des paillasses).
 // À lancer APRÈS smoke-test.mjs sur une base de TEST avec le catalogue de démarrage (pnpm db:seed:catalog).
-// Usage : node --env-file=.env scripts/smoke-test-transmission-list.mjs [http://localhost:3000/api] [fichier.pdf]
+// Usage : node --env-file=.env scripts/smoke-test-transmission-list.mjs [http://localhost:3000/api] [service.pdf] [tous-mes-services.pdf]
 // Attention : crée des comptes, un patient et une demande. Jamais en production.
 import { writeFileSync } from 'node:fs';
 const BASE = process.argv[2] ?? 'http://localhost:3000/api';
@@ -79,6 +79,16 @@ check('Technicien : PDF de son service → 200', mine.status === 200 && mine.isP
 if (process.argv[3] && mine.isPdf) writeFileSync(process.argv[3], mine.content);
 const all = await pdf(tech, period);
 check('Technicien : PDF de tous ses services → 200', all.status === 200 && all.isPdf, all.body);
+if (process.argv[4] && all.isPdf) writeFileSync(process.argv[4], all.content);
+
+// Écran Échantillons : seulement les examens du service, même quand la demande en concerne deux
+const foreignCodes = new Set(exams.filter((e) => e.section.id !== section).map((e) => e.code));
+const seen = [];
+for (const status of ['PENDING_COLLECTION', 'COLLECTED', 'RECEIVED', 'REJECTED']) {
+  const r = await call('GET', `/samples?status=${status}&pageSize=100`, { token: tech });
+  seen.push(...r.body.items.flatMap((s) => s.examCodes));
+}
+check('Liste des échantillons : aucun examen d’un autre service', seen.length > 0 && !seen.some((c) => foreignCodes.has(c)), seen);
 const denied = await pdf(tech, { ...period, sectionId: foreign[0].section.id });
 check('Autre service → 403 SECTION_NOT_AUTHORIZED', denied.status === 403 && denied.body.details?.rule === 'SECTION_NOT_AUTHORIZED', denied.body);
 const byReception = await pdf(reception, period);
