@@ -349,7 +349,7 @@ function RegisterTab({ from, to }: { from: string; to: string }) {
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <TextField
           label="Rechercher"
-          placeholder="N° de demande, patient, code patient, ESS, examen"
+          placeholder="N° d’échantillon ou de demande, patient, ESS, examen"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           containerClassName="w-96"
@@ -377,7 +377,7 @@ function RegisterTab({ from, to }: { from: string; to: string }) {
             <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-3 py-2">Enregistrée le</th>
-                <th className="px-3 py-2">Demande</th>
+                <th className="whitespace-nowrap px-3 py-2">N° échantillon</th>
                 <th className="px-3 py-2">Patient</th>
                 <th className="px-3 py-2">Sexe · âge</th>
                 <th className="px-3 py-2">ESS · catégorie</th>
@@ -394,7 +394,7 @@ function RegisterTab({ from, to }: { from: string; to: string }) {
                 <tr key={r.orderNumber} className={cn(r.priority === 'URGENT' && 'bg-amber-50/60')}>
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums">{formatDateTime(r.createdAt)}</td>
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
-                    {r.orderNumber}
+                    {r.sampleNumbers.join(', ')}
                     {r.priority === 'URGENT' && <span className="ml-1 rounded bg-amber-100 px-1 font-sans text-[10px] font-semibold text-amber-800">URGENT</span>}
                   </td>
                   <td className="px-3 py-2">
@@ -409,7 +409,7 @@ function RegisterTab({ from, to }: { from: string; to: string }) {
                     {r.facilityName ?? '—'}
                     {r.category && <span className="block text-[11px] text-slate-400">{r.category}</span>}
                   </td>
-                  <td className="px-3 py-2 font-mono text-xs">{r.examCodes.join(', ')}</td>
+                  <td className="min-w-48 px-3 py-2">{r.examNames.join(', ')}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                     {r.samplesCollected}/{r.samples}
                   </td>
