@@ -126,7 +126,7 @@ export function buildTransmissionListPdf(i: Input): Promise<Buffer> {
 
       if (doc.y + 30 > limit) doc.addPage();
       const y = doc.y + 2;
-      doc.font('R').fontSize(7.5).fillColor(PDF_COLORS.muted).text('NT : non traité · T : traité (résultats validés)', M, y + 2, { width: width * 0.5 });
+      doc.font('R').fontSize(7.5).fillColor(PDF_COLORS.muted).text('T : Traité · NT : Non Traité', M, y + 2, { width: width * 0.5 });
       doc
         .font('B')
         .fontSize(10)

@@ -42,7 +42,7 @@ export function TransmissionListModal({ sections, allLabel, initialSectionId, on
       open
       onClose={onClose}
       title="Liste de transmission des échantillons"
-      description="Examens demandés sur la période, groupés par n° d’échantillon. NT : non traité ; T : résultats validés."
+      description="Examens demandés sur la période, groupés par n° d’échantillon. T : Traité ; NT : Non Traité."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
