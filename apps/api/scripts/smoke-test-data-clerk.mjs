@@ -74,6 +74,8 @@ const patient = await call('POST', '/patients', { token: clerk, body: { lastName
 check('Crée un patient → 201', patient.status === 201, patient.body);
 const edited = await call('PATCH', `/patients/${patient.body.id}`, { token: clerk, body: { phone: '0810000001' } });
 check('Corrige la fiche du patient → 200', edited.status === 200, edited.body);
+const prescriber = await call('POST', '/prescribers', { token: clerk, body: { title: 'Dr', lastName: word(), firstName: word() } });
+check('Ajoute un prescripteur manquant → 201', prescriber.status === 201, prescriber.body);
 const send = (token, body) => call('POST', '/orders', { token, body: { patientId: patient.body.id, ...body } });
 const order = await send(clerk, { examIds: [exam('CV-VIH').id], facilityName: 'HGPR' });
 check('Demande de charge virale → 201, sans tarif ni facture', order.status === 201 && order.body.invoice === null && order.body.items[0].unitPrice === null && order.body.items[0].complementaryForm === 'VL', order.body);
@@ -111,7 +113,7 @@ await refused('Liste de transmission', call('GET', '/results/transmission-list.p
 await refused('Export des fiches', call('GET', '/complementary-forms/export.xlsx?kind=VL&from=2026-01-01&to=2026-01-31', { token: clerk }));
 await refused('Factures', call('GET', '/invoices', { token: clerk }));
 await refused('Annulation d’une demande', call('POST', `/orders/${order.body.id}/cancel`, { token: clerk, body: { reason: 'Test de refus' } }));
-await refused('Création d’un prescripteur', call('POST', '/prescribers', { token: clerk, body: { lastName: 'Test' } }));
+await refused('Modification d’un prescripteur', call('PATCH', `/prescribers/${prescriber.body.id}`, { token: clerk, body: { phone: '0810000002' } }));
 await refused('Comptes utilisateurs', call('GET', '/users', { token: clerk }));
 await refused('Statistiques', call('GET', '/statistics/sections', { token: clerk }));
 const byReception = await send(reception, { examIds: [exam('GLY').id] });

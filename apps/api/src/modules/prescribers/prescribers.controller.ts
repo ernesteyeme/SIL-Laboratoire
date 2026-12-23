@@ -32,8 +32,9 @@ export class PrescribersController {
     return this.prescribers.get(id);
   }
 
+  /** Ajout aussi par le data clerk (prescripteur absent de la liste) ; la modification reste à la réception. */
   @Post()
-  @Roles(...rolesOf(ROLE_GROUPS.REGISTRATION_WRITE))
+  @Roles(...rolesOf(ROLE_GROUPS.ORDER_ENTRY))
   create(@Body(new ZodValidationPipe(createPrescriberSchema)) body: CreatePrescriberInput): Promise<PrescriberDto> {
     return this.prescribers.create(body);
   }

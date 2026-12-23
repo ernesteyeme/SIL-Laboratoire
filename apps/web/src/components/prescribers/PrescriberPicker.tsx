@@ -1,7 +1,11 @@
-import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Plus, X } from 'lucide-react';
+import { useEffect, useState, type SyntheticEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { ORDER_ENTRY_ROLES } from '@/auth/navigation';
+import { useAuth } from '@/auth/useAuth';
 import { TextField } from '@/components/ui/Field';
 import { usePrescribers } from '@/features/prescribers';
+import { PrescriberFormModal } from './PrescriberFormModal';
 
 /** Prescripteur choisi : identifiant, nom affiché et structure. */
 export interface PrescriberRef {
@@ -10,10 +14,14 @@ export interface PrescriberRef {
   facility: string | null;
 }
 
-/** Recherche d'un prescripteur actif (médecin ou structure), facultatif. */
+const stop = (e: SyntheticEvent) => e.stopPropagation();
+
+/** Recherche d'un prescripteur actif (médecin ou structure), facultatif. Absent de la liste, il s'ajoute ici. */
 export function PrescriberPicker({ prescriber, onChange }: { prescriber: PrescriberRef | null; onChange: (p: PrescriberRef | null) => void }) {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
+  const [adding, setAdding] = useState(false);
+  const canAdd = useAuth().hasRole(...ORDER_ENTRY_ROLES);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300);
     return () => clearTimeout(t);
@@ -53,8 +61,33 @@ export function PrescriberPicker({ prescriber, onChange }: { prescriber: Prescri
               </button>
             </li>
           ))}
+          {/* Proposé après la recherche seulement : on vérifie d'abord que le prescripteur n'existe pas déjà. */}
+          {canAdd && results.data && !results.isFetching && (
+            <li>
+              <button type="button" onClick={() => setAdding(true)} className="flex w-full items-center gap-1 p-2 text-left font-medium text-brand-700 hover:bg-slate-50">
+                <Plus className="size-4" aria-hidden /> Ajouter un prescripteur
+              </button>
+            </li>
+          )}
         </ul>
       )}
+      {/* Hors du formulaire patient (portail) ; ses événements ne doivent pas l'enregistrer ni le fermer. */}
+      {adding &&
+        createPortal(
+          <div onSubmit={stop} onKeyDown={stop} onClick={stop}>
+            <PrescriberFormModal
+              open
+              prescriber={null}
+              initialName={q.trim()}
+              onClose={() => setAdding(false)}
+              onSaved={(p) => {
+                onChange({ id: p.id, displayName: p.displayName, facility: p.facility ?? null });
+                setQ('');
+              }}
+            />
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

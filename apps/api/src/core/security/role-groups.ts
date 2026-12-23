@@ -9,11 +9,11 @@ export const ROLE_GROUPS = {
   PATIENT_READ: ['ADMIN', 'RECEPTION', 'CAISSE', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE'],
   /** Recherche et consultation des patients, prescripteurs et demandes, sans leurs résultats (data clerk : ses services). */
   ORDER_READ: ['ADMIN', 'RECEPTION', 'CAISSE', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE', 'DATA_CLERK'],
-  /** Création et modification des patients, création d'une demande (data clerk : charge virale et PCR-DNA seulement). */
+  /** Création et modification des patients, ajout d'un prescripteur, création d'une demande (data clerk : charge virale et PCR-DNA seulement). */
   ORDER_ENTRY: ['ADMIN', 'RECEPTION', 'DATA_CLERK'],
   /** Fiche complémentaire d'un examen, dans ses services. */
   COMPLEMENTARY_FORM: ['TECHNICIEN', 'BIOLOGISTE', 'DATA_CLERK'],
-  /** Prescripteurs : création et modification ; demandes : annulation. */
+  /** Prescripteurs : modification ; demandes : annulation. */
   REGISTRATION_WRITE: ['ADMIN', 'RECEPTION'],
   /** Création d'un examen au catalogue (la réception ; pas les services d'analyse). */
   CATALOG_EXAM_CREATE: ['ADMIN', 'RECEPTION'],
