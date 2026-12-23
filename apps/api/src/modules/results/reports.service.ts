@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
+  COMPLEMENTARY_FORM_KINDS,
   computeAge,
   formatPatientName,
   formatPrescriberName,
@@ -22,6 +23,20 @@ import { SectionAccessService, SectionNotAuthorizedError } from '../../core/secu
 import { buildReportPdf, lastAnalysisDate, referenceText, type ReportContent } from './report-pdf';
 import { displayUnitOf, displayValueOf, toReportDto, type PreviousMap } from './results.mapper';
 import { ResultsRepository } from './results.repository';
+
+/** Bon de charge virale ou de PCR-DNA : provenance du patient et partenaire d'appui ; null pour les autres examens. */
+export function molecularInfo(
+  items: { exam: { complementaryForm: string | null }; complementaryForm: { data: unknown } | null }[],
+  patient: { province: string | null; healthZone: string | null },
+): ReportContent['molecular'] {
+  const forms = items.filter((i) => (COMPLEMENTARY_FORM_KINDS as readonly string[]).includes(i.exam.complementaryForm ?? ''));
+  if (forms.length === 0) return null;
+  const partners = forms
+    .map((i) => (i.complementaryForm?.data as { partenaire?: unknown } | null | undefined)?.partenaire)
+    .filter((p): p is string => typeof p === 'string' && p.trim() !== '')
+    .map((p) => p.trim());
+  return { partner: [...new Set(partners)].join(', ') || null, province: patient.province, healthZone: patient.healthZone };
+}
 
 @Injectable()
 export class ReportsService {
@@ -125,7 +140,8 @@ export class ReportsService {
         prescriber: true,
         items: {
           include: {
-            exam: { select: { section: { select: { id: true, name: true, displayOrder: true } } } },
+            exam: { select: { complementaryForm: true, section: { select: { id: true, name: true, displayOrder: true } } } },
+            complementaryForm: { select: { data: true } },
             sample: {
               select: {
                 number: true,
@@ -274,6 +290,8 @@ export class ReportsService {
         analyzedAt: lastAnalysisDate(validated.flatMap((i) => i.results), tz),
         clinicalInfo: order.clinicalInfo,
       },
+      // Charge virale et PCR-DNA (EID) : informations du bon LNRS, dont une seule vient de la fiche complémentaire.
+      molecular: molecularInfo(validated, order.patient),
       issuedAt: fmt(now) ?? '',
       sections: [...bySection.values()].sort((a, b) => a.order - b.order).map(({ name, exams }) => ({ name, exams })),
       validators: [...new Set(validated.map((i) => names.get(i.validatedById ?? '') ?? '—'))],
