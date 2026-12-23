@@ -125,6 +125,7 @@ export class ReceptionStatsService {
         facilityName: o.facilityName,
         prescriber: o.prescriber ? [o.prescriber.title, o.prescriber.lastName, o.prescriber.firstName].filter(Boolean).join(' ') : null,
         examCodes: o.items.map((i) => i.examCode),
+        examNames: o.items.map((i) => i.examName),
         samples: o.samples.filter((s) => !s.replacesId).length,
         samplesCollected: o.samples.filter((s) => s.status === 'COLLECTED' || s.status === 'RECEIVED').length,
         createdBy: o.createdById ? (names.get(o.createdById) ?? null) : null,

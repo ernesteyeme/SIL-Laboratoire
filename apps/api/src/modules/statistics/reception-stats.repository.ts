@@ -210,7 +210,7 @@ export class ReceptionStatsRepository {
           facilityName: true,
           patient: true,
           prescriber: { select: { title: true, lastName: true, firstName: true } },
-          items: { select: { examCode: true }, orderBy: { examCode: 'asc' } },
+          items: { select: { examCode: true, examName: true }, orderBy: { examCode: 'asc' } },
           samples: { select: { number: true, status: true, replacesId: true, replacedBy: { select: { id: true } } }, orderBy: { createdAt: 'asc' } },
         },
         orderBy: { createdAt: 'asc' },

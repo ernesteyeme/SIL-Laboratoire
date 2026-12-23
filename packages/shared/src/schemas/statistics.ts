@@ -191,6 +191,7 @@ export interface ReceptionRegisterRowDto {
   facilityName: string | null;
   prescriber: string | null;
   examCodes: string[];
+  examNames: string[];
   samples: number;
   samplesCollected: number;
   createdBy: string | null;

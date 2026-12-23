@@ -45,7 +45,7 @@ describe('Activité de la réception', () => {
     const order = {
       number: 'DEM-2026-000001', priority: 'ROUTINE', status: 'COLLECTED', createdAt: new Date('2026-12-23T09:00:00Z'), createdById: null, facilityName: null, prescriber: null,
       patient: { code: 'PAT-1', lastName: 'TEST', middleName: null, firstName: null, birthDate: null, sex: 'MALE', category: null },
-      items: [],
+      items: [{ examCode: 'GLY', examName: 'Glycémie à jeun' }],
     };
     const tube = (number: string, replacedBy: { id: string } | null = null) => ({ number, status: 'COLLECTED', replacesId: null, replacedBy });
     const register = jest.fn().mockResolvedValue([
@@ -59,6 +59,7 @@ describe('Activité de la réception', () => {
       {} as AuditService,
     );
     const page = await withRegister.register({ from: '2026-12-23', to: '2026-12-23', page: 1, pageSize: 50, cancelled: 'EXCLUDE' });
+    expect(page.items[0].examNames).toEqual(['Glycémie à jeun']);
     expect(page.items.map((r) => r.sampleNumbers)).toEqual([['2612230001'], ['2612230009']]);
   });
 
