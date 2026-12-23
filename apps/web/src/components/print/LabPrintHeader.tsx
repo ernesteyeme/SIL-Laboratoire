@@ -6,7 +6,7 @@ const BRAND = '#115e59';
 
 /**
  * En-tête commun des documents A4 imprimés (même présentation que le bon de résultats PDF) :
- * logo à gauche, nom du laboratoire en majuscules, sigle et coordonnées centrés.
+ * logo à gauche, organisme de tutelle, nom du laboratoire en majuscules, sigle et coordonnées centrés.
  */
 export function useLabPrintHeader(opts: { compact?: boolean } = {}): { ready: boolean; error: unknown; header: ReactNode } {
   /** Format A5 : logo et nom réduits. */
@@ -32,6 +32,11 @@ export function useLabPrintHeader(opts: { compact?: boolean } = {}): { ready: bo
     <div className="relative flex items-center justify-center" style={{ minHeight: showLogo ? logoSize : undefined }}>
       {showLogo && <img src={logo.data} alt="" className="absolute left-0 top-0 object-contain" style={{ width: logoSize, height: logoSize }} />}
       <div className="text-center" style={{ padding: showLogo ? `0 ${pad}` : undefined }}>
+        {s.parentOrganization && (
+          <p className="font-bold leading-tight" style={{ color: '#111827', fontSize: opts.compact ? '8.5pt' : '10.5pt' }}>
+            {s.parentOrganization}
+          </p>
+        )}
         <p className="font-bold uppercase leading-tight" style={{ color: BRAND, fontSize: opts.compact ? '11pt' : '15pt' }}>
           {s.name}
         </p>

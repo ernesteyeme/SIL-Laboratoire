@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCheck, Clock, FileSpreadsheet, FlaskConical, Search, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, CheckCheck, Clock, FileSpreadsheet, FlaskConical, Printer, Search, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ANALYSIS_STATUS_LABELS } from '@lims/shared';
@@ -17,6 +17,7 @@ import { complementaryFormKindsQuery } from '@/features/complementaryForms';
 import { BulkValidateModal } from './BulkValidateModal';
 import { FormStatusBadge } from './ComplementaryFormPanel';
 import { ExportFormsModal } from './ExportFormsModal';
+import { TransmissionListModal } from './TransmissionListModal';
 
 const TABS: { id: WorklistStatus; label: string; hint: string }[] = [
   { id: 'TO_ENTER', label: 'À saisir', hint: 'Échantillons reçus, résultats à saisir' },
@@ -37,6 +38,7 @@ export function WorklistPage() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const formKinds = useQuery(complementaryFormKindsQuery);
   const [exportOpen, setExportOpen] = useState(false);
+  const [transmissionOpen, setTransmissionOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -56,6 +58,8 @@ export function WorklistPage() {
     }
     setParams(next, { replace: true });
   };
+
+  const visibleSections = (sections.data ?? []).filter((s) => s.isActive && (allowedSectionIds === null || allowedSectionIds.includes(s.id)));
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -89,13 +93,11 @@ export function WorklistPage() {
         <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 p-4">
           <SelectField label="Paillasse (section)" value={sectionId} onChange={(e) => update({ section: e.target.value })} containerClassName="w-60">
             <option value="">{allowedSectionIds ? 'Toutes mes sections' : 'Toutes les sections'}</option>
-            {(sections.data ?? [])
-              .filter((s) => s.isActive && (allowedSectionIds === null || allowedSectionIds.includes(s.id)))
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
+            {visibleSections.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
           </SelectField>
           <div className="relative min-w-72 flex-1">
             <TextField
@@ -108,6 +110,9 @@ export function WorklistPage() {
             />
             <Search className="pointer-events-none absolute bottom-3 left-3 size-4 text-slate-400" aria-hidden />
           </div>
+          <Button variant="secondary" icon={Printer} onClick={() => setTransmissionOpen(true)}>
+            Liste de transmission
+          </Button>
           {!!formKinds.data?.length && (
             <Button variant="secondary" icon={FileSpreadsheet} onClick={() => setExportOpen(true)}>
               Exporter les fiches
@@ -207,6 +212,14 @@ export function WorklistPage() {
         )}
       </Card>
       {!!formKinds.data?.length && <ExportFormsModal open={exportOpen} kinds={formKinds.data} onClose={() => setExportOpen(false)} />}
+      {transmissionOpen && (
+        <TransmissionListModal
+          sections={visibleSections}
+          allLabel={allowedSectionIds ? 'Tous mes services' : 'Tous les services'}
+          initialSectionId={sectionId}
+          onClose={() => setTransmissionOpen(false)}
+        />
+      )}
       <BulkValidateModal open={bulkOpen} filter={{ sectionId: filter.sectionId, q: filter.q }} onClose={() => setBulkOpen(false)} onDone={setNotice} />
     </div>
   );

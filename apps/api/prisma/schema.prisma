@@ -138,6 +138,8 @@ model LabSettings {
   id                  Int      @id @default(1)
   name                String   @db.VarChar(200)
   shortName           String?  @map("short_name") @db.VarChar(50)
+  /// Organisme de tutelle, imprimé au-dessus du nom du laboratoire
+  parentOrganization  String?  @map("parent_organization") @db.VarChar(200)
   address             String?  @db.VarChar(300)
   city                String?  @db.VarChar(100)
   country             String?  @db.VarChar(100)

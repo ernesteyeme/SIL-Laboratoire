@@ -15,6 +15,8 @@ export const PDF_MARGIN = 40;
 export interface LabHeaderInfo {
   name: string;
   shortName: string | null;
+  /** Organisme de tutelle, au-dessus du nom */
+  parentOrganization: string | null;
   logo: Buffer | null;
   address: string | null;
   city: string | null;
@@ -30,6 +32,7 @@ export async function loadLabHeader(
   settings: {
     name: string;
     shortName: string | null;
+    parentOrganization: string | null;
     address: string | null;
     city: string | null;
     country: string | null;
@@ -43,6 +46,7 @@ export async function loadLabHeader(
   return {
     name: settings.name,
     shortName: settings.shortName,
+    parentOrganization: settings.parentOrganization,
     logo: logo ? Buffer.from(logo.data) : null,
     address: settings.address,
     city: settings.city,
@@ -94,7 +98,7 @@ export function pdfToBuffer(doc: PDFKit.PDFDocument, draw: () => void): Promise<
   });
 }
 
-/** En-tête centré : logo à gauche, nom en majuscules, sigle, ville et pays, téléphone et e-mail, adresse, accréditation. */
+/** En-tête centré : logo à gauche, organisme de tutelle, nom en majuscules, sigle, ville et pays, téléphone et e-mail, adresse, accréditation. */
 export function drawLabHeader(doc: PDFKit.PDFDocument, lab: LabHeaderInfo): void {
   const M = PDF_MARGIN;
   const width = doc.page.width - 2 * M;
@@ -114,12 +118,14 @@ export function drawLabHeader(doc: PDFKit.PDFDocument, lab: LabHeaderInfo): void
   const inset = logoDrawn ? LOGO + 10 : 0;
   const textX = M + inset;
   const textW = width - 2 * inset;
+  doc.y = M;
+  if (lab.parentOrganization) doc.font('B').fontSize(10.5).fillColor(PDF_COLORS.text).text(lab.parentOrganization, textX, M, { width: textW, align: 'center' });
   // Le nom tient sur une ligne : la taille est réduite si besoin (15 pt → 11 pt), au-delà il passe à la ligne.
   const labName = lab.name.toUpperCase();
   let nameSize = 15;
   doc.font('B');
   while (nameSize > 11 && doc.fontSize(nameSize).widthOfString(labName) > textW) nameSize -= 0.5;
-  doc.fontSize(nameSize).fillColor(PDF_COLORS.brand).text(labName, textX, M, { width: textW, align: 'center' });
+  doc.fontSize(nameSize).fillColor(PDF_COLORS.brand).text(labName, textX, doc.y, { width: textW, align: 'center' });
   if (lab.shortName) doc.font('B').fontSize(12).fillColor(PDF_COLORS.brand).text(lab.shortName, { width: textW, align: 'center' });
   doc.font('R').fontSize(8.5).fillColor(PDF_COLORS.muted);
   const lines = [

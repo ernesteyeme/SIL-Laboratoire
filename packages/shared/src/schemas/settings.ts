@@ -15,6 +15,8 @@ export const labSettingsSchema = z
   .object({
     name: z.string().trim().min(2, 'Le nom du laboratoire est obligatoire.').max(200),
     shortName: optionalText(50),
+    /** Organisme de tutelle, imprimé au-dessus du nom du laboratoire (absent = inchangé) */
+    parentOrganization: optionalText(200),
     address: optionalText(300),
     city: optionalText(100),
     country: optionalText(100),
@@ -82,6 +84,7 @@ export type LabSettingsFormValues = z.input<typeof labSettingsSchema>;
 export interface LabSettingsDto {
   name: string;
   shortName: string | null;
+  parentOrganization: string | null;
   address: string | null;
   city: string | null;
   country: string | null;

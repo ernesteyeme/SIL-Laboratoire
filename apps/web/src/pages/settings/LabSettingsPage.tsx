@@ -27,6 +27,7 @@ import { LabLogoCard } from './LabLogoCard';
 const FIELDS = [
   'name',
   'shortName',
+  'parentOrganization',
   'address',
   'city',
   'country',
@@ -52,6 +53,7 @@ function toFormValues(s: LabSettingsDto): LabSettingsInput {
   return {
     name: s.name,
     shortName: s.shortName ?? '',
+    parentOrganization: s.parentOrganization ?? '',
     address: s.address ?? '',
     city: s.city ?? '',
     country: s.country ?? '',
@@ -130,6 +132,13 @@ export function LabSettingsPage() {
         <Card className="p-6">
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">Identité</h2>
           <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label="Organisme de tutelle"
+              hint="Imprimé au-dessus du nom du laboratoire sur tous les documents. Ex. Programme National de Lutte contre le SIDA et les IST"
+              error={errors.parentOrganization?.message}
+              containerClassName="sm:col-span-2"
+              {...register('parentOrganization')}
+            />
             <TextField label="Raison sociale" required error={errors.name?.message} containerClassName="sm:col-span-2" {...register('name')} />
             <TextField label="Nom court / sigle" error={errors.shortName?.message} {...register('shortName')} />
             <TextField label="Biologiste responsable" error={errors.directorName?.message} {...register('directorName')} />
