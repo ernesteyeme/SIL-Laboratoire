@@ -246,6 +246,7 @@ export class ReportsService {
       section.exams = grouped;
     }
 
+    const molecular = molecularInfo(validated, order.patient);
     const content: ReportContent = {
       lab: {
         name: settings.name,
@@ -271,7 +272,8 @@ export class ReportsService {
       amendmentReasons: kind === 'AMENDED' ? validated.flatMap((i) => (i.version > 1 && i.amendments[0] ? [`${i.examName} : ${i.amendments[0].reason}`] : [])) : [],
       pendingExams: visibleItems.filter((i) => i.analysisStatus !== 'VALIDATED').map((i) => i.examName),
       patient: {
-        fullName: formatPatientName(order.patient),
+        // Confidentialité : le nom n'est jamais transmis au document d'une charge virale ou d'une PCR-DNA.
+        fullName: molecular ? null : formatPatientName(order.patient),
         code: order.patient.code,
         sex: order.patient.sex,
         age: birth ? computeAge(birth, labPeriods(firstCollected ?? now, tz).isoDate).label + (order.patient.birthDateEstimated ? ' (estimé)' : '') : null,
@@ -291,7 +293,7 @@ export class ReportsService {
         clinicalInfo: order.clinicalInfo,
       },
       // Charge virale et PCR-DNA (EID) : informations du bon LNRS, dont une seule vient de la fiche complémentaire.
-      molecular: molecularInfo(validated, order.patient),
+      molecular,
       issuedAt: fmt(now) ?? '',
       sections: [...bySection.values()].sort((a, b) => a.order - b.order).map(({ name, exams }) => ({ name, exams })),
       validators: [...new Set(validated.map((i) => names.get(i.validatedById ?? '') ?? '—'))],
