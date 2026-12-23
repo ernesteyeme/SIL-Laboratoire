@@ -40,6 +40,7 @@ export class SettingsService {
         {
           name: input.name,
           shortName: input.shortName ?? null,
+          ...(input.parentOrganization !== undefined ? { parentOrganization: input.parentOrganization } : {}),
           address: input.address ?? null,
           city: input.city ?? null,
           country: input.country ?? null,
@@ -184,6 +185,7 @@ function toDto(s: LabSettings): Omit<LabSettingsDto, 'nextPatientCode' | 'hasLog
   return {
     name: s.name,
     shortName: s.shortName,
+    parentOrganization: s.parentOrganization,
     address: s.address,
     city: s.city,
     country: s.country,

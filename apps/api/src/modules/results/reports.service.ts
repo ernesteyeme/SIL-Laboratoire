@@ -234,6 +234,7 @@ export class ReportsService {
       lab: {
         name: settings.name,
         shortName: settings.shortName,
+        parentOrganization: settings.parentOrganization,
         logo: logo ? Buffer.from(logo.data) : null,
         address: settings.address,
         city: settings.city,

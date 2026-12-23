@@ -103,7 +103,7 @@ export function buildTransmissionListPdf(i: Input): Promise<Buffer> {
 
     i.sections.forEach((section, index) => {
       if (index > 0) doc.addPage();
-      drawLabHeader(doc, i.lab, true);
+      drawLabHeader(doc, i.lab);
       drawDocTitle(doc, `LISTE DE TRANSMISSION DES ÉCHANTILLONS : ${section.name.toUpperCase()}`, i.printedAt, {
         text: period,
       });

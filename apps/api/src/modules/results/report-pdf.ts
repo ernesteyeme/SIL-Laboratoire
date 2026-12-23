@@ -18,6 +18,8 @@ export interface ReportContent {
     name: string;
     /** Sigle (ex. LNRS), imprimé sous le nom */
     shortName: string | null;
+    /** Organisme de tutelle, imprimé au-dessus du nom */
+    parentOrganization: string | null;
     /** Logo PNG ou JPEG (Paramètres → Logo du laboratoire) */
     logo: Buffer | null;
     address: string | null;
