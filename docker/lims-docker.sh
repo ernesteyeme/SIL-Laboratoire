@@ -4,6 +4,7 @@
 #   sudo bash docker/lims-docker.sh install            depuis une version décompressée (lims-x.y.z/)
 #   sudo bash lims-docker.sh update --source lims-x.y.z.tar.gz
 #   sudo bash lims-docker.sh backup | restore <fichier.dump> | status | logs [api|web|db] | setup-token
+#   sudo bash lims-docker.sh certificate               inscrit l'adresse IP actuelle du serveur dans le certificat
 #
 # Les fichiers de l'installation vivent dans LIMS_DOCKER_DIR (défaut /opt/lims-docker) :
 #   .env (secrets, 0600), docker-compose.prod.yml, backups/, lims-docker.sh
@@ -35,6 +36,53 @@ set_env_value() {
     grep -v "^$1=" "${DIR}/.env" > "${tmp}" || true
     printf '%s=%s\n' "$1" "$2" >> "${tmp}"
     cat "${tmp}" > "${DIR}/.env"; rm -f "${tmp}"
+}
+
+# Adresses IPv4 de la machine sur le réseau, sans les réseaux internes de Docker ni des machines virtuelles.
+server_ips() {
+    ip -4 -o addr show scope global 2>/dev/null \
+        | awk '$2 !~ /^(docker|br-|veth|virbr|lxc|cni|flannel)/ { sub(/\/.*/, "", $4); print $4 }' | sort -u
+}
+
+# Le conteneur web ne voit pas les adresses de la machine : elles lui sont transmises par LIMS_SERVER_SAN.
+# LIMS_EXTRA_SAN reste réservé aux noms et adresses ajoutés à la main.
+detect_server_san() {
+    local san
+    san="$(server_ips | sed 's/^/IP:/' | paste -sd, -)"
+    if [ -z "${san}" ]; then
+        warning "Adresse IP du serveur introuvable : ajoutez-la dans LIMS_EXTRA_SAN (${DIR}/.env), ex. IP:192.168.1.10."
+        return 0
+    fi
+    set_env_value LIMS_SERVER_SAN "${san}"
+    info "Adresses inscrites dans le certificat HTTPS : ${san//IP:/}"
+}
+
+certificate() {
+    [ -f "${DIR}/.env" ] || die "Aucune installation Docker dans ${DIR}."
+    grep -q LIMS_SERVER_SAN "${DIR}/docker-compose.prod.yml" || die "Mettez d'abord SmartLIS à jour (update)."
+    detect_server_san
+    compose up -d web
+    for _ in $(seq 1 30); do
+        if compose exec -T web test -s /etc/lims/tls/server.crt 2>/dev/null; then
+            compose exec -T web openssl x509 -in /etc/lims/tls/server.crt -noout -enddate -ext subjectAltName
+            return 0
+        fi
+        sleep 1
+    done
+    die "Le conteneur web ne répond pas : bash ${DIR}/lims-docker.sh logs web"
+}
+
+ensure_docker() {
+    if ! command -v docker >/dev/null; then
+        command -v apt-get >/dev/null || die "Docker est requis (https://docs.docker.com/engine/install/)."
+        [ "$(id -u)" -eq 0 ] || die "Lancez cette commande avec sudo : Docker doit être installé."
+        info "Docker est absent : installation depuis les dépôts de la distribution…"
+        { apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io docker-compose-v2; } \
+            || die "Installation de Docker impossible (https://docs.docker.com/engine/install/ubuntu/)."
+        systemctl enable --now docker || die "Le service Docker ne démarre pas : journalctl -u docker"
+        success "Docker installé."
+    fi
+    docker compose version >/dev/null 2>&1 || die "Le greffon « docker compose » est requis."
 }
 
 build_images() {
@@ -85,11 +133,10 @@ restore() {
 
 install_lims() {
     local release version host
-    command -v docker >/dev/null || die "Docker est requis (https://docs.docker.com/engine/install/ubuntu/)."
-    docker compose version >/dev/null 2>&1 || die "Le greffon « docker compose » est requis."
     release="$(cd "${HERE}/.." && pwd)"
     [ -f "${release}/RELEASE.json" ] || die "Lancez ce script depuis une version décompressée (lims-x.y.z/docker/lims-docker.sh)."
     [ ! -f "${DIR}/.env" ] || die "Une installation Docker existe déjà dans ${DIR} : utilisez « update »."
+    ensure_docker
     install -d -m 0750 "${DIR}"
     host="${LIMS_HOSTNAME:-lims}"
     version="$(build_images "${release}")"
@@ -111,6 +158,7 @@ ENV
     umask 022
     [ -n "${POSTGRES_IMAGE:-}" ] && set_env_value POSTGRES_IMAGE "${POSTGRES_IMAGE}"
     cp "${release}/docker/docker-compose.prod.yml" "${release}/docker/lims-docker.sh" "${DIR}/"
+    detect_server_san
     compose up -d
     wait_healthy 180 || die "L'API ne démarre pas : bash ${DIR}/lims-docker.sh logs api"
     success "LIMS ${version} démarré."
@@ -132,7 +180,11 @@ update() {
     new="$(build_images "${release}")"
     info "Sauvegarde avant mise à jour…"
     dump="$(backup "avant-maj-v${new}")"
-    cp "${release}/docker/docker-compose.prod.yml" "${release}/docker/lims-docker.sh" "${DIR}/"
+    cp "${release}/docker/docker-compose.prod.yml" "${DIR}/"
+    # Remplacement par renommage : bash lit ce script au fil de l'eau, l'écraser pendant son exécution le corromprait.
+    cp "${release}/docker/lims-docker.sh" "${DIR}/lims-docker.sh.new"
+    mv "${DIR}/lims-docker.sh.new" "${DIR}/lims-docker.sh"
+    detect_server_san
     set_env_value LIMS_VERSION "${new}"
     compose up -d
     if wait_healthy 180; then
@@ -155,6 +207,7 @@ case "${1:-}" in
     restore) [ -n "${2:-}" ] || die "Usage : lims-docker.sh restore <fichier.dump>"; restore "$2" ;;
     status) compose ps; compose exec -T api curl -fsS http://127.0.0.1:3000/api/health && echo ;;
     logs) compose logs --tail 200 "${2:-api}" ;;
+    certificate) certificate ;;
     setup-token) say "Code d'installation : $(env_value SETUP_TOKEN)" ;;
-    *) sed -n '2,9p' "${SELF}" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) sed -n '2,10p' "${SELF}" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

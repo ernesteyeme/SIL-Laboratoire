@@ -4,7 +4,7 @@ Docker démarre le LIMS en quelques minutes. Il convient à l'évaluation, à la
 
 Comme pour InteLIS, **l'installation Ubuntu reste recommandée pour un laboratoire en production** : `lims check`, `lims doctor`, les sauvegardes hors machine chiffrées et la restauration guidée n'y existent que là. Une installation Docker se met à jour avec son propre script, `lims-docker.sh`.
 
-Ce qu'il faut : Docker Engine 24 ou plus, avec `docker compose`, et l'archive de version décompressée.
+Ce qu'il faut : l'archive de version décompressée, et Docker Engine 24 ou plus avec `docker compose`. Si Docker est absent d'un serveur Ubuntu, le script l'installe.
 
 ## Installer
 
@@ -17,6 +17,7 @@ Le script fait tout, dans cet ordre :
 - il construit les images `lims-api:1.7.0` et `lims-web:1.7.0` à partir de la version, sans rien compiler ;
 - il génère les secrets dans `/opt/lims-docker/.env` (0600) ;
 - il démarre trois conteneurs : `db` (PostgreSQL 16), `api` et `web` (Nginx en HTTPS) ;
+- il inscrit l'adresse IP du serveur dans le certificat HTTPS ;
 - il affiche le **code d'installation**.
 
 Le conteneur de l'API crée lui-même les rôles PostgreSQL et applique les migrations à chaque démarrage. Ce sont les mêmes scripts que sur Ubuntu : le rôle applicatif n'a pas de droits sur le schéma.
@@ -34,6 +35,18 @@ Variables utiles au moment de l'installation :
 | `LIMS_DOCKER_DIR` | Dossier de l'installation | `/opt/lims-docker` |
 
 Le certificat de l'autorité locale du conteneur est servi sur `http://<serveur>/lims-ca.crt`, à importer sur les postes comme sur Ubuntu. Pour un certificat de l'établissement, placez `server.crt` et `server.key` dans le volume `lims_tls`, puis redémarrez le conteneur `web`.
+
+### Adresse IP du serveur
+
+L'installation et chaque mise à jour détectent l'adresse IP du serveur et l'inscrivent dans le certificat. Donnez au serveur une adresse IP fixe. Si elle change, lancez :
+
+```bash
+sudo bash /opt/lims-docker/lims-docker.sh certificate
+```
+
+Le certificat est réémis par la même autorité : il n'y a rien à réinstaller sur les postes. Un certificat fourni par l'établissement n'est jamais remplacé.
+
+Sous Windows (WSL, Docker Desktop), l'adresse détectée est celle de la machine virtuelle : ajoutez celle du PC dans `/opt/lims-docker/.env` (`LIMS_EXTRA_SAN=IP:192.168.1.10`), puis lancez la même commande.
 
 ## Exploiter
 
@@ -68,6 +81,13 @@ Le script fait tout, dans cet ordre :
 - il démarre la nouvelle version ; les migrations s'appliquent au démarrage de l'API.
 
 Si l'API ne répond pas dans les 3 minutes, il revient à l'ancienne version et restaure la base d'avant.
+
+Pour passer d'une version antérieure à la 1.46.0, lancez le script de la **nouvelle** archive, pour que l'adresse IP soit inscrite dès cette mise à jour :
+
+```bash
+tar -xzf lims-1.46.0.tar.gz
+sudo bash lims-1.46.0/docker/lims-docker.sh update --source lims-1.46.0.tar.gz
+```
 
 ## Machine sans accès à Docker Hub
 
