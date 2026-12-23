@@ -113,6 +113,13 @@ export function openResultsPrint(orderId: string): Promise<void> {
   return openPdf(`/reports/orders/${orderId}/print`);
 }
 
+/** Liste de transmission des échantillons demandés sur la période (un service, ou tous ceux de l'utilisateur). */
+export function openTransmissionList(filter: { sectionId?: string; from: string; to: string }): Promise<void> {
+  const query = new URLSearchParams({ from: filter.from, to: filter.to });
+  if (filter.sectionId) query.set('sectionId', filter.sectionId);
+  return openPdf(`/results/transmission-list.pdf?${query.toString()}`);
+}
+
 /**
  * Ouvre le PDF archivé dans un nouvel onglet. L'onglet est ouvert avant le téléchargement
  * (sinon les navigateurs bloquent la fenêtre surgissante), puis reçoit le document.

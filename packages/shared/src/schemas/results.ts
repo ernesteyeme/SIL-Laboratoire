@@ -70,6 +70,10 @@ export const worklistQuerySchema = paginationQuerySchema.extend({
 });
 export type WorklistQuery = z.infer<typeof worklistQuerySchema>;
 
+/** Liste de transmission des échantillons : période de demande, un service ou tous ceux de la personne. */
+export const transmissionListQuerySchema = z.intersection(z.object({ sectionId: z.string().uuid().optional() }), sectionStatsQuerySchema);
+export type TransmissionListQuery = z.infer<typeof transmissionListQuerySchema>;
+
 // ---------------------------------------------------------------------------
 // DTO
 // ---------------------------------------------------------------------------

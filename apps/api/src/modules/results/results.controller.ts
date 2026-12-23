@@ -4,6 +4,7 @@ import {
   acknowledgeAlertSchema,
   resultReasonSchema,
   saveResultsSchema,
+  transmissionListQuerySchema,
   worklistQuerySchema,
   type AcknowledgeAlertInput,
   type AnalysisItemDto,
@@ -12,6 +13,7 @@ import {
   type ReportDto,
   type ResultReasonInput,
   type SaveResultsInput,
+  type TransmissionListQuery,
   type WorklistItemDto,
   type ValidationInput,
   type WorklistQuery,
@@ -23,6 +25,7 @@ import { ROLE_GROUPS, rolesOf } from '../../core/security/role-groups';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe';
 import { ReportsService } from './reports.service';
 import { ResultsService } from './results.service';
+import { TransmissionListService } from './transmission-list.service';
 
 const uuidPipe = new ParseUUIDPipe({ version: '4' });
 const ANALYSTS = rolesOf(ROLE_GROUPS.ANALYSIS);
@@ -32,7 +35,10 @@ const PRINT = rolesOf(ROLE_GROUPS.RESULTS_PRINT);
 
 @Controller('results')
 export class ResultsController {
-  constructor(private readonly results: ResultsService) {}
+  constructor(
+    private readonly results: ResultsService,
+    private readonly transmission: TransmissionListService,
+  ) {}
 
   /** Liste de travail (paillasse) par section et par étape. */
   @Get('worklist')
@@ -40,6 +46,22 @@ export class ResultsController {
   @Roles(...ANALYSTS)
   worklist(@Query(new ZodValidationPipe(worklistQuerySchema)) query: WorklistQuery, @CurrentUser() actor: RequestUser): Promise<Paginated<WorklistItemDto>> {
     return this.results.worklist(query, actor);
+  }
+
+  /** Liste de transmission des échantillons d'une période (PDF), dans les services de la personne. */
+  @Get('transmission-list.pdf')
+  @RequireModule('paillasses')
+  @Roles(...ANALYSTS)
+  async transmissionList(
+    @Query(new ZodValidationPipe(transmissionListQuerySchema)) query: TransmissionListQuery,
+    @CurrentUser() actor: RequestUser,
+    @Res() res: Response,
+  ): Promise<void> {
+    const file = await this.transmission.pdf(query, actor);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${file.filename}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.end(file.content);
   }
 
   /** Résultats d'une demande : un technicien ou un biologiste ne voit que les examens de ses services. */

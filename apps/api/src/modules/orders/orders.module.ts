@@ -11,11 +11,12 @@ import { ComplementaryFormsService } from '../results/complementary-forms.servic
 import { ResultsRepository } from '../results/results.repository';
 import { ReportsService } from '../results/reports.service';
 import { ResultsService } from '../results/results.service';
+import { TransmissionListService } from '../results/transmission-list.service';
 
 @Module({
   imports: [BillingModule, QualityModule],
   controllers: [OrdersController, SamplesController, ComplementaryFormsController, ResultsController, ReportsController],
-  providers: [OrdersRepository, OrdersService, SamplesService, ResultsRepository, ResultsService, ReportsService, ComplementaryFormsService],
+  providers: [OrdersRepository, OrdersService, SamplesService, ResultsRepository, ResultsService, ReportsService, ComplementaryFormsService, TransmissionListService],
   exports: [OrdersRepository, ResultsService],
 })
 export class OrdersModule {}
