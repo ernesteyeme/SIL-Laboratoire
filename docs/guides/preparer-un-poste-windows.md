@@ -1,6 +1,6 @@
 # Préparer un poste Windows (Chrome, Edge, Firefox)
 
-Le script `scripts/windows/configurer-poste-smartlis.cmd` supprime l'alerte de sécurité du navigateur. Il s'utilise une fois par poste, sous Windows 10 ou 11, quand SmartLIS utilise son autorité locale.
+Le script `scripts/windows/configurer-poste-smartlis.cmd` supprime l'alerte de sécurité du navigateur. Il s'utilise une fois par poste, sous Windows 7 SP1, 10 ou 11, quand SmartLIS utilise son autorité locale.
 
 ## 1. Régler le script (une seule fois)
 
@@ -38,13 +38,15 @@ Si elles restent vides, le script demande l'adresse du serveur, puis de confirme
 | --- | --- |
 | L'empreinte ne correspond pas | Ne pas continuer. Vérifier l'adresse et l'empreinte sur le serveur. |
 | L'adresse n'est pas inscrite dans le certificat | Sur le serveur : `sudo bash /opt/lims-docker/lims-docker.sh certificate` (Docker) ou `sudo lims certificate renew` (Ubuntu). |
+| Cette version de Windows ne permet pas au script de contrôler… | Courant sous Windows 7. Le certificat est installé : ouvrir l'adresse dans le navigateur, elle doit s'afficher sans alerte. |
+| Méthode `CopyTo` introuvable (Windows 7) | Script d'une version antérieure à 1.48.1 : prendre le nouveau. |
 | Le certificat n'est pas reconnu | Il a expiré ou vient d'une autre autorité : le renouveler sur le serveur. |
 
 ## Revenir en arrière
 
-Dans PowerShell administrateur. La seconde ligne retire le réglage de Firefox :
+Dans PowerShell administrateur (Windows 7 compris). La seconde ligne retire le réglage de Firefox :
 
 ```powershell
-Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -like '*Autorite locale LIMS*' | Remove-Item
+certutil -delstore Root "Autorite locale LIMS"
 Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox\Certificates' ImportEnterpriseRoots
 ```
