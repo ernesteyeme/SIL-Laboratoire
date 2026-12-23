@@ -68,7 +68,7 @@ export function FinancePage() {
 
       {tab === 'operations' && <OperationsTab currencies={currencies} />}
       {tab === 'cash-journal' && <ReportPanel key="cash-journal" code="cash-journal" currencies={currencies} />}
-      {tab === 'financial-report' && <ReportPanel key="financial-report" code="financial-report" />}
+      {tab === 'financial-report' && <ReportPanel key="financial-report" code="financial-report" currencies={currencies} />}
       {tab === 'entries' && <EntriesTab />}
       {tab === 'statements' && (
         <>
@@ -87,7 +87,7 @@ export function FinancePage() {
               </button>
             ))}
           </div>
-          <ReportPanel key={statement} code={statement} />
+          <ReportPanel key={statement} code={statement} currencies={currencies} />
         </>
       )}
       {tab === 'settings' && <SettingsTab />}

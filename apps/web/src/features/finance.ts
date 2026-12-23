@@ -45,7 +45,7 @@ export async function downloadReportXlsx(code: ReportCode, params: ReportParams)
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${code}_${params.from}_${params.to}.xlsx`;
+  a.download = `${code}_${params.from}_${params.to}${params.currency ? `_${params.currency}` : ''}.xlsx`;
   document.body.appendChild(a);
   a.click();
   a.remove();
