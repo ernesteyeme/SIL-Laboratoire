@@ -113,7 +113,8 @@ Pour déplacer un laboratoire existant, avec ses données, vers une nouvelle mac
 10. Avec l'autorité locale, sur **chaque poste** (une seule fois) :
     1. Ouvrez `http://<adresse du serveur>/lims-ca.crt` pour télécharger le certificat du laboratoire.
     2. Installez-le selon le poste :
-        - **Windows** : double-cliquez sur le fichier, puis **Installer le certificat**, **Ordinateur local**, **Placer tous les certificats dans le magasin suivant**, et choisissez **Autorités de certification racines de confiance**. Chrome et Edge l'utilisent aussitôt ; fermez puis rouvrez Firefox.
+        - **Windows, en un double-clic** : suivez [Préparer un poste Windows](preparer-un-poste-windows.md), qui configure Chrome, Edge et Firefox.
+        - **Windows, à la main** : double-cliquez sur le fichier, puis **Installer le certificat**, **Ordinateur local**, **Placer tous les certificats dans le magasin suivant**, et choisissez **Autorités de certification racines de confiance**. Chrome et Edge l'utilisent aussitôt ; fermez puis rouvrez Firefox.
         - **Ubuntu** : `sudo cp lims-ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates`.
         - **Android** : **Paramètres**, **Sécurité**, **Chiffrement et identifiants**, **Installer un certificat**, puis **Certificat CA**.
     3. Comparez l'empreinte affichée par le poste à celle du serveur : `sudo lims certificate show`.

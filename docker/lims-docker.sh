@@ -65,6 +65,8 @@ certificate() {
     for _ in $(seq 1 30); do
         if compose exec -T web test -s /etc/lims/tls/server.crt 2>/dev/null; then
             compose exec -T web openssl x509 -in /etc/lims/tls/server.crt -noout -enddate -ext subjectAltName
+            compose exec -T web sh -c '[ ! -s /etc/lims/tls/ca.crt ] || openssl x509 -in /etc/lims/tls/ca.crt -noout -fingerprint -sha256' \
+                | sed "s/^.*=/Empreinte SHA-256 de l'autorité : /"
             return 0
         fi
         sleep 1
