@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { formatPatientName, formatPrescriberName, type TransmissionListQuery } from '@lims/shared';
+import { COMPLEMENTARY_FORM_KINDS, formatPatientName, formatPrescriberName, normalizeText, type TransmissionListQuery } from '@lims/shared';
 import type { Prisma } from '../../generated/prisma/client';
 import { AuditService } from '../../core/audit/audit.service';
 import { LabContextService } from '../../core/common/lab-context.service';
@@ -19,14 +19,18 @@ const itemSelect = {
   examCode: true,
   examName: true,
   analysisStatus: true,
-  exam: { select: { section: { select: { id: true, name: true } } } },
+  exam: {
+    select: {
+      section: { select: { id: true, name: true, exams: { where: { complementaryForm: { in: [...COMPLEMENTARY_FORM_KINDS] } }, select: { id: true }, take: 1 } } },
+    },
+  },
   sample: { select: { number: true, status: true, sampleType: { select: { name: true } } } },
   order: {
     select: {
       createdAt: true,
       priority: true,
       facilityName: true,
-      patient: { select: { lastName: true, middleName: true, firstName: true, birthDate: true, sex: true } },
+      patient: { select: { code: true, externalId: true, lastName: true, middleName: true, firstName: true, birthDate: true, sex: true } },
       prescriber: { select: { title: true, lastName: true, firstName: true } },
       // Tous les examens de la demande : le RDV du patient suit le délai le plus long, comme sur son reçu.
       items: { select: { exam: { select: { turnaroundHours: true } } } },
@@ -35,6 +39,14 @@ const itemSelect = {
 } as const satisfies Prisma.OrderItemSelect;
 
 export type TransmissionItem = Prisma.OrderItemGetPayload<{ select: typeof itemSelect }>;
+
+/**
+ * Biologie moléculaire (charge virale, PCR-DNA) : le nom du patient est remplacé par son code dans toute la liste du service.
+ * Reconnue à ses examens (fiche complémentaire au catalogue) ou à son nom.
+ */
+export function isConfidentialSection(section: TransmissionItem['exam']['section']): boolean {
+  return section.exams.length > 0 || normalizeText(section.name).includes('moleculaire');
+}
 
 /** Regroupe les examens (déjà triés) par service, puis par n° d'échantillon. */
 export function groupTransmission(items: TransmissionItem[], timeZone: string): TransmissionSection[] {
@@ -51,7 +63,7 @@ export function groupTransmission(items: TransmissionItem[], timeZone: string): 
       const sex = patient.sex === 'MALE' ? 'M' : patient.sex === 'FEMALE' ? 'F' : null;
       group = {
         sampleNumber: sample.number,
-        patient: [formatPatientName(patient), patient.birthDate ? day(patient.birthDate, 'UTC') : null, sex].filter(Boolean).join(' - '),
+        patient: [isConfidentialSection(i.exam.section) ? `Code patient : ${patient.externalId || patient.code}` : formatPatientName(patient), patient.birthDate ? day(patient.birthDate, 'UTC') : null, sex].filter(Boolean).join(' - '),
         facility: order.facilityName || '—',
         rows: [],
       };

@@ -42,8 +42,11 @@ export interface ReportContent {
   supersedes: { number: string; issuedAt: string } | null;
   amendmentReasons: string[];
   pendingExams: string[];
-  patient: { fullName: string; code: string; sex: Sex; age: string | null; birthDate: string | null; externalId: string | null };
+  /** fullName null : bon confidentiel (charge virale, PCR-DNA), patient désigné par son seul code */
+  patient: { fullName: string | null; code: string; sex: Sex; age: string | null; birthDate: string | null; externalId: string | null };
   order: { number: string; sampleNumber: string; requestedAt: string | null; facility: string | null; prescriber: string | null; collectedAt: string | null; receivedAt: string | null; /** Date de la dernière analyse */ analyzedAt: string | null; clinicalInfo: string | null };
+  /** Charge virale ou PCR-DNA (EID) : le cadre d'identification suit alors le bon du LNRS */
+  molecular?: { partner: string | null; province: string | null; healthZone: string | null } | null;
   issuedAt: string;
   sections: {
     name: string;
@@ -118,18 +121,36 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
       doc.font('B').fillColor(COLORS.text).text(value ?? '—', { width: w });
     };
     doc.y = boxTop;
-    doc.font('R').fontSize(9.5).fillColor(COLORS.text).text('Nom du patient : ', M, doc.y, { continued: true, width: col - 10 });
-    doc.font('B').text(c.patient.fullName, { width: col - 10 });
-    kv('Code patient :', patientCode, M, col - 10);
-    kv('Sexe :', SEX_LABELS[c.patient.sex], M, col - 10);
-    if (c.patient.birthDate) kv('Date de naissance :', c.patient.birthDate, M, col - 10);
-    kv('Âge :', c.patient.age, M, col - 10);
+    const identity = c.patient.fullName ? ['Nom du patient : ', c.patient.fullName] : ['Code patient : ', patientCode];
+    doc.font('R').fontSize(9.5).fillColor(COLORS.text).text(identity[0], M, doc.y, { continued: true, width: col - 10 });
+    doc.font('B').text(identity[1], { width: col - 10 });
+    if (c.molecular) {
+      kv('N° d’échantillon :', c.order.sampleNumber, M, col - 10);
+      kv('Date de prélèvement :', c.order.collectedAt, M, col - 10);
+      kv('Date de naissance :', c.patient.birthDate, M, col - 10);
+      kv('Âge :', c.patient.age, M, col - 10);
+      kv('Sexe :', SEX_LABELS[c.patient.sex], M, col - 10);
+      kv('Prescripteur :', c.order.prescriber, M, col - 10);
+    } else {
+      kv('Code patient :', patientCode, M, col - 10);
+      kv('Sexe :', SEX_LABELS[c.patient.sex], M, col - 10);
+      if (c.patient.birthDate) kv('Date de naissance :', c.patient.birthDate, M, col - 10);
+      kv('Âge :', c.patient.age, M, col - 10);
+    }
     const leftBottom = doc.y;
     doc.y = boxTop;
-    kv('N° d’échantillon :', c.order.sampleNumber, right, rightW);
-    if (c.order.facility) kv('ESS :', c.order.facility, right, rightW);
-    kv('Prescripteur :', c.order.prescriber, right, rightW);
-    kv('Prélevé le :', c.order.collectedAt, right, rightW);
+    if (c.molecular) {
+      kv('Partenaire d’appui :', c.molecular.partner, right, rightW);
+      kv('Province :', c.molecular.province, right, rightW);
+      kv('Zone de santé :', c.molecular.healthZone, right, rightW);
+      kv('ESS :', c.order.facility, right, rightW);
+      kv('Date de réception :', c.order.receivedAt, right, rightW);
+    } else {
+      kv('N° d’échantillon :', c.order.sampleNumber, right, rightW);
+      if (c.order.facility) kv('ESS :', c.order.facility, right, rightW);
+      kv('Prescripteur :', c.order.prescriber, right, rightW);
+      kv('Prélevé le :', c.order.collectedAt, right, rightW);
+    }
     kv('Date d’analyse :', c.order.analyzedAt, right, rightW);
     if (c.order.clinicalInfo) kv('Renseignements :', c.order.clinicalInfo, right, rightW);
     doc.y = Math.max(leftBottom, doc.y) + 6;
@@ -174,7 +195,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
     const ensureSpace = (needed: number) => {
       if (doc.y + needed > bottomLimit()) {
         doc.addPage();
-        doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`${c.patient.fullName} · ${patientCode} · échantillon ${c.order.sampleNumber}${c.number && c.number !== c.order.sampleNumber ? ` · ${c.number}` : ''}`, M, M);
+        doc.font('R').fontSize(8).fillColor(COLORS.muted).text(`${c.patient.fullName ? `${c.patient.fullName} · ` : ''}${patientCode} · échantillon ${c.order.sampleNumber}${c.number && c.number !== c.order.sampleNumber ? ` · ${c.number}` : ''}`, M, M);
         doc.moveDown(0.8);
       }
     };

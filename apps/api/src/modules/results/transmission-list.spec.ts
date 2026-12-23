@@ -1,18 +1,18 @@
 import { groupTransmission, type TransmissionItem } from './transmission-list.service';
 
-const item = (over: { code: string; number?: string; orderId?: string; status?: string; section?: string; type?: string; hours?: number[]; createdAt?: string; sample?: string }) =>
+const item = (over: { code: string; number?: string; orderId?: string; status?: string; section?: string; type?: string; hours?: number[]; createdAt?: string; sample?: string; molecular?: boolean; externalId?: string }) =>
   ({
     orderId: over.orderId ?? 'o1',
     examCode: over.code,
     examName: over.code,
     analysisStatus: over.status ?? 'TO_ENTER',
-    exam: { section: { id: over.section ?? 'BC', name: over.section ?? 'BC' } },
+    exam: { section: { id: over.section ?? 'BC', name: over.section ?? 'BC', exams: over.molecular ? [{ id: 'cv' }] : [] } },
     sample: { number: over.number ?? '261223002', status: over.sample ?? 'RECEIVED', sampleType: { name: over.type ?? 'Sang' } },
     order: {
       createdAt: new Date(over.createdAt ?? '2026-12-23T09:00:00Z'),
       priority: 'ROUTINE',
       facilityName: null,
-      patient: { lastName: 'TEST', middleName: null, firstName: 'Patient', birthDate: new Date('1972-04-20T00:00:00Z'), sex: 'MALE' },
+      patient: { code: 'PAT-000001', externalId: over.externalId ?? null, lastName: 'TEST', middleName: null, firstName: 'Patient', birthDate: new Date('1972-04-20T00:00:00Z'), sex: 'MALE' },
       prescriber: null,
       items: (over.hours ?? [24]).map((turnaroundHours) => ({ exam: { turnaroundHours } })),
     },
@@ -29,6 +29,23 @@ describe('Liste de transmission des échantillons', () => {
     expect(list.map((s) => [s.name, s.groups.map((g) => g.rows.length)])).toEqual([['BC', [2, 1]], ['HE', [1]]]);
     expect(list[0].groups[0].rows.map((r) => r.sampleType)).toEqual(['Sang', 'Urine']);
     expect(list[0].groups[0].patient).toMatch(/ - 20\/04\/1972 - M$/);
+  });
+
+  it('biologie moléculaire : code du patient, jamais son nom, pour tous les examens du service', () => {
+    const list = groupTransmission(
+      [
+        item({ code: 'CV', section: 'Labo VIH', molecular: true }),
+        item({ code: 'HPV', section: 'Labo VIH', molecular: true, orderId: 'o2', externalId: 'EXT-9' }),
+        item({ code: 'X', section: 'Biologie Moléculaire' }),
+        item({ code: 'UREE' }),
+      ],
+      TZ,
+    );
+    expect(list.map((s) => s.groups.map((g) => g.patient))).toEqual([
+      ['Code patient : PAT-000001 - 20/04/1972 - M', 'Code patient : EXT-9 - 20/04/1972 - M'],
+      ['Code patient : PAT-000001 - 20/04/1972 - M'],
+      [expect.stringContaining('TEST')],
+    ]);
   });
 
   it('T seulement une fois validé', () => {
