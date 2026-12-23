@@ -20,7 +20,8 @@ exit /b %ERRORLEVEL%
 #==POWERSHELL==
 # Autorité locale de SmartLIS -> magasin racine de l'ordinateur (utilisé par Chrome et Edge),
 # puis stratégie Firefox « ImportEnterpriseRoots » pour que Firefox utilise aussi ce magasin.
-# Compatible Windows PowerShell 5.1 (fourni avec Windows 10 et 11).
+# Compatible Windows PowerShell 2.0 (.NET 3.5, Windows 7) à 5.1 (Windows 10 et 11) : pas de méthode .NET 4
+# (Stream.CopyTo, ConnectAsync, SslProtocols.Tls12…).
 $ErrorActionPreference = 'Stop'
 
 function Ok($m) { Write-Host "OK  $m" -ForegroundColor Green }
@@ -51,7 +52,9 @@ function Get-AuthorityBytes($server, $port) {
   try {
     if ([int]$response.StatusCode -ne 200) { throw "Le serveur $server ne publie pas de certificat SmartLIS (réponse $([int]$response.StatusCode))." }
     $memory = New-Object IO.MemoryStream
-    $response.GetResponseStream().CopyTo($memory)
+    $stream = $response.GetResponseStream()
+    $buffer = New-Object byte[] 8192
+    while (($count = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) { $memory.Write($buffer, 0, $count) }
     , $memory.ToArray()
   } finally { $response.Close() }
 }
@@ -97,7 +100,8 @@ function Test-IpInCertificate($cert, $ip) {
   [BitConverter]::ToString($san.RawData).Contains($needle)
 }
 
-# Ouvre une vraie connexion HTTPS. Résultat : OK, NAME (adresse absente du certificat) ou CHAIN (non reconnu).
+# Ouvre une vraie connexion HTTPS. Résultat : OK, NAME (adresse absente du certificat), CHAIN (non reconnu)
+# ou TLS (serveur joint, mais ce Windows ne sait pas ouvrir la connexion : Windows 7 sans mises à jour .NET).
 function Test-Https($server, $port) {
   $state = @{ Errors = $null; Cert = $null }
   $callback = {
@@ -108,11 +112,17 @@ function Test-Https($server, $port) {
   }.GetNewClosure()
   $client = New-Object Net.Sockets.TcpClient
   try {
-    if (-not $client.ConnectAsync($server, [int]$port).Wait(10000)) { throw "Pas de réponse de ${server}:$port." }
+    $pending = $client.BeginConnect($server, [int]$port, $null, $null)
+    if (-not $pending.AsyncWaitHandle.WaitOne(10000, $false)) { throw "Pas de réponse de ${server}:$port." }
+    $client.EndConnect($pending)
     $client.ReceiveTimeout = 10000
     $client.SendTimeout = 10000
     $ssl = New-Object Net.Security.SslStream($client.GetStream(), $false, [Net.Security.RemoteCertificateValidationCallback]$callback)
-    try { $ssl.AuthenticateAsClient($server, $null, [Security.Authentication.SslProtocols]::Tls12, $false) } finally { $ssl.Dispose() }
+    # 3072 = TLS 1.2 (nom absent de .NET 3.5)
+    $tls12 = [Enum]::ToObject([Security.Authentication.SslProtocols], 3072)
+    try { $ssl.AuthenticateAsClient($server, $null, $tls12, $false) }
+    catch { if (-not $state.Cert) { return 'TLS' } }
+    finally { $ssl.Close() }
   } finally { $client.Close() }
   # 2 = RemoteCertificateNameMismatch, 4 = RemoteCertificateChainErrors
   if ($state.Errors -band 4) { return 'CHAIN' }
@@ -179,6 +189,11 @@ try {
     'UNREACHABLE' {
       $code = 2
       Warn "L'autorité est installée, mais $url n'a pas répondu : vérification impossible."
+    }
+    'TLS' {
+      Ok "Le serveur $server répond."
+      Info "Cette version de Windows ne permet pas au script de contrôler $url."
+      Info "Ouvrez cette adresse dans le navigateur : elle doit s'afficher sans alerte."
     }
     'OK' { Ok "Le certificat de $url est reconnu par Windows." }
     'NAME' {
