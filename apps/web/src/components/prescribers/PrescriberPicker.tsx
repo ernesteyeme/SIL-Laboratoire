@@ -15,6 +15,8 @@ export interface PrescriberRef {
 }
 
 const stop = (e: SyntheticEvent) => e.stopPropagation();
+/** React fait remonter les événements d'un portail : Échap (« cancel », absent des types d'un div) fermerait aussi la fiche patient. */
+const isolated = { onSubmit: stop, onKeyDown: stop, onClick: stop, onCancel: stop };
 
 /** Recherche d'un prescripteur actif (médecin ou structure), facultatif. Absent de la liste, il s'ajoute ici. */
 export function PrescriberPicker({ prescriber, onChange }: { prescriber: PrescriberRef | null; onChange: (p: PrescriberRef | null) => void }) {
@@ -74,7 +76,7 @@ export function PrescriberPicker({ prescriber, onChange }: { prescriber: Prescri
       {/* Hors du formulaire patient (portail) ; ses événements ne doivent pas l'enregistrer ni le fermer. */}
       {adding &&
         createPortal(
-          <div onSubmit={stop} onKeyDown={stop} onClick={stop}>
+          <div {...isolated}>
             <PrescriberFormModal
               open
               prescriber={null}
