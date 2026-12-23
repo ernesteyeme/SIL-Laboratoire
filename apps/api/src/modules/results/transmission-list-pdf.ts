@@ -88,11 +88,24 @@ export function buildTransmissionListPdf(i: Input): Promise<Buffer> {
       doc.y += 3;
     };
 
+    const period = i.from === i.to ? `Demandes du ${i.from}` : `Demandes du ${i.from} au ${i.to}`;
+    /** Page suivante du même service : rappel du laboratoire, de la liste et de la période. */
+    const nextPage = (section: TransmissionSection) => {
+      doc.addPage();
+      const y = doc.y;
+      doc.font('B').fontSize(8.5).fillColor(PDF_COLORS.brand);
+      oneLine(i.lab.shortName ? `${i.lab.shortName} — ${i.lab.name}` : i.lab.name, M, y, width * 0.48);
+      doc.fillColor(PDF_COLORS.text);
+      oneLine(`Transmission des échantillons : ${section.name} · ${period}`, M + width * 0.48, y, width * 0.52, 'right');
+      line(y + 14, PDF_COLORS.text, 0.8);
+      doc.y = y + 21;
+    };
+
     i.sections.forEach((section, index) => {
       if (index > 0) doc.addPage();
-      drawLabHeader(doc, i.lab);
+      drawLabHeader(doc, i.lab, true);
       drawDocTitle(doc, `LISTE DE TRANSMISSION DES ÉCHANTILLONS : ${section.name.toUpperCase()}`, i.printedAt, {
-        text: i.from === i.to ? `Demandes du ${i.from}` : `Demandes du ${i.from} au ${i.to}`,
+        text: period,
       });
 
       let n = 0;
@@ -110,7 +123,7 @@ export function buildTransmissionListPdf(i: Input): Promise<Buffer> {
           // Le bandeau d'un échantillon n'est jamais laissé seul en bas de page.
           const needed = h + 4 + (k === 0 ? GROUP_H + HEADER_H + 3 : 0);
           const broken = doc.y + needed > limit;
-          if (broken) doc.addPage();
+          if (broken) nextPage(section);
           if (k === 0 || broken) groupHeader(g, k > 0);
           const y = doc.y;
           cells.forEach((c, j) => {
@@ -124,7 +137,7 @@ export function buildTransmissionListPdf(i: Input): Promise<Buffer> {
         doc.y += 6;
       }
 
-      if (doc.y + 30 > limit) doc.addPage();
+      if (doc.y + 30 > limit) nextPage(section);
       const y = doc.y + 2;
       doc.font('R').fontSize(7.5).fillColor(PDF_COLORS.muted).text('T : Traité · NT : Non Traité', M, y + 2, { width: width * 0.5 });
       doc

@@ -94,9 +94,12 @@ export function pdfToBuffer(doc: PDFKit.PDFDocument, draw: () => void): Promise<
   });
 }
 
-/** En-tête centré : logo à gauche, nom en majuscules, sigle, ville et pays, téléphone et e-mail, adresse, accréditation. */
-export function drawLabHeader(doc: PDFKit.PDFDocument, lab: LabHeaderInfo): void {
-  const M = PDF_MARGIN;
+/**
+ * En-tête centré : logo à gauche, nom en majuscules, sigle, ville et pays, téléphone et e-mail, adresse, accréditation.
+ * `framed` l'entoure d'un double cadre aligné sur les marges.
+ */
+export function drawLabHeader(doc: PDFKit.PDFDocument, lab: LabHeaderInfo, framed = false): void {
+  const M = PDF_MARGIN + (framed ? 8 : 0);
   const width = doc.page.width - 2 * M;
   const LOGO = 72;
   let logoBottom = M;
@@ -129,7 +132,13 @@ export function drawLabHeader(doc: PDFKit.PDFDocument, lab: LabHeaderInfo): void
     lab.accreditation,
   ].filter((l): l is string => !!l);
   for (const line of lines) doc.text(line, textX, doc.y, { width: textW, align: 'center' });
-  doc.y = Math.max(doc.y, logoBottom) + 12;
+  const bottom = Math.max(doc.y, logoBottom);
+  if (framed) {
+    for (const gap of [8, 5.5]) {
+      doc.rect(M - gap, M - gap, width + 2 * gap, bottom - M + 2 * gap).strokeColor(PDF_COLORS.text).lineWidth(0.7).stroke();
+    }
+  }
+  doc.y = bottom + (framed ? 18 : 12);
 }
 
 /** Titre centré, date d'édition à droite, sous-titre éventuel, puis filet. */
