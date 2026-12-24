@@ -9,7 +9,8 @@ import {
   type PrescriberDto,
   type UpdatePrescriberInput,
 } from '@lims/shared';
-import { Roles } from '../../core/security/decorators';
+import type { RequestUser } from '../../core/context/request-context';
+import { CurrentUser, Roles } from '../../core/security/decorators';
 import { ROLE_GROUPS, rolesOf } from '../../core/security/role-groups';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe';
 import { PrescribersService } from './prescribers.service';
@@ -22,8 +23,8 @@ export class PrescribersController {
 
   @Get()
   @Roles(...rolesOf(ROLE_GROUPS.ORDER_READ))
-  list(@Query(new ZodValidationPipe(listPrescribersQuerySchema)) query: ListPrescribersQuery): Promise<Paginated<PrescriberDto>> {
-    return this.prescribers.list(query);
+  list(@Query(new ZodValidationPipe(listPrescribersQuerySchema)) query: ListPrescribersQuery, @CurrentUser() actor: RequestUser): Promise<Paginated<PrescriberDto>> {
+    return this.prescribers.list(query, actor);
   }
 
   @Get(':id')

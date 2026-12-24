@@ -115,6 +115,7 @@ await refused('Factures', call('GET', '/invoices', { token: clerk }));
 await refused('Annulation d’une demande', call('POST', `/orders/${order.body.id}/cancel`, { token: clerk, body: { reason: 'Test de refus' } }));
 await refused('Modification d’un prescripteur', call('PATCH', `/prescribers/${prescriber.body.id}`, { token: clerk, body: { phone: '0810000002' } }));
 await refused('Comptes utilisateurs', call('GET', '/users', { token: clerk }));
+await refused('Accorder une rétrocession', call('PUT', `/prescriber-commissions/prescribers/${crypto.randomUUID()}/rate`, { token: clerk, body: { enabled: true, percent: null } }));
 await refused('Statistiques', call('GET', '/statistics/sections', { token: clerk }));
 const byReception = await send(reception, { examIds: [exam('GLY').id] });
 check('La réception garde tous les examens → 201', byReception.status === 201, byReception.body);

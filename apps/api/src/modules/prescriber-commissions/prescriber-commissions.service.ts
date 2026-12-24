@@ -47,6 +47,7 @@ const pct = (d: { toFixed(dp: number): string }) => d.toFixed(2);
 /**
  * Collaboration médecin (rétrocessions).
  *
+ * Accordée prescripteur par prescripteur, jamais automatique.
  * Règle : rétrocession = montant réellement encaissé × taux du prescripteur (10 % par défaut),
  * taux figé au moment de chaque paiement. Ni les montants impayés, ni la part tiers payant,
  * ni les paiements / factures / demandes annulés n'entrent dans le calcul.
@@ -333,25 +334,26 @@ export class PrescriberCommissionsService {
     });
   }
 
-  async setPrescriberRate(prescriberId: string, input: PrescriberCommissionRateInput): Promise<{ percent: string | null }> {
+  async setPrescriberRate(prescriberId: string, input: PrescriberCommissionRateInput): Promise<{ enabled: boolean; percent: string | null }> {
     return this.prisma.$transaction(async (tx) => {
       await this.repo.lockPrescriber(prescriberId, tx);
       const before = await this.repo.findPrescriber(prescriberId, tx);
       if (!before) throw new NotFoundError('Prescripteur', prescriberId);
-      const after = await this.repo.updatePrescriberRate(prescriberId, input.percent, tx);
+      const after = await this.repo.updatePrescriberRate(prescriberId, { commissionEnabled: input.enabled, commissionPercent: input.percent }, tx);
       const view = (v: { toFixed(dp: number): string } | null) => (v ? pct(v) : null);
       await this.audit.record(tx, {
         action: 'UPDATE',
         entity: 'Prescriber',
         entityId: prescriberId,
-        before: { commissionPercent: view(before.commissionPercent) },
-        after: { commissionPercent: view(after.commissionPercent) },
-        reason:
-          input.percent === null
-            ? 'Retour au taux de rétrocession par défaut (paiements futurs)'
-            : `Taux de rétrocession propre : ${input.percent} % (paiements futurs)`,
+        before: { commissionEnabled: before.commissionEnabled, commissionPercent: view(before.commissionPercent) },
+        after: { commissionEnabled: after.commissionEnabled, commissionPercent: view(after.commissionPercent) },
+        reason: !input.enabled
+          ? 'Rétrocession retirée (paiements futurs)'
+          : input.percent === null
+            ? 'Rétrocession accordée au taux par défaut (paiements futurs)'
+            : `Rétrocession accordée au taux propre de ${input.percent} % (paiements futurs)`,
       });
-      return { percent: view(after.commissionPercent) };
+      return { enabled: after.commissionEnabled, percent: view(after.commissionPercent) };
     });
   }
 

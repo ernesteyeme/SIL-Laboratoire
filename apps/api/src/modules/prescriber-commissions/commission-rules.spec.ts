@@ -1,4 +1,4 @@
-import { commissionCents, commissionPercentSchema, createPayoutSchema, percentToBasisPoints } from '@lims/shared';
+import { applicableCommissionPercent, commissionCents, commissionPercentSchema, createPayoutSchema, percentToBasisPoints } from '@lims/shared';
 
 describe('rétrocession prescripteur', () => {
   it('10 % du montant encaissé, arrondi au centime (demi vers le haut, comme ROUND de PostgreSQL)', () => {
@@ -31,5 +31,16 @@ describe('rétrocession prescripteur', () => {
     expect(createPayoutSchema.safeParse({ ...base, periodEnd: '2026-10-31' }).success).toBe(false);
     expect(createPayoutSchema.safeParse({ ...base, method: 'MOBILE_MONEY' }).success).toBe(false);
     expect(createPayoutSchema.safeParse({ ...base, amount: '0' }).success).toBe(false);
+  });
+});
+
+describe('Rétrocession accordée', () => {
+  it('jamais automatique : 0 sans accord, même avec un taux propre', () => {
+    expect(applicableCommissionPercent({ commissionEnabled: false, commissionPercent: null }, '10')).toBe(0);
+    expect(applicableCommissionPercent({ commissionEnabled: false, commissionPercent: '15' }, '10')).toBe(0);
+  });
+  it('accordée : taux propre, sinon taux par défaut', () => {
+    expect(applicableCommissionPercent({ commissionEnabled: true, commissionPercent: '15' }, '10')).toBe('15');
+    expect(applicableCommissionPercent({ commissionEnabled: true, commissionPercent: null }, '10')).toBe('10');
   });
 });

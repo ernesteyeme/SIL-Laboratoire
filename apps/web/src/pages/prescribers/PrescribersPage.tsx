@@ -1,8 +1,9 @@
-import { Pencil, Plus, RotateCcw, Search, Stethoscope, UserX } from 'lucide-react';
+import { Pencil, Percent, Plus, RotateCcw, Search, Stethoscope, UserX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { PrescriberDto } from '@lims/shared';
-import { REGISTRATION_WRITE_ROLES } from '@/auth/navigation';
+import { COMMISSION_RATE_ROLES, REGISTRATION_WRITE_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
+import { CommissionRateModal, formatPercent } from '@/components/prescribers/CommissionRateModal';
 import { PrescriberFormModal } from '@/components/prescribers/PrescriberFormModal';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextField } from '@/components/ui/Field';
@@ -15,8 +16,10 @@ import { usePrescribers, useUpdatePrescriber, type PrescribersFilter } from '@/f
 import { errorMessage } from '@/lib/utils';
 
 export function PrescribersPage() {
-  const { hasRole } = useAuth();
+  const { hasRole, hasModule } = useAuth();
   const canWrite = hasRole(...REGISTRATION_WRITE_ROLES);
+  const canRate = hasRole(...COMMISSION_RATE_ROLES) && hasModule('caisse');
+  const [rateTarget, setRateTarget] = useState<PrescriberDto | null>(null);
   const [filter, setFilter] = useState<PrescribersFilter>({ page: 1, pageSize: 20, q: '', status: 'active' });
   const [searchInput, setSearchInput] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -89,6 +92,7 @@ export function PrescribersPage() {
                     <th className="px-4 py-3">Structure</th>
                     <th className="px-4 py-3">Contact</th>
                     <th className="px-4 py-3">N° d’Ordre</th>
+                    {canRate && <th className="px-4 py-3">Rétrocession</th>}
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -107,9 +111,13 @@ export function PrescribersPage() {
                         {p.email && <span className="block text-xs text-slate-500">{p.email}</span>}
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-slate-600">{p.licenseNumber ?? '—'}</td>
+                      {canRate && (
+                        <td className="px-4 py-3 text-slate-600">{p.commission?.enabled ? formatPercent(p.commission.percent ?? p.commission.defaultPercent) : 'Non'}</td>
+                      )}
                       <td className="px-4 py-3">
                         {canWrite && (
                           <div className="flex justify-end gap-1">
+                            {canRate && <IconAction label="Rétrocession" icon={Percent} onClick={() => setRateTarget(p)} />}
                             {p.isActive && <IconAction label="Modifier" icon={Pencil} onClick={() => setFormTarget(p)} />}
                             <IconAction
                               label={p.isActive ? 'Désactiver' : 'Réactiver'}
@@ -135,6 +143,13 @@ export function PrescribersPage() {
         prescriber={formTarget ?? null}
         onClose={() => setFormTarget(undefined)}
         onSaved={(p, created) => setNotice(`${p.displayName} ${created ? 'ajouté' : 'mis à jour'}.`)}
+      />
+
+      <CommissionRateModal
+        target={rateTarget && { id: rateTarget.id, fullName: rateTarget.displayName, enabled: !!rateTarget.commission?.enabled, percent: rateTarget.commission?.percent ?? null }}
+        defaultPercent={rateTarget?.commission?.defaultPercent ?? '10.00'}
+        onClose={() => setRateTarget(null)}
+        onSaved={setNotice}
       />
 
       <ReasonModal
