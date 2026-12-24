@@ -320,7 +320,7 @@ Table `counters`, incrémentée par `INSERT … ON CONFLICT` **dans la transacti
 
 ### Échantillons (ISO 15189 §7.2)
 - **Étiquettes** Code 128 pour imprimante thermique en rouleau 50 × 30 mm : patient (nom, code, sexe, âge), n° d'échantillon, nature, examens, date ou mention URGENT. Barres de 0,375 mm, soit 3 points à 203 dpi. **Lisibilité vérifiée par décodage automatique** des étiquettes générées.
-- **Prélèvement** : heure réelle saisie (ni future, ni de plus de 7 jours), préleveur tracé. Paramètre facultatif « paiement avant prélèvement », dont les urgences sont dispensées.
+- **Prélèvement** : heure réelle saisie (ni future, ni de plus de 7 jours, sauf charge virale et EID, sans limite d'ancienneté), préleveur tracé. Paramètre facultatif « paiement avant prélèvement », dont les urgences sont dispensées.
 - **Réception au laboratoire** par lecture du code-barres : réception conforme, ou **non-conformité** typée (hémolyse, coagulation, volume insuffisant, contenant inadapté, identification, délai, température, fuite, contamination, autre) avec deux décisions :
   - **refus** : un nouveau prélèvement crée un nouvel échantillon (nouveau code-barres) et y transfère les examens. L'échantillon refusé reste archivé et lié à son remplaçant ;
   - **dérogation** (biologiste uniquement, justification obligatoire) : accepté sous réserve. La réserve sera reportée sur le compte rendu à l'étape 4.

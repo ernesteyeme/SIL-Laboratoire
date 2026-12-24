@@ -7,7 +7,7 @@ import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 
 export const sampleInclude = {
   sampleType: { select: { id: true, code: true, name: true, container: true, instructions: true } },
-  items: { select: { examCode: true, examName: true, exam: { select: { sectionId: true } } }, orderBy: { examCode: 'asc' } },
+  items: { select: { examCode: true, examName: true, exam: { select: { sectionId: true, complementaryForm: true } } }, orderBy: { examCode: 'asc' } },
   nonConformities: { orderBy: { recordedAt: 'asc' } },
   replaces: { select: { number: true } },
   replacedBy: { select: { number: true } },

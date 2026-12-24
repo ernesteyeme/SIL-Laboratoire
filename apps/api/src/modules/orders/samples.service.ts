@@ -1,5 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
+  isCollectionTooOld,
+  MAX_COLLECTION_AGE_DAYS,
   ERROR_CODES,
   NON_CONFORMITY_TYPE_LABELS,
   type CollectSampleInput,
@@ -85,6 +87,9 @@ export class SamplesService {
       this.assertOrderActive(sample);
       if (sample.status !== 'PENDING_COLLECTION') {
         throw new BusinessRuleError('SAMPLE_NOT_PENDING', 'Cet échantillon a déjà été prélevé.');
+      }
+      if (input.collectedAt && isCollectionTooOld(input.collectedAt, sample.items.some((i) => i.exam.complementaryForm))) {
+        throw new BusinessRuleError('COLLECTION_TOO_OLD', `L’heure de prélèvement remonte à plus de ${MAX_COLLECTION_AGE_DAYS} jours.`);
       }
       const settings = await this.lab.settings(tx);
       if (settings.requirePaymentBeforeCollection && sample.order.priority !== 'URGENT') {

@@ -84,11 +84,13 @@ export const collectSampleSchema = z
   .refine((d) => !d.collectedAt || d.collectedAt.getTime() <= Date.now() + 60_000, {
     message: 'L’heure de prélèvement ne peut pas être dans le futur.',
     path: ['collectedAt'],
-  })
-  .refine((d) => !d.collectedAt || d.collectedAt.getTime() >= Date.now() - 7 * 24 * 3600_000, {
-    message: 'L’heure de prélèvement remonte à plus de 7 jours.',
-    path: ['collectedAt'],
   });
+
+/** Ancienneté maximale d'un prélèvement saisi, sauf charge virale et EID (bons reçus des structures, sans limite). */
+export const MAX_COLLECTION_AGE_DAYS = 7;
+export function isCollectionTooOld(collectedAt: Date, hasComplementaryForm: boolean, now = Date.now()): boolean {
+  return !hasComplementaryForm && collectedAt.getTime() < now - MAX_COLLECTION_AGE_DAYS * 24 * 3600_000;
+}
 export type CollectSampleInput = z.infer<typeof collectSampleSchema>;
 
 export const nonConformitySchema = z
