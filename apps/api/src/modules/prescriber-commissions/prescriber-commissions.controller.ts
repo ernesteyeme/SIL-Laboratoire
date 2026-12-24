@@ -59,7 +59,7 @@ export class PrescriberCommissionsController {
   setPrescriberRate(
     @Param('id', uuidPipe) id: string,
     @Body(new ZodValidationPipe(prescriberCommissionRateSchema)) body: PrescriberCommissionRateInput,
-  ): Promise<{ percent: string | null }> {
+  ): Promise<{ enabled: boolean; percent: string | null }> {
     return this.service.setPrescriberRate(id, body);
   }
 

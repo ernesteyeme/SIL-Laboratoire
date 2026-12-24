@@ -216,6 +216,8 @@ Groupes de rôles : `apps/api/src/core/security/role-groups.ts`, repris dans `ap
 | Interopérabilité : correspondances DHIS2 et VLSM | ✔ | — | — | — | ✔ | ✔ | — |
 | Interopérabilité : simuler / envoyer à DHIS2, envoyer à VLSM | — | — | — | — | ✔ | ✔ | — |
 
+**DATA_CLERK** (« Data clerk ») : saisie des bons de charge virale et de PCR-DNA (EID), dans les services attribués au compte. Il crée et corrige les patients, ajoute un prescripteur manquant (sans pouvoir le modifier), crée ces demandes seulement (examens avec une fiche complémentaire au catalogue), saisit la date de prélèvement et la fiche complémentaire, imprime les étiquettes. Ni résultats, ni tarifs, ni caisse, ni annulation. Test : `scripts/smoke-test-data-clerk.mjs`.
+
 **Habilitations par service (version 1.8.0).** Les rôles TECHNICIEN et BIOLOGISTE sont en plus limités aux services (sections) cochés dans leur fiche : voir la section 11 bis.
 
 Règles métier protégées : impossible de se désactiver soi-même, de retirer son propre rôle ADMIN, ou de supprimer le dernier administrateur actif. Toute désactivation, réactivation, réinitialisation ou tout déverrouillage exige un **motif**.
@@ -372,9 +374,11 @@ Activation : **Paramètres → Accueil et caisse → Caisse bi-devise** (possibl
 
 Écran **Caisse → Collaboration médecins** (`/caisse/collaboration-medecins`).
 
-**Règle** : chaque prescripteur perçoit un pourcentage (**10 % par défaut**) du montant **réellement encaissé** sur ses prescriptions. N’entrent pas dans le calcul : les factures impayées ou leur partie non payée, la part tiers payant, les paiements annulés, les factures et demandes annulées.
+**Accord** : la rétrocession n’est **jamais automatique**. Elle s’accorde prescripteur par prescripteur (`prescribers.commission_enabled`), depuis l’écran Prescripteurs ou Collaboration médecins ; un nouveau prescripteur n’en reçoit pas. L’accorder ou la retirer ne change que les paiements futurs.
 
-- **Taux** : défaut dans `lab_settings.prescriber_commission_percent`, taux propre facultatif dans `prescribers.commission_percent` (ADMIN, COMPTABLE). Le taux est **figé sur chaque paiement** (`payments.commission_percent`) : le modifier ne change que les paiements futurs. Les paiements antérieurs à la migration ont reçu le taux en vigueur au moment de la migration.
+**Règle** : chaque prescripteur à qui elle est accordée perçoit un pourcentage (**10 % par défaut**) du montant **réellement encaissé** sur ses prescriptions. N’entrent pas dans le calcul : les factures impayées ou leur partie non payée, la part tiers payant, les paiements annulés, les factures et demandes annulées.
+
+- **Taux** : défaut dans `lab_settings.prescriber_commission_percent`, taux propre facultatif dans `prescribers.commission_percent` (ADMIN, RECEPTION, COMPTABLE). Le taux est **figé sur chaque paiement** (`payments.commission_percent`) : le modifier ne change que les paiements futurs. Les paiements antérieurs à la migration ont reçu le taux en vigueur au moment de la migration.
 - **Sans double comptage** : une facture = une demande = un prescripteur, donc chaque paiement (partiel, multi-examens) est attribué une seule fois. La vue `v_prescriber_commission_payments` donne une ligne par paiement valide avec sa rétrocession `ROUND(montant × taux / 100, 2)`.
 - **Récapitulatif** sur une période (jours locaux) : examens des factures encaissées, montant perçu, part des recettes du laboratoire, rétrocession due, déjà versé, reste à payer, solde global.
 - **Versement** (`prescriber_payouts`, n° `RET-AAAA-NNNNNN`) : période couverte, montant remis en CDF ou USD (converti au taux du jour), mode, référence, agent. Contrôles dans une transaction avec verrou du prescripteur : pas plus que le reste dû sur la période **ni** que le solde global (périodes qui se chevauchent) ; clé d’idempotence `requestKey` contre les doubles envois. En **espèces**, une session de caisse ouverte est obligatoire, l’argent doit être disponible dans le tiroir, et le montant est **déduit des espèces attendues** à la clôture.

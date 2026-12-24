@@ -1,7 +1,7 @@
 import { Pencil, Plus, RotateCcw, Search, UserRound, UserX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { computeAge, SEX_LABELS, SEXES, type PatientDto, type Sex } from '@lims/shared';
-import { REGISTRATION_WRITE_ROLES } from '@/auth/navigation';
+import { ORDER_ENTRY_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextField } from '@/components/ui/Field';
@@ -16,7 +16,7 @@ import { PatientFormModal } from './PatientFormModal';
 
 export function PatientsPage() {
   const { hasRole } = useAuth();
-  const canWrite = hasRole(...REGISTRATION_WRITE_ROLES);
+  const canWrite = hasRole(...ORDER_ENTRY_ROLES);
   const isAdmin = hasRole('ADMIN');
 
   const [filter, setFilter] = useState<PatientsFilter>({ page: 1, pageSize: 20, q: '', sex: '', status: 'active' });

@@ -326,11 +326,11 @@ export interface ExamListItemDto {
   turnaroundHours: number;
   isActive: boolean;
   activeParameterCount: number;
+  complementaryForm: ComplementaryFormKind | null;
 }
 
 export interface ExamDetailDto extends ExamListItemDto {
   patientInstructions: string | null;
-  complementaryForm: ComplementaryFormKind | null;
   displayOrder: number;
   createdAt: string;
   updatedAt: string;

@@ -8,6 +8,7 @@ import {
   convertCents,
   createOrderSchema,
   fromCents,
+  isDataClerkOnly,
   SEX_LABELS,
   toCents,
   type ExamListItemDto,
@@ -60,6 +61,8 @@ export function NewOrderPage() {
   }, [selected, selectedPanels, coverage]);
 
   const { user } = useAuth();
+  /** Data clerk : charge virale et PCR-DNA seulement, sans tarif ni prise en charge. */
+  const clerk = isDataClerkOnly(user?.roles ?? []);
   // Proforma : dans la devise que le patient remettra (tarifs convertis au taux du jour si besoin).
   const proformaCurrencies = [...new Set([currency, settings.data?.currency, settings.data?.secondaryCurrency].filter((c): c is string => !!c))];
   const [proformaCurrency, setProformaCurrency] = useState<string | null>(null);
@@ -129,7 +132,7 @@ export function NewOrderPage() {
       <Link to="/demandes" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-brand-700">
         <ArrowLeft className="size-4" /> Demandes
       </Link>
-      <PageHeader title="Nouvelle demande d’examens" description="Patient et examens (le prescripteur et l’ESS viennent de la fiche patient) : la facture et les étiquettes sont générées à l’enregistrement." />
+      <PageHeader title="Nouvelle demande d’examens" description={clerk ? 'Bon de charge virale ou de PCR-DNA (EID) : patient (avec son prescripteur et son ESS), puis examen. La date de prélèvement et la fiche se remplissent ensuite.' : 'Patient et examens (le prescripteur et l’ESS viennent de la fiche patient) : la facture et les étiquettes sont générées à l’enregistrement.'} />
 
       {formError && (
         <Alert tone="error" className="mb-4">
@@ -168,10 +171,12 @@ export function NewOrderPage() {
               onChange={(e) => setClinicalInfo(e.target.value)}
               error={errors.clinicalInfo}
             />
-            <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
-              <TextField label="Organisme payeur" placeholder="Assurance, employeur, programme…" value={payerName} onChange={(e) => setPayerName(e.target.value)} error={errors.payerName} />
-              <TextField label="Prise en charge (%)" type="number" min={0} max={100} value={coverage} onChange={(e) => setCoverage(e.target.value)} error={errors.coveragePercent} />
-            </div>
+            {!clerk && (
+              <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
+                <TextField label="Organisme payeur" placeholder="Assurance, employeur, programme…" value={payerName} onChange={(e) => setPayerName(e.target.value)} error={errors.payerName} />
+                <TextField label="Prise en charge (%)" type="number" min={0} max={100} value={coverage} onChange={(e) => setCoverage(e.target.value)} error={errors.coveragePercent} />
+              </div>
+            )}
           </Card>
         </div>
 
@@ -183,6 +188,7 @@ export function NewOrderPage() {
             onPanelsChange={setSelectedPanels}
             error={errors.examIds}
             currency={currency}
+            clerk={clerk}
           />
           <Card className="p-5">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Récapitulatif</h2>
@@ -221,9 +227,9 @@ export function NewOrderPage() {
                   ))}
                 </ul>
                 <dl className="space-y-1 border-t border-slate-200 pt-3 text-sm">
-                  <Row label="Total" value={formatMoney(fromCents(totals.totalCents), currency)} />
+                  {!clerk && <Row label="Total" value={formatMoney(fromCents(totals.totalCents), currency)} />}
                   {totals.thirdPartyCents > 0 && <Row label={`Part ${payerName || 'tiers'}`} value={`− ${formatMoney(fromCents(totals.thirdPartyCents), currency)}`} />}
-                  <Row label="À payer par le patient" value={formatMoney(fromCents(totals.patientCents), currency)} strong />
+                  {!clerk && <Row label="À payer par le patient" value={formatMoney(fromCents(totals.patientCents), currency)} strong />}
                   <Row label="Échantillons à prélever" value={String(sampleCount)} />
                 </dl>
               </>
@@ -231,26 +237,28 @@ export function NewOrderPage() {
             <Button className="mt-4 w-full" onClick={submit} loading={create.isPending} disabled={!patient || nothingSelected}>
               Enregistrer la demande
             </Button>
-            <div className="mt-2 flex gap-2">
-              {proformaCurrencies.length > 1 && (
-                <select
-                  aria-label="Devise de la facture proforma"
-                  className="h-10 rounded-md border border-slate-300 bg-white px-2 text-sm"
-                  value={printCurrency ?? ''}
-                  onChange={(e) => setProformaCurrency(e.target.value)}
-                >
-                  {proformaCurrencies.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <Button className="flex-1" variant="secondary" icon={FileText} onClick={printProforma} disabled={nothingSelected || rateMissing}>
-                Imprimer une facture proforma{proformaCurrencies.length > 1 && printCurrency ? ` en ${printCurrency}` : ''}
-              </Button>
-            </div>
-            {rateMissing && <p className="mt-1 text-xs text-amber-700">Taux du jour non saisi : proforma en {printCurrency} impossible.</p>}
+            {!clerk && (
+              <div className="mt-2 flex gap-2">
+                {proformaCurrencies.length > 1 && (
+                  <select
+                    aria-label="Devise de la facture proforma"
+                    className="h-10 rounded-md border border-slate-300 bg-white px-2 text-sm"
+                    value={printCurrency ?? ''}
+                    onChange={(e) => setProformaCurrency(e.target.value)}
+                  >
+                    {proformaCurrencies.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <Button className="flex-1" variant="secondary" icon={FileText} onClick={printProforma} disabled={nothingSelected || rateMissing}>
+                  Imprimer une facture proforma{proformaCurrencies.length > 1 && printCurrency ? ` en ${printCurrency}` : ''}
+                </Button>
+              </div>
+            )}
+            {!clerk && rateMissing && <p className="mt-1 text-xs text-amber-700">Taux du jour non saisi : proforma en {printCurrency} impossible.</p>}
           </Card>
         </div>
       </div>
@@ -368,6 +376,7 @@ function ExamPicker({
   onPanelsChange,
   error,
   currency,
+  clerk,
 }: {
   selected: ExamListItemDto[];
   onChange: (e: ExamListItemDto[]) => void;
@@ -375,6 +384,8 @@ function ExamPicker({
   onPanelsChange: (p: PanelDto[]) => void;
   error?: string;
   currency?: string;
+  /** Data clerk : seulement les examens à fiche complémentaire de ses services */
+  clerk: boolean;
 }) {
   // Bilans commandables : actifs et dont tous les examens sont actifs.
   const panelList = useQuery(panelsQuery('active'));
@@ -393,8 +404,9 @@ function ExamPicker({
   const [sectionId, setSectionId] = useState('');
   const sections = useQuery(sectionsQuery);
   const exams = useQuery(orderableExamsQuery);
-  const visible = (exams.data ?? []).filter((e) => !sectionId || e.section.id === sectionId);
-  const visiblePanels = sectionId ? [] : orderablePanels;
+  const { canActOnSection } = useAuth();
+  const visible = (exams.data ?? []).filter((e) => (clerk ? !!e.complementaryForm && canActOnSection(e.section.id) : !sectionId || e.section.id === sectionId));
+  const visiblePanels = sectionId || clerk ? [] : orderablePanels;
 
   /** Ajoute le choix à la demande ; la liste revient à vide pour l'examen suivant. */
   const add = (value: string) => {
@@ -431,13 +443,13 @@ function ExamPicker({
       )}
       <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
         <SelectField
-          label="Ajouter un examen ou un bilan"
+          label={clerk ? 'Ajouter un examen' : 'Ajouter un examen ou un bilan'}
           value=""
           onChange={(e) => add(e.target.value)}
           disabled={!exams.data}
           hint="Tapez le code ou le nom, Entrée pour ajouter, puis tapez l’examen suivant."
         >
-          <option value="">{exams.isLoading ? 'Chargement du catalogue…' : 'Code ou nom (NFS, glycémie, bilan…)'}</option>
+          <option value="">{exams.isLoading ? 'Chargement du catalogue…' : clerk ? 'Charge virale ou PCR-DNA' : 'Code ou nom (NFS, glycémie, bilan…)'}</option>
           {/* Examens avant bilans : « cholestérol » + Entrée ajoute l'examen, pas le bilan qui le contient. */}
           {visible.map((e) => {
             const blocked = examBlocked(e);
@@ -466,14 +478,16 @@ function ExamPicker({
             );
           })}
         </SelectField>
-        <SelectField label="Section" value={sectionId} onChange={(e) => setSectionId(e.target.value)}>
-          <option value="">Toutes</option>
-          {sections.data?.filter((s) => s.isActive).map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </SelectField>
+        {!clerk && (
+          <SelectField label="Section" value={sectionId} onChange={(e) => setSectionId(e.target.value)}>
+            <option value="">Toutes</option>
+            {sections.data?.filter((s) => s.isActive).map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </SelectField>
+        )}
       </div>
     </Card>
   );

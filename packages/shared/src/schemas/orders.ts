@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ComplementaryFormKind } from '../complementary-forms';
 import {
   NON_CONFORMITY_DECISIONS,
   NON_CONFORMITY_TYPES,
@@ -166,6 +167,8 @@ export interface OrderItemDto {
   sampleNumber: string;
   turnaroundHours: number;
   patientInstructions: string | null;
+  /** Fiche complémentaire attendue pour cet examen (son contenu n'est servi qu'au service) */
+  complementaryForm: ComplementaryFormKind | null;
 }
 
 export interface OrderInvoiceSummaryDto {

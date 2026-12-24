@@ -84,11 +84,11 @@ export class BillingRepository {
     return db.payment.update({ where: { id }, data });
   }
 
-  /** Prescripteur de la demande facturée et son taux de rétrocession propre (null si demande sans prescripteur). */
+  /** Prescripteur de la demande facturée et sa rétrocession (null si demande sans prescripteur). */
   async findOrderPrescriberRate(orderId: string, db: Db) {
     const order = await db.labOrder.findUnique({
       where: { id: orderId },
-      select: { prescriber: { select: { id: true, commissionPercent: true } } },
+      select: { prescriber: { select: { id: true, commissionEnabled: true, commissionPercent: true } } },
     });
     return order?.prescriber ?? null;
   }

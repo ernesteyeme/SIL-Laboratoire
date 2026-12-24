@@ -1,25 +1,25 @@
-import { zodResolver } from '@hookform/resolvers/zod';
-import { Pencil, Plus, RotateCcw, Search, Stethoscope, UserX } from 'lucide-react';
+import { Pencil, Percent, Plus, RotateCcw, Search, Stethoscope, UserX } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { createPrescriberSchema, type CreatePrescriberInput, type PrescriberDto } from '@lims/shared';
-import { REGISTRATION_WRITE_ROLES } from '@/auth/navigation';
+import type { PrescriberDto } from '@lims/shared';
+import { COMMISSION_RATE_ROLES, REGISTRATION_WRITE_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
+import { CommissionRateModal, formatPercent } from '@/components/prescribers/CommissionRateModal';
+import { PrescriberFormModal } from '@/components/prescribers/PrescriberFormModal';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { Alert, Badge, EmptyState, LoadingBlock } from '@/components/ui/feedback';
 import { IconAction } from '@/components/ui/IconAction';
-import { Modal } from '@/components/ui/Modal';
 import { Card, PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { ReasonModal } from '@/components/ui/ReasonModal';
-import { useCreatePrescriber, usePrescribers, useUpdatePrescriber, type PrescribersFilter } from '@/features/prescribers';
-import { enterToNextField } from '@/lib/enterNavigation';
-import { applyApiFieldErrors, errorMessage } from '@/lib/utils';
+import { usePrescribers, useUpdatePrescriber, type PrescribersFilter } from '@/features/prescribers';
+import { errorMessage } from '@/lib/utils';
 
 export function PrescribersPage() {
-  const { hasRole } = useAuth();
+  const { hasRole, hasModule } = useAuth();
   const canWrite = hasRole(...REGISTRATION_WRITE_ROLES);
+  const canRate = hasRole(...COMMISSION_RATE_ROLES) && hasModule('caisse');
+  const [rateTarget, setRateTarget] = useState<PrescriberDto | null>(null);
   const [filter, setFilter] = useState<PrescribersFilter>({ page: 1, pageSize: 20, q: '', status: 'active' });
   const [searchInput, setSearchInput] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -92,6 +92,7 @@ export function PrescribersPage() {
                     <th className="px-4 py-3">Structure</th>
                     <th className="px-4 py-3">Contact</th>
                     <th className="px-4 py-3">N° d’Ordre</th>
+                    {canRate && <th className="px-4 py-3">Rétrocession</th>}
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -110,9 +111,13 @@ export function PrescribersPage() {
                         {p.email && <span className="block text-xs text-slate-500">{p.email}</span>}
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-slate-600">{p.licenseNumber ?? '—'}</td>
+                      {canRate && (
+                        <td className="px-4 py-3 text-slate-600">{p.commission?.enabled ? formatPercent(p.commission.percent ?? p.commission.defaultPercent) : 'Non'}</td>
+                      )}
                       <td className="px-4 py-3">
                         {canWrite && (
                           <div className="flex justify-end gap-1">
+                            {canRate && <IconAction label="Rétrocession" icon={Percent} onClick={() => setRateTarget(p)} />}
                             {p.isActive && <IconAction label="Modifier" icon={Pencil} onClick={() => setFormTarget(p)} />}
                             <IconAction
                               label={p.isActive ? 'Désactiver' : 'Réactiver'}
@@ -140,6 +145,13 @@ export function PrescribersPage() {
         onSaved={(p, created) => setNotice(`${p.displayName} ${created ? 'ajouté' : 'mis à jour'}.`)}
       />
 
+      <CommissionRateModal
+        target={rateTarget && { id: rateTarget.id, fullName: rateTarget.displayName, enabled: !!rateTarget.commission?.enabled, percent: rateTarget.commission?.percent ?? null }}
+        defaultPercent={rateTarget?.commission?.defaultPercent ?? '10.00'}
+        onClose={() => setRateTarget(null)}
+        onSaved={setNotice}
+      />
+
       <ReasonModal
         open={!!statusTarget}
         title={`${statusTarget?.isActive ? 'Désactiver' : 'Réactiver'} ${statusTarget?.displayName ?? ''}`}
@@ -154,89 +166,5 @@ export function PrescribersPage() {
         }}
       />
     </div>
-  );
-}
-
-const FIELDS = ['title', 'lastName', 'firstName', 'specialty', 'facility', 'phone', 'email', 'licenseNumber'] as const;
-
-function PrescriberFormModal({
-  open,
-  prescriber,
-  onClose,
-  onSaved,
-}: {
-  open: boolean;
-  prescriber: PrescriberDto | null;
-  onClose: () => void;
-  onSaved: (p: PrescriberDto, created: boolean) => void;
-}) {
-  const create = useCreatePrescriber();
-  const update = useUpdatePrescriber();
-  const [formError, setFormError] = useState<string | null>(null);
-  const { register, handleSubmit, reset, setError, formState: { errors } } = useForm<CreatePrescriberInput>({
-    resolver: zodResolver(createPrescriberSchema),
-  });
-
-  useEffect(() => {
-    if (!open) return;
-    setFormError(null);
-    reset({
-      title: prescriber?.title ?? 'Dr',
-      lastName: prescriber?.lastName ?? '',
-      firstName: prescriber?.firstName ?? '',
-      specialty: prescriber?.specialty ?? '',
-      facility: prescriber?.facility ?? '',
-      phone: prescriber?.phone ?? '',
-      email: prescriber?.email ?? '',
-      licenseNumber: prescriber?.licenseNumber ?? '',
-    });
-  }, [open, prescriber, reset]);
-
-  const onSubmit = handleSubmit(async (values) => {
-    setFormError(null);
-    try {
-      const saved = prescriber
-        ? await update.mutateAsync({ id: prescriber.id, body: values })
-        : await create.mutateAsync(values);
-      onSaved(saved, !prescriber);
-      onClose();
-    } catch (error) {
-      if (!applyApiFieldErrors(error, setError, FIELDS)) setFormError(errorMessage(error));
-    }
-  });
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      size="lg"
-      title={prescriber ? `Modifier ${prescriber.displayName}` : 'Nouveau prescripteur'}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Annuler
-          </Button>
-          <Button type="submit" form="prescriber-form" loading={create.isPending || update.isPending}>
-            Enregistrer
-          </Button>
-        </>
-      }
-    >
-      <form id="prescriber-form" onSubmit={onSubmit} onKeyDown={enterToNextField} noValidate className="grid gap-4 sm:grid-cols-3">
-        {formError && (
-          <Alert tone="error" className="sm:col-span-3">
-            {formError}
-          </Alert>
-        )}
-        <TextField label="Titre" placeholder="Dr, Pr, Inf." error={errors.title?.message} {...register('title')} />
-        <TextField label="Nom" required error={errors.lastName?.message} {...register('lastName')} />
-        <TextField label="Prénom" error={errors.firstName?.message} {...register('firstName')} />
-        <TextField label="Spécialité" error={errors.specialty?.message} {...register('specialty')} />
-        <TextField label="Structure" containerClassName="sm:col-span-2" error={errors.facility?.message} {...register('facility')} />
-        <TextField label="Téléphone" type="tel" error={errors.phone?.message} {...register('phone')} />
-        <TextField label="E-mail" type="email" error={errors.email?.message} {...register('email')} />
-        <TextField label="N° d’Ordre" error={errors.licenseNumber?.message} {...register('licenseNumber')} />
-      </form>
-    </Modal>
   );
 }

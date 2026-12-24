@@ -7,6 +7,7 @@ export const ROLES = [
   'QUALITE',
   'COMPTABLE',
   'DIRECTION',
+  'DATA_CLERK',
 ] as const;
 
 export type Role = (typeof ROLES)[number];
@@ -20,6 +21,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   QUALITE: 'Qualité',
   COMPTABLE: 'Comptable',
   DIRECTION: 'Direction',
+  DATA_CLERK: 'Data clerk (bons CV et EID)',
 };
 
 export const AUDIT_ACTIONS = [
@@ -535,7 +537,7 @@ export type VlsmSubmissionStatus = (typeof VLSM_SUBMISSION_STATUSES)[number];
  * Rôles dont les actions sur les résultats (saisie, validations, CIQ, automates) sont limitées aux services
  * (sections du laboratoire) où la personne est habilitée.
  */
-export const SECTION_SCOPED_ROLES = ['TECHNICIEN', 'BIOLOGISTE'] as const satisfies readonly Role[];
+export const SECTION_SCOPED_ROLES = ['TECHNICIEN', 'BIOLOGISTE', 'DATA_CLERK'] as const satisfies readonly Role[];
 
 /** Vrai si le compte doit être habilité sur au moins un service. */
 export function isSectionScoped(roles: readonly Role[]): boolean {
@@ -551,6 +553,14 @@ export function isSectionScoped(roles: readonly Role[]): boolean {
  * Les services d'analyse (techniciens, biologistes) et la qualité ne les voient pas.
  */
 export const PRICE_VIEW_ROLES = ['ADMIN', 'RECEPTION', 'CAISSE', 'COMPTABLE'] as const satisfies readonly Role[];
+
+/**
+ * Data clerk sans droit d'enregistrement général : ne crée que des demandes de charge virale et de PCR-DNA (EID),
+ * dans ses services, sans prise en charge ni tarif.
+ */
+export function isDataClerkOnly(roles: readonly Role[]): boolean {
+  return roles.includes('DATA_CLERK') && !roles.includes('ADMIN') && !roles.includes('RECEPTION');
+}
 
 export function canSeePrices(roles: readonly Role[]): boolean {
   return roles.some((r) => (PRICE_VIEW_ROLES as readonly Role[]).includes(r));

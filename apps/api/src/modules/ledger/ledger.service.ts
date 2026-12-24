@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import {
+import { applicableCommissionPercent,
   commissionCents,
   convertCents,
   formatPrescriberName,
@@ -219,7 +219,7 @@ export class LedgerService {
     const prescriber = p.invoice.order.prescriber;
     if (prescriber) {
       const settings = await this.lab.settings(db);
-      const percent = p.commissionPercent ?? prescriber.commissionPercent ?? settings.prescriberCommissionPercent;
+      const percent = p.commissionPercent ?? applicableCommissionPercent(prescriber, settings.prescriberCommissionPercent);
       const commission = commissionCents(amount, percent.toFixed(2));
       if (commission > 0) {
         const name = formatPrescriberName(prescriber);

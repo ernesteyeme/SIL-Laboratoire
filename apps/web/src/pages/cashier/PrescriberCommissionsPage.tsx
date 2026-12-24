@@ -5,7 +5,6 @@ import { Link } from 'react-router-dom';
 import {
   COMMISSION_BALANCE_FILTER_LABELS,
   COMMISSION_BALANCE_FILTERS,
-  commissionPercentSchema,
   convertCents,
   createPayoutSchema,
   fromCents,
@@ -22,6 +21,7 @@ import {
 } from '@lims/shared';
 import { COMMISSION_CANCEL_ROLES, COMMISSION_PAYOUT_ROLES, COMMISSION_RATE_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
+import { CommissionRateModal, formatPercent } from '@/components/prescribers/CommissionRateModal';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Alert, Badge, EmptyState, LoadingBlock } from '@/components/ui/feedback';
@@ -36,8 +36,6 @@ import {
   useCommissionSummary,
   useCreatePayout,
   usePayoutHistory,
-  useSetDefaultCommissionRate,
-  useSetPrescriberCommissionRate,
   type CommissionFilter,
 } from '@/features/prescriberCommissions';
 import { cn, errorMessage, formatDate, formatDateTime, formatMoney, zodFieldErrors } from '@/lib/utils';
@@ -62,8 +60,6 @@ function newRequestKey(): string {
   const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
-
-const formatPercent = (p: string) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(Number(p))} %`;
 
 export function PrescriberCommissionsPage() {
   const { hasRole } = useAuth();
@@ -102,7 +98,7 @@ export function PrescriberCommissionsPage() {
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Collaboration médecins"
-        description="Rétrocessions aux prescripteurs : un pourcentage du montant réellement encaissé sur leurs prescriptions (paiements annulés, impayés et part tiers payant exclus)."
+        description="Rétrocessions aux prescripteurs à qui elle est accordée : un pourcentage du montant réellement encaissé sur leurs prescriptions (paiements annulés, impayés et part tiers payant exclus)."
         actions={
           <Link to="/caisse" className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">
             <ArrowLeft className="size-4" aria-hidden /> Caisse
@@ -129,7 +125,7 @@ export function PrescriberCommissionsPage() {
             <div>
               <p className="font-semibold text-slate-900">Taux de rétrocession par défaut : {formatPercent(data.defaultPercent)}</p>
               <p className="text-xs text-slate-500">
-                Appliqué à chaque paiement au moment de l’encaissement (un taux propre à un médecin le remplace). Modifier le taux n’affecte pas les paiements déjà
+                Appliqué à l’encaissement, seulement aux médecins à qui la rétrocession est accordée (un taux propre le remplace). Pour l’accorder : écran Prescripteurs, icône %. Modifier le taux n’affecte pas les paiements déjà
                 enregistrés.
               </p>
             </div>
@@ -222,8 +218,12 @@ export function PrescriberCommissionsPage() {
         onSaved={(text, payoutId) => setNotice({ text, payoutId })}
       />
       <HistoryModal row={historyFor} currency={cur} onClose={() => setHistoryFor(null)} onNotice={(text) => setNotice({ text })} />
-      <RateModal
-        target={rateFor}
+      <CommissionRateModal
+        target={
+          rateFor && rateFor !== 'default'
+            ? { id: rateFor.prescriber.id, fullName: rateFor.prescriber.fullName, enabled: rateFor.enabled, percent: rateFor.hasCustomPercent ? rateFor.currentPercent : null }
+            : rateFor
+        }
         defaultPercent={data?.defaultPercent ?? '10.00'}
         onClose={() => setRateFor(null)}
         onSaved={(text) => setNotice({ text })}
@@ -345,8 +345,7 @@ function SummaryTable({
                 <td className="px-2.5 py-2 text-right tabular-nums">
                   <p className="font-medium">{formatMoney(r.commissionDue, cur)}</p>
                   <p className="text-xs text-slate-500" title="Taux appliqué aux prochains paiements">
-                    {r.hasCustomPercent ? 'taux propre ' : 'taux '}
-                    {formatPercent(r.currentPercent)}
+                    {r.enabled ? `${r.hasCustomPercent ? 'taux propre ' : 'taux '}${formatPercent(r.currentPercent)}` : 'non accordée'}
                   </p>
                 </td>
                 <td className="px-2.5 py-2 text-right tabular-nums">{formatMoney(r.paid, cur)}</td>
@@ -370,7 +369,7 @@ function SummaryTable({
                     )}
                     <IconAction label="Imprimer le relevé de rétrocession" icon={Printer} onClick={() => onPrint(r)} />
                     <IconAction label="Historique des versements" icon={History} onClick={() => onHistory(r)} />
-                    {canRate && <IconAction label="Taux propre à ce médecin" icon={Percent} onClick={() => onRate(r)} />}
+                    {canRate && <IconAction label="Rétrocession de ce médecin" icon={Percent} onClick={() => onRate(r)} />}
                   </div>
                 </td>
               </tr>
@@ -647,97 +646,6 @@ function HistoryModal({ row, currency, onClose, onNotice }: { row: CommissionSum
           onNotice(`Versement ${p.number} annulé.`);
         }}
       />
-    </Modal>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Taux
-// ---------------------------------------------------------------------------
-
-function RateModal({
-  target,
-  defaultPercent,
-  onClose,
-  onSaved,
-}: {
-  target: CommissionSummaryRowDto | 'default' | null;
-  defaultPercent: string;
-  onClose: () => void;
-  onSaved: (m: string) => void;
-}) {
-  const setDefault = useSetDefaultCommissionRate();
-  const setOwn = useSetPrescriberCommissionRate();
-  const [value, setValue] = useState('');
-  const [error, setError] = useState<string | undefined>();
-  const [formError, setFormError] = useState<string | null>(null);
-  const isDefault = target === 'default';
-  const row = target && target !== 'default' ? target : null;
-
-  useEffect(() => {
-    if (target) {
-      setValue(String(Number(isDefault ? defaultPercent : row?.hasCustomPercent ? row.currentPercent : defaultPercent)));
-      setError(undefined);
-      setFormError(null);
-    }
-  }, [target]);
-
-  const save = async (percent: string | null) => {
-    setFormError(null);
-    try {
-      if (isDefault) {
-        const r = await setDefault.mutateAsync(percent!);
-        onSaved(`Taux par défaut : ${formatPercent(r.percent)} (paiements futurs).`);
-      } else if (row) {
-        const r = await setOwn.mutateAsync({ id: row.prescriber.id, percent });
-        onSaved(r.percent ? `Taux propre de ${row.prescriber.fullName} : ${formatPercent(r.percent)} (paiements futurs).` : `${row.prescriber.fullName} revient au taux par défaut.`);
-      }
-      onClose();
-    } catch (err) {
-      setFormError(errorMessage(err));
-    }
-  };
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsed = commissionPercentSchema.safeParse(value);
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message);
-      return;
-    }
-    void save(parsed.data);
-  };
-
-  return (
-    <Modal
-      open={!!target}
-      onClose={onClose}
-      title={isDefault ? 'Taux de rétrocession par défaut' : 'Taux propre au médecin'}
-      description={
-        isDefault
-          ? 'S’applique à tous les médecins sans taux propre, pour les paiements encaissés à partir de maintenant.'
-          : `${row?.prescriber.fullName ?? ''} — s’applique aux paiements encaissés à partir de maintenant.`
-      }
-      footer={
-        <>
-          {row?.hasCustomPercent && (
-            <Button variant="ghost" className="mr-auto" onClick={() => void save(null)} loading={setOwn.isPending}>
-              Revenir au taux par défaut ({formatPercent(defaultPercent)})
-            </Button>
-          )}
-          <Button variant="secondary" onClick={onClose}>
-            Annuler
-          </Button>
-          <Button type="submit" form="commission-rate-form" loading={setDefault.isPending || setOwn.isPending}>
-            Enregistrer
-          </Button>
-        </>
-      }
-    >
-      <form id="commission-rate-form" onSubmit={submit} noValidate className="space-y-3">
-        {formError && <Alert tone="error">{formError}</Alert>}
-        <TextField label="Taux (%)" required inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} error={error} autoFocus hint="Entre 0 et 100, deux décimales au plus." />
-      </form>
     </Modal>
   );
 }

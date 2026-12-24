@@ -76,6 +76,7 @@ export function toExamListItemDto(e: ExamListRow): ExamListItemDto {
     turnaroundHours: e.turnaroundHours,
     isActive: e.isActive,
     activeParameterCount: e._count.parameters,
+    complementaryForm: e.complementaryForm as ExamListItemDto['complementaryForm'],
   };
 }
 
@@ -83,7 +84,6 @@ export function toExamDetailDto(e: ExamDetailRow): ExamDetailDto {
   return {
     ...toExamListItemDto(e),
     patientInstructions: e.patientInstructions,
-    complementaryForm: e.complementaryForm as ExamDetailDto['complementaryForm'],
     displayOrder: e.displayOrder,
     createdAt: e.createdAt.toISOString(),
     updatedAt: e.updatedAt.toISOString(),

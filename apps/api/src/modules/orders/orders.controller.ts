@@ -33,26 +33,26 @@ export class OrdersController {
   constructor(private readonly orders: OrdersService) {}
 
   @Get()
-  @Roles(...rolesOf(ROLE_GROUPS.PATIENT_READ))
+  @Roles(...rolesOf(ROLE_GROUPS.ORDER_READ))
   list(@Query(new ZodValidationPipe(listOrdersQuerySchema)) query: ListOrdersQuery, @CurrentUser() actor: RequestUser): Promise<Paginated<OrderListItemDto>> {
     return this.orders.list(query, actor);
   }
 
   /** Noms d'ESS déjà saisis (suggestions du champ « Nom de l'ESS »), les plus utilisés d'abord. */
   @Get('facilities')
-  @Roles(...rolesOf(ROLE_GROUPS.REGISTRATION_WRITE))
+  @Roles(...rolesOf(ROLE_GROUPS.ORDER_ENTRY))
   facilities(@Query('q') q?: string): Promise<string[]> {
     return this.orders.facilities(typeof q === 'string' ? q.slice(0, 100) : undefined);
   }
 
   @Get(':id')
-  @Roles(...rolesOf(ROLE_GROUPS.PATIENT_READ))
+  @Roles(...rolesOf(ROLE_GROUPS.ORDER_READ))
   get(@Param('id', uuidPipe) id: string, @CurrentUser() actor: RequestUser): Promise<OrderDetailDto> {
     return this.orders.get(id, actor);
   }
 
   @Post()
-  @Roles(...rolesOf(ROLE_GROUPS.REGISTRATION_WRITE))
+  @Roles(...rolesOf(ROLE_GROUPS.ORDER_ENTRY))
   create(
     @Body(new ZodValidationPipe(createOrderSchema)) body: CreateOrderInput,
     @CurrentUser() actor: RequestUser,

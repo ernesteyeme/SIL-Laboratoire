@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  applicableCommissionPercent,
   computeAge,
   computeInvoiceTotals,
   convertCents,
@@ -124,7 +125,7 @@ export class PaymentsService {
       }
 
       const settings = await this.lab.settings(tx);
-      // Rétrocession : taux du prescripteur (ou taux par défaut) figé sur le paiement.
+      // Rétrocession, si elle est accordée au prescripteur : son taux (ou le taux par défaut) figé sur le paiement.
       const prescriber = await this.repo.findOrderPrescriberRate(invoice.orderId, tx);
       const payment = await this.repo.createPayment(
         {
@@ -141,7 +142,7 @@ export class PaymentsService {
           method: input.method,
           reference: input.reference ?? null,
           receivedById: actor.id,
-          commissionPercent: prescriber ? (prescriber.commissionPercent ?? settings.prescriberCommissionPercent) : null,
+          commissionPercent: prescriber ? applicableCommissionPercent(prescriber, settings.prescriberCommissionPercent) : null,
         },
         tx,
       );

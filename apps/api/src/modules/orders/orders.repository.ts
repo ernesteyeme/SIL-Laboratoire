@@ -26,7 +26,7 @@ export const orderDetailInclude = {
   prescriber: true,
   items: {
     include: {
-      exam: { select: { turnaroundHours: true, patientInstructions: true, sectionId: true } },
+      exam: { select: { turnaroundHours: true, patientInstructions: true, sectionId: true, complementaryForm: true } },
       sample: { select: { number: true } },
     },
     orderBy: { examCode: 'asc' },

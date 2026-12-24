@@ -10,7 +10,7 @@ import { CatalogPage } from '@/pages/catalog/CatalogPage';
 import { ExamDetailPage } from '@/pages/catalog/ExamDetailPage';
 import { PatientsPage } from '@/pages/patients/PatientsPage';
 import { PrescribersPage } from '@/pages/prescribers/PrescribersPage';
-import { ANALYSIS_ROLES, BILLING_READ_ROLES, COMMISSION_READ_ROLES, FINANCE_CASH_ROLES, INDICATORS_ROLES, STATISTICS_PAGE_ROLES, INSTRUMENT_READ_ROLES, INTEROP_READ_ROLES, QC_READ_ROLES, PATIENT_READ_ROLES, PAYROLL_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
+import { ANALYSIS_ROLES, BILLING_READ_ROLES, COMMISSION_READ_ROLES, FINANCE_CASH_ROLES, INDICATORS_ROLES, STATISTICS_PAGE_ROLES, INSTRUMENT_READ_ROLES, INTEROP_READ_ROLES, QC_READ_ROLES, ORDER_ENTRY_ROLES, ORDER_READ_ROLES, PATIENT_READ_ROLES, PAYROLL_ROLES, REGISTRATION_WRITE_ROLES, SAMPLE_COLLECT_ROLES } from '@/auth/navigation';
 import { CashierPage } from '@/pages/cashier/CashierPage';
 import { PrescriberCommissionsPage } from '@/pages/cashier/PrescriberCommissionsPage';
 import { CommissionStatementPrintPage } from '@/pages/print/CommissionStatementPrintPage';
@@ -50,7 +50,7 @@ export function App() {
       <Route
         path="/impression/etiquettes/:orderId"
         element={
-          <RequireAuth roles={PATIENT_READ_ROLES} module="demandes">
+          <RequireAuth roles={ORDER_READ_ROLES} module="demandes">
             <LabelsPrintPage />
           </RequireAuth>
         }
@@ -123,7 +123,7 @@ export function App() {
         <Route
           path="patients"
           element={
-            <RequireAuth roles={PATIENT_READ_ROLES} module="patients">
+            <RequireAuth roles={ORDER_READ_ROLES} module="patients">
               <PatientsPage />
             </RequireAuth>
           }
@@ -139,7 +139,7 @@ export function App() {
         <Route
           path="demandes"
           element={
-            <RequireAuth roles={PATIENT_READ_ROLES} module="demandes">
+            <RequireAuth roles={ORDER_READ_ROLES} module="demandes">
               <OrdersPage />
             </RequireAuth>
           }
@@ -147,7 +147,7 @@ export function App() {
         <Route
           path="demandes/nouvelle"
           element={
-            <RequireAuth roles={REGISTRATION_WRITE_ROLES} module="demandes">
+            <RequireAuth roles={ORDER_ENTRY_ROLES} module="demandes">
               <NewOrderPage />
             </RequireAuth>
           }
@@ -155,7 +155,7 @@ export function App() {
         <Route
           path="demandes/:id"
           element={
-            <RequireAuth roles={PATIENT_READ_ROLES} module="demandes">
+            <RequireAuth roles={ORDER_READ_ROLES} module="demandes">
               <OrderDetailPage />
             </RequireAuth>
           }

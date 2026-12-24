@@ -68,6 +68,8 @@ export interface PrescriberDto {
   email: string | null;
   licenseNumber: string | null;
   isActive: boolean;
+  /** Rétrocession (taux propre null = taux par défaut) ; absent pour qui ne peut pas la régler */
+  commission?: { enabled: boolean; percent: string | null; defaultPercent: string };
   createdAt: string;
   updatedAt: string;
 }

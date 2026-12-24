@@ -11,9 +11,12 @@ import {
 import type { Prescriber } from '../../generated/prisma/client';
 import { AuditService } from '../../core/audit/audit.service';
 import { changedFields } from '../../core/audit/audit-serializer';
+import { LabContextService } from '../../core/common/lab-context.service';
 import { toPage } from '../../core/common/pagination';
+import type { RequestUser } from '../../core/context/request-context';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../core/errors/domain.exception';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
+import { ROLE_GROUPS } from '../../core/security/role-groups';
 import { PrescribersRepository } from './prescribers.repository';
 
 @Injectable()
@@ -22,11 +25,21 @@ export class PrescribersService {
     private readonly prisma: PrismaService,
     private readonly prescribers: PrescribersRepository,
     private readonly audit: AuditService,
+    private readonly lab: LabContextService,
   ) {}
 
-  async list(query: ListPrescribersQuery): Promise<Paginated<PrescriberDto>> {
+  async list(query: ListPrescribersQuery, actor: RequestUser): Promise<Paginated<PrescriberDto>> {
     const [rows, total] = await this.prescribers.findMany(query);
-    return toPage(rows.map(toPrescriberDto), total, query);
+    // La rétrocession n'est montrée qu'à ceux qui peuvent la régler.
+    if (!(ROLE_GROUPS.COMMISSION_RATE_WRITE as readonly string[]).some((r) => (actor.roles as string[]).includes(r))) {
+      return toPage(rows.map(toPrescriberDto), total, query);
+    }
+    const defaultPercent = (await this.lab.settings()).prescriberCommissionPercent.toFixed(2);
+    return toPage(
+      rows.map((p) => ({ ...toPrescriberDto(p), commission: { enabled: p.commissionEnabled, percent: p.commissionPercent?.toFixed(2) ?? null, defaultPercent } })),
+      total,
+      query,
+    );
   }
 
   async get(id: string): Promise<PrescriberDto> {

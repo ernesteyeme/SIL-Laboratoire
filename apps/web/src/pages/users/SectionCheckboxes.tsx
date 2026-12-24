@@ -23,7 +23,7 @@ export function SectionCheckboxes({ value, onChange, error }: Props) {
         Services habilités<span className="ml-0.5 text-red-600" aria-hidden>*</span>
       </legend>
       <p className="text-xs text-slate-500">
-        Le technicien ou le biologiste ne saisit et ne valide que les examens de ces services (paillasses, CIQ, automates).
+        Le technicien ou le biologiste ne saisit et ne valide que les examens de ces services (paillasses, CIQ, automates). Le data clerk ne saisit que les bons de charge virale et d’EID de ces services.
       </p>
       {isLoading ? (
         <p className="text-sm text-slate-500">Chargement des services…</p>

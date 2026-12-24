@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { canSeePrices, convertCents, fromCents, priceCurrencyFor, toCents, type Role } from '@lims/shared';
+import { canSeePrices, COMPLEMENTARY_FORM_KINDS, convertCents, fromCents, isDataClerkOnly, priceCurrencyFor, toCents, type Role } from '@lims/shared';
 import type { CancelOrderInput, CreateOrderInput, ListOrdersQuery, OrderDetailDto, OrderListItemDto, Paginated } from '@lims/shared';
 import { AuditService } from '../../core/audit/audit.service';
 import { LabContextService } from '../../core/common/lab-context.service';
@@ -132,6 +132,8 @@ export class OrdersService {
           );
         }
 
+        await this.assertClerkOrder(tx, input, exams, actor);
+
         // Tarifs saisis dans la devise secondaire (ex. USD) : conversion en devise de base au taux du jour,
         // figée sur la demande et la facture (la comptabilité reste en devise de base).
         const priceCurrency = priceCurrencyFor(settings.currency, settings.secondaryCurrencyEnabled, settings.priceCurrency);
@@ -253,6 +255,20 @@ export class OrdersService {
       { timeout: 20_000 },
     );
     return this.get(orderId, actor);
+  }
+
+  /** Data clerk : charge virale et PCR-DNA de ses services seulement ; la prise en charge relève de la réception. */
+  private async assertClerkOrder(tx: Db, input: CreateOrderInput, exams: { name: string; sectionId: string; complementaryForm: string | null }[], actor: RequestUser): Promise<void> {
+    if (!isDataClerkOnly(actor.roles as Role[])) return;
+    const allowed = await this.sections.allowedSections(actor, tx);
+    const refused = exams.find((e) => !(COMPLEMENTARY_FORM_KINDS as readonly string[]).includes(e.complementaryForm ?? '') || !allowed?.has(e.sectionId));
+    if (refused || input.panelIds.length > 0) {
+      throw new BusinessRuleError(
+        'CLERK_EXAM_NOT_ALLOWED',
+        `Votre compte enregistre seulement les demandes de charge virale et de PCR-DNA (EID) de votre service${refused ? ` : « ${refused.name} » relève de la réception` : ''}.`,
+      );
+    }
+    if (input.coveragePercent > 0 || input.payerName) throw new BusinessRuleError('CLERK_COVERAGE_NOT_ALLOWED', 'La prise en charge par un tiers est enregistrée par la réception.');
   }
 
   async cancel(id: string, input: CancelOrderInput, actor: RequestUser): Promise<OrderDetailDto> {

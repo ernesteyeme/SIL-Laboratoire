@@ -27,26 +27,26 @@ export class PatientsController {
   constructor(private readonly patients: PatientsService) {}
 
   @Get()
-  @Roles(...rolesOf(ROLE_GROUPS.PATIENT_READ))
+  @Roles(...rolesOf(ROLE_GROUPS.ORDER_READ))
   list(@Query(new ZodValidationPipe(listPatientsQuerySchema)) query: ListPatientsQuery): Promise<Paginated<PatientDto>> {
     return this.patients.list(query);
   }
 
   @Get(':id')
-  @Roles(...rolesOf(ROLE_GROUPS.PATIENT_READ))
+  @Roles(...rolesOf(ROLE_GROUPS.ORDER_READ))
   get(@Param('id', uuidPipe) id: string): Promise<PatientDto> {
     return this.patients.get(id);
   }
 
   @Post('duplicates')
   @HttpCode(HttpStatus.OK)
-  @Roles(...rolesOf(ROLE_GROUPS.REGISTRATION_WRITE))
+  @Roles(...rolesOf(ROLE_GROUPS.ORDER_ENTRY))
   duplicates(@Body(new ZodValidationPipe(duplicateCheckSchema)) body: DuplicateCheckInput): Promise<DuplicateCandidate[]> {
     return this.patients.findDuplicates(body);
   }
 
   @Post()
-  @Roles(...rolesOf(ROLE_GROUPS.REGISTRATION_WRITE))
+  @Roles(...rolesOf(ROLE_GROUPS.ORDER_ENTRY))
   create(
     @Body(new ZodValidationPipe(createPatientSchema)) body: CreatePatientInput,
     @CurrentUser() actor: RequestUser,
@@ -55,7 +55,7 @@ export class PatientsController {
   }
 
   @Patch(':id')
-  @Roles(...rolesOf(ROLE_GROUPS.REGISTRATION_WRITE))
+  @Roles(...rolesOf(ROLE_GROUPS.ORDER_ENTRY))
   update(
     @Param('id', uuidPipe) id: string,
     @Body(new ZodValidationPipe(updatePatientSchema)) body: UpdatePatientInput,

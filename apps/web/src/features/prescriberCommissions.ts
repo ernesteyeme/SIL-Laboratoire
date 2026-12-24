@@ -57,7 +57,7 @@ function useCommissionMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TRes
   return useMutation({
     mutationFn: fn,
     onSuccess: () => {
-      for (const key of ['prescriber-commissions', 'cash-session', 'audit']) void qc.invalidateQueries({ queryKey: [key] });
+      for (const key of ['prescriber-commissions', 'prescribers', 'cash-session', 'audit']) void qc.invalidateQueries({ queryKey: [key] });
     },
   });
 }
@@ -74,6 +74,6 @@ export const useSetDefaultCommissionRate = () =>
   useCommissionMutation((percent: string) => api<{ percent: string }>('/prescriber-commissions/default-rate', { method: 'PUT', body: { percent } }));
 
 export const useSetPrescriberCommissionRate = () =>
-  useCommissionMutation(({ id, percent }: { id: string; percent: string | null }) =>
-    api<{ percent: string | null }>(`/prescriber-commissions/prescribers/${id}/rate`, { method: 'PUT', body: { percent } }),
+  useCommissionMutation(({ id, ...body }: { id: string; enabled: boolean; percent: string | null }) =>
+    api<{ enabled: boolean; percent: string | null }>(`/prescriber-commissions/prescribers/${id}/rate`, { method: 'PUT', body }),
   );

@@ -12,7 +12,7 @@ import {
   type OrderPriority,
   type OrderStatus,
 } from '@lims/shared';
-import { REGISTRATION_WRITE_ROLES } from '@/auth/navigation';
+import { ORDER_ENTRY_ROLES } from '@/auth/navigation';
 import { useAuth } from '@/auth/useAuth';
 import { InvoiceStatusBadge, OrderStatusBadge, PriorityBadge } from '@/components/labels';
 import { Button } from '@/components/ui/Button';
@@ -28,7 +28,7 @@ export function OrdersPage() {
   /** Les services d'analyse ne voient pas la facture. */
   const showInvoice = hasRole(...PRICE_VIEW_ROLES);
   const navigate = useNavigate();
-  const canCreate = hasRole(...REGISTRATION_WRITE_ROLES);
+  const canCreate = hasRole(...ORDER_ENTRY_ROLES);
   const [filter, setFilter] = useState<OrdersFilter>({ page: 1, pageSize: 25, q: '', status: '', priority: '', from: '', to: '' });
   const [searchInput, setSearchInput] = useState('');
 

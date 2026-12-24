@@ -79,9 +79,17 @@ export type CancelPayoutInput = z.infer<typeof cancelPayoutSchema>;
 export const defaultCommissionRateSchema = z.object({ percent: commissionPercentSchema }).strict();
 export type DefaultCommissionRateInput = z.infer<typeof defaultCommissionRateSchema>;
 
-/** Taux propre à un prescripteur ; null = revenir au taux par défaut. */
-export const prescriberCommissionRateSchema = z.object({ percent: commissionPercentSchema.nullable() }).strict();
+/**
+ * Rétrocession d'un prescripteur, jamais automatique : `enabled` l'accorde (défaut : fixer un taux l'accorde) ou la retire.
+ * `percent` : taux propre ; null = taux par défaut du laboratoire.
+ */
+export const prescriberCommissionRateSchema = z.object({ enabled: z.boolean().default(true), percent: commissionPercentSchema.nullable() }).strict();
 export type PrescriberCommissionRateInput = z.infer<typeof prescriberCommissionRateSchema>;
+
+/** Taux à figer sur un paiement : 0 tant que la rétrocession n'est pas accordée au prescripteur. */
+export function applicableCommissionPercent<T>(prescriber: { commissionEnabled: boolean; commissionPercent: T | null }, defaultPercent: T): T | 0 {
+  return prescriber.commissionEnabled ? (prescriber.commissionPercent ?? defaultPercent) : 0;
+}
 
 // ---------------------------------------------------------------------------
 // DTO
@@ -89,7 +97,9 @@ export type PrescriberCommissionRateInput = z.infer<typeof prescriberCommissionR
 
 export interface CommissionSummaryRowDto {
   prescriber: { id: string; fullName: string; specialty: string | null; facility: string | null; phone: string | null; isActive: boolean };
-  /** Taux applicable aux prochains paiements (propre ou défaut). */
+  /** Rétrocession accordée pour les prochains paiements */
+  enabled: boolean;
+  /** Taux applicable aux prochains paiements (propre ou défaut ; 0 si la rétrocession n'est pas accordée). */
   currentPercent: string;
   hasCustomPercent: boolean;
   /** Examens des factures ayant reçu au moins un paiement valide sur la période. */

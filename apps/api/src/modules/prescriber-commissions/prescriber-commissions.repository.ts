@@ -26,6 +26,7 @@ export interface SummaryRow {
   facility: string | null;
   phone: string | null;
   is_active: boolean;
+  commission_enabled: boolean;
   commission_percent: string | null;
   exam_count: number;
   invoice_count: number;
@@ -142,7 +143,7 @@ export class PrescriberCommissionsRepository {
       ),
       r AS (
         SELECT pr."id" AS prescriber_id, pr."title", pr."last_name", pr."first_name", pr."specialty", pr."facility",
-               pr."phone", pr."is_active", pr."commission_percent",
+               pr."phone", pr."is_active", pr."commission_enabled", pr."commission_percent",
                COALESCE(exams."exams", 0)                          AS exam_count,
                COALESCE(enc."invoices", 0)                         AS invoice_count,
                COALESCE(enc."collected", 0)                        AS collected,
@@ -162,7 +163,7 @@ export class PrescriberCommissionsRepository {
         ${prescriberFilter}
       )
       SELECT r."prescriber_id", r."title", r."last_name", r."first_name", r."specialty", r."facility", r."phone", r."is_active",
-             r."commission_percent"::text AS commission_percent,
+             r."commission_enabled", r."commission_percent"::text AS commission_percent,
              r."exam_count"::int AS exam_count, r."invoice_count"::int AS invoice_count,
              r."collected"::text AS collected, r."share_percent"::text AS share_percent,
              r."commission_due"::text AS commission_due, r."paid"::text AS paid,
@@ -204,8 +205,8 @@ export class PrescriberCommissionsRepository {
     return db.prescriber.findUnique({ where: { id } });
   }
 
-  updatePrescriberRate(id: string, commissionPercent: string | null, db: Db) {
-    return db.prescriber.update({ where: { id }, data: { commissionPercent } });
+  updatePrescriberRate(id: string, data: { commissionEnabled: boolean; commissionPercent: string | null }, db: Db) {
+    return db.prescriber.update({ where: { id }, data });
   }
 
   updateDefaultRate(percent: string, actorId: string, db: Db) {
