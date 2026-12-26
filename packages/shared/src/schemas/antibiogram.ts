@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { optionalText, reasonSchema } from './common';
+import { sectionStatsQuerySchema } from './statistics';
 
 /** Interprétation d'un antibiotique, donnée par le laboratoire : SmartLIS ne la calcule pas. */
 export const ANTIBIOGRAM_INTERPRETATIONS = ['S', 'I', 'R'] as const;
@@ -129,4 +130,48 @@ export function antibiogramSummary(i: { germ: string; lines: { name: string; int
     return names.length > 0 ? [`${v} : ${names.join(', ')}`] : [];
   });
   return `${i.germ} — ${groups.join(' · ')}`;
+}
+
+// --- Rapport des résistances ----------------------------------------------------
+
+/** En dessous de cet effectif, un pourcentage de résistance est signalé comme fragile. */
+export const RESISTANCE_MIN_TESTED = 30;
+
+export const resistanceQuerySchema = sectionStatsQuerySchema.and(
+  z.object({
+    /** Vide : tous les services visibles */
+    sectionId: z.string().uuid().optional(),
+    /** FIRST : première souche de chaque patient pour un même germe ; ALL : toutes les souches */
+    isolates: z.enum(['FIRST', 'ALL']).default('FIRST'),
+  }),
+);
+export type ResistanceQuery = z.infer<typeof resistanceQuerySchema>;
+
+export interface ResistanceCell {
+  antibioticId: string;
+  tested: number;
+  s: number;
+  i: number;
+  r: number;
+}
+
+export interface ResistanceReportDto {
+  period: { from: string; to: string };
+  generatedAt: string;
+  sections: { id: string; name: string }[];
+  mode: 'FIRST' | 'ALL';
+  /** Souches prises en compte */
+  isolates: number;
+  /** Souches répétées écartées (même patient, même germe) */
+  repeated: number;
+  patients: number;
+  standards: Record<AntibiogramStandard, number>;
+  /** Antibiotiques testés au moins une fois, dans l'ordre du catalogue */
+  antibiotics: { id: string; code: string; name: string; family: string }[];
+  germs: { germ: string; isolates: number; cells: ResistanceCell[] }[];
+}
+
+/** % de résistance arrondi à l'unité ; null si l'antibiotique n'a pas été testé. */
+export function resistancePercent(c: { tested: number; r: number } | undefined): number | null {
+  return c && c.tested > 0 ? Math.round((100 * c.r) / c.tested) : null;
 }

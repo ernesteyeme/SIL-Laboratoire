@@ -133,6 +133,23 @@ const pdf = await fetch(`${BASE}/reports/orders/${order.id}/print`, { headers: {
 const bytes = Buffer.from(await pdf.arrayBuffer());
 check('Bon de résultats imprimé', pdf.status === 200 && bytes.subarray(0, 4).toString() === '%PDF', pdf.status);
 if (process.env.SMOKE_PDF) (await import('node:fs')).writeFileSync(process.env.SMOKE_PDF, bytes);
+
+console.log('\n— Rapport des résistances');
+const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Kinshasa' });
+const period = `from=${today}&to=${today}`;
+const report = await call('GET', `/statistics/resistance?${period}&isolates=ALL`, { token: micro });
+const ecoli = report.body.germs?.find((g) => g.germ === 'Escherichia coli');
+const cellOf = (c) => ecoli?.cells.find((x) => x.antibioticId === ab(c).id);
+check('Germes et antibiotiques de la période', report.status === 200 && cellOf('AMP')?.r >= 1 && cellOf('IPM')?.s >= 1 && cellOf('CAZ')?.i >= 1, report.body);
+check('Aucune donnée de patient', !JSON.stringify(report.body).includes(patient.code) && !JSON.stringify(report.body).includes(patient.id));
+check('Autre service : rien à voir', (await call('GET', `/statistics/resistance?${period}`, { token: biochem })).body.isolates === 0);
+check('Autre service demandé : refusé', (await call('GET', `/statistics/resistance?${period}&sectionId=${section('MICRO').id}`, { token: biochem })).status === 403);
+check('Réception : refusé', (await call('GET', `/statistics/resistance?${period}`, { token: reception })).status === 403);
+for (const [name, magic] of [['report.pdf', '%PDF'], ['export.xlsx', 'PK']]) {
+  const f = await fetch(`${BASE}/statistics/resistance/${name}?${period}`, { headers: { Authorization: `Bearer ${micro}` } });
+  const b = Buffer.from(await f.arrayBuffer());
+  check(`Export ${name}`, f.status === 200 && b.subarray(0, magic.length).toString() === magic, f.status);
+}
 const amended = await call('POST', `/results/items/${ecbu.id}/amend`, { token: micro, body: { reason: 'Germe corrigé après repiquage' } });
 check('Correction : antibiogramme conservé et modifiable', amended.body.status === 'ENTERED' && amended.body.isolates.length === 2, amended.body);
 const removed = await put(micro, ids, []);

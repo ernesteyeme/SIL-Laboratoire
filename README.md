@@ -243,6 +243,7 @@ Facultatif, dans les services cochés (**Catalogue → Antibiotiques**, `lab_sec
 - **Liste des antibiotiques** (`antibiotics`) : 41 noms au départ, sans aucun seuil. Gérée par `ADMIN` et par les biologistes de ces services.
 - **Saisie** (`PUT /results/items/:id/antibiogram`) : 5 germes au plus par examen ; pour chacun, numération, référentiel (CA-SFM / EUCAST ou CLSI) et, par antibiotique, S / I / R avec diamètre (mm) ou CMI (mg/L) facultatifs. **S / I / R n'est jamais calculé** : c'est l'interprétation du laboratoire. « I » s'imprime « Sensible à forte posologie » (EUCAST) ou « Intermédiaire » (CLSI).
 - Verrouillé par la validation, modifiable avec « Corriger » ; anciennes valeurs archivées et inscrites à la piste d'audit. Vidé par la remise à zéro ; la liste des antibiotiques est gardée.
+- **Rapport des résistances** (Rapports et statistiques → Résistances aux antibiotiques, `modules/statistics/resistance*.ts`) : par germe et par antibiotique, d'après les antibiogrammes validés sur la période, dans les services de la personne. Par défaut, seule la première souche d'un patient compte pour un même germe. % R = R / testées ; moins de 30 souches testées : signalé par *. Exports Excel et PDF sans donnée de patient.
 
 Test : `node --env-file=.env scripts/smoke-test-antibiogram.mjs`.
 

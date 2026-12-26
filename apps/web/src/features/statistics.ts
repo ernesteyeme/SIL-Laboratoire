@@ -1,5 +1,5 @@
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
-import type { Paginated, ReceptionRegisterRowDto, ReceptionStatsDto, SectionRegisterRowDto, SectionStatsDto, StatsSectionDto } from '@lims/shared';
+import type { Paginated, ReceptionRegisterRowDto, ReceptionStatsDto, ResistanceReportDto, SectionRegisterRowDto, SectionStatsDto, StatsSectionDto } from '@lims/shared';
 import { api, apiBlob } from '@/lib/api';
 
 export const statsSectionsQuery = queryOptions({
@@ -110,6 +110,52 @@ export async function openReceptionPdf(from: string, to: string): Promise<void> 
   const tab = window.open('', '_blank');
   try {
     const { blob } = await apiBlob(`/statistics/reception/report.pdf?from=${from}&to=${to}`);
+    const url = URL.createObjectURL(blob);
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 120_000);
+  } catch (error) {
+    tab?.close();
+    throw error;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Résistances aux antibiotiques
+// ---------------------------------------------------------------------------
+
+export interface ResistanceFilter {
+  from: string;
+  to: string;
+  sectionId?: string;
+  isolates: 'FIRST' | 'ALL';
+}
+const resistanceParams = (f: ResistanceFilter) => new URLSearchParams({ from: f.from, to: f.to, isolates: f.isolates, ...(f.sectionId ? { sectionId: f.sectionId } : {}) }).toString();
+
+export const resistanceQuery = (filter: ResistanceFilter) =>
+  queryOptions({
+    queryKey: ['statistics', 'resistance', filter],
+    queryFn: ({ signal }) => api<ResistanceReportDto>('/statistics/resistance', { query: { ...filter }, signal }),
+    enabled: filter.from <= filter.to,
+    placeholderData: keepPreviousData,
+  });
+
+export async function downloadResistanceXlsx(filter: ResistanceFilter): Promise<void> {
+  const { blob } = await apiBlob(`/statistics/resistance/export.xlsx?${resistanceParams(filter)}`);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `resistances-${filter.from}_${filter.to}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export async function openResistancePdf(filter: ResistanceFilter): Promise<void> {
+  const tab = window.open('', '_blank');
+  try {
+    const { blob } = await apiBlob(`/statistics/resistance/report.pdf?${resistanceParams(filter)}`);
     const url = URL.createObjectURL(blob);
     if (tab) tab.location.href = url;
     else window.location.href = url;
