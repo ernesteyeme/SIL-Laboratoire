@@ -179,6 +179,11 @@ function Row({ item, checked, disabled, failure, onToggle }: { item: WorklistIte
               );
             })}
           </span>
+          {item.antibiogram.map((line) => (
+            <span key={line} className="mt-0.5 block text-slate-900">
+              Antibiogramme : {line}
+            </span>
+          ))}
           {failure && <span className="mt-1 block text-xs font-medium text-red-700">{failure}</span>}
         </span>
       </label>

@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post
 import type { Response } from 'express';
 import {
   acknowledgeAlertSchema,
+  saveAntibiogramSchema,
   resultReasonSchema,
   saveResultsSchema,
   transmissionListQuerySchema,
@@ -12,6 +13,7 @@ import {
   type Paginated,
   type ReportDto,
   type ResultReasonInput,
+  type SaveAntibiogramInput,
   type SaveResultsInput,
   type TransmissionListQuery,
   type WorklistItemDto,
@@ -80,6 +82,18 @@ export class ResultsController {
     @CurrentUser() actor: RequestUser,
   ): Promise<AnalysisItemDto> {
     return this.results.save(id, body, actor);
+  }
+
+  /** Antibiogramme : remplace les germes et antibiotiques saisis (liste vide : le retire). */
+  @Put('items/:id/antibiogram')
+  @RequireModule('paillasses')
+  @Roles(...ANALYSTS)
+  saveAntibiogram(
+    @Param('id', uuidPipe) id: string,
+    @Body(new ZodValidationPipe(saveAntibiogramSchema)) body: SaveAntibiogramInput,
+    @CurrentUser() actor: RequestUser,
+  ): Promise<AnalysisItemDto> {
+    return this.results.saveAntibiogram(id, body, actor);
   }
 
   /** Validation des résultats (étape unique : la validation biologique a été supprimée). */

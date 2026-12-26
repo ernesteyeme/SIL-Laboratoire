@@ -14,7 +14,7 @@ import { PrismaService } from '../../core/prisma/prisma.service';
 import { CatalogRepository, type SampleTypeRow, type SectionRow } from './catalog.repository';
 import { toSampleTypeDto, toSectionDto } from './catalog.mapper';
 
-const sectionAudit = (s: SectionRow) => ({ code: s.code, name: s.name, displayOrder: s.displayOrder, isActive: s.isActive });
+const sectionAudit = (s: SectionRow) => ({ code: s.code, name: s.name, displayOrder: s.displayOrder, isActive: s.isActive, antibiogram: s.antibiogram });
 const sampleTypeAudit = (s: SampleTypeRow) => ({
   code: s.code,
   name: s.name,
@@ -63,7 +63,7 @@ export class CatalogStructureService {
       }
       const next = await this.repo.updateSection(
         id,
-        { name: input.name, displayOrder: input.displayOrder, isActive: input.isActive },
+        { name: input.name, displayOrder: input.displayOrder, isActive: input.isActive, antibiogram: input.antibiogram },
         tx,
       );
       await this.recordUpdate(tx, 'LabSection', id, sectionAudit(current), sectionAudit(next), input.isActive, input.reason);

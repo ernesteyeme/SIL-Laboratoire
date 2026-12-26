@@ -52,6 +52,8 @@ export type CreateLabSectionInput = z.infer<typeof createLabSectionSchema>;
 export const updateLabSectionSchema = withStatusChange({
   name: sectionFields.name.optional(),
   displayOrder: z.coerce.number().int().min(0).max(9999).optional(),
+  /** Antibiogramme proposé à la saisie des résultats de ce service */
+  antibiogram: z.boolean().optional(),
 });
 export type UpdateLabSectionInput = z.infer<typeof updateLabSectionSchema>;
 
@@ -274,6 +276,7 @@ export interface LabSectionDto {
   name: string;
   displayOrder: number;
   isActive: boolean;
+  antibiogram: boolean;
   activeExamCount: number;
 }
 

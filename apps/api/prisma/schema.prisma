@@ -304,6 +304,8 @@ model LabSection {
   name         String   @db.VarChar(100)
   displayOrder Int      @default(0) @map("display_order")
   isActive     Boolean  @default(true) @map("is_active")
+  /// Service où un antibiogramme peut être saisi (microbiologie, parasitologie)
+  antibiogram  Boolean  @default(false)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -587,6 +589,7 @@ model OrderItem {
   alerts     CriticalAlert[]
   amendments ResultAmendment[]
   complementaryForm ComplementaryForm?
+  isolates   AntibiogramIsolate[]
   vlsmSubmissions VlsmSubmission[]
 
   @@unique([orderId, examId])
@@ -902,6 +905,61 @@ model TestResult {
 /// Fiche complémentaire d'un examen (ARV, grossesse, allaitement…), lue et remplie par le seul service de l'examen.
 /// Champs : packages/shared/src/complementary-forms.ts. L'audit note les champs modifiés, jamais leurs valeurs ;
 /// les versions précédentes sont gardées dans « history ».
+/// Antibiotiques proposés à la saisie de l'antibiogramme (Catalogue > Antibiotiques).
+model Antibiotic {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code         String   @unique @db.VarChar(10)
+  name         String   @db.VarChar(100)
+  family       String   @db.VarChar(100)
+  displayOrder Int      @default(1000) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lines AntibiogramLine[]
+
+  @@map("antibiotics")
+}
+
+/// Germe isolé d'un examen.
+model AntibiogramIsolate {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderItemId String   @map("order_item_id") @db.Uuid
+  position    Int
+  germ        String   @db.VarChar(150)
+  count       String?  @db.VarChar(60)
+  /// EUCAST (CA-SFM / EUCAST) ou CLSI
+  standard    String   @db.VarChar(10)
+  comment     String?  @db.VarChar(500)
+  enteredById String   @map("entered_by_id") @db.Uuid
+  enteredAt   DateTime @default(now()) @map("entered_at") @db.Timestamptz(6)
+
+  orderItem OrderItem         @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  lines     AntibiogramLine[]
+
+  @@unique([orderItemId, position])
+  @@map("antibiogram_isolates")
+}
+
+/// Sensibilité d'un germe à un antibiotique (nom et famille figés à la saisie).
+model AntibiogramLine {
+  isolateId      String  @map("isolate_id") @db.Uuid
+  antibioticId   String  @map("antibiotic_id") @db.Uuid
+  antibioticName String  @map("antibiotic_name") @db.VarChar(100)
+  family         String  @db.VarChar(100)
+  position       Int
+  interpretation String  @db.Char(1)
+  diameter       Int?
+  mic            String? @db.VarChar(20)
+
+  isolate    AntibiogramIsolate @relation(fields: [isolateId], references: [id], onDelete: Cascade)
+  antibiotic Antibiotic         @relation(fields: [antibioticId], references: [id], onDelete: Restrict)
+
+  @@id([isolateId, antibioticId])
+  @@index([antibioticId])
+  @@map("antibiogram_lines")
+}
+
 model ComplementaryForm {
   orderItemId String   @id @map("order_item_id") @db.Uuid
   kind        String   @db.VarChar(10)

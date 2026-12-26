@@ -17,6 +17,7 @@ export function toSectionDto(s: SectionRow): LabSectionDto {
     name: s.name,
     displayOrder: s.displayOrder,
     isActive: s.isActive,
+    antibiogram: s.antibiogram,
     activeExamCount: s._count.exams,
   };
 }

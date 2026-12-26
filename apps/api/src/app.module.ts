@@ -17,6 +17,7 @@ import { BillingModule } from './modules/billing/billing.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { HealthController } from './modules/health/health.controller';
+import { AntibioticsModule } from './modules/antibiotics/antibiotics.module';
 import { EquipmentModule } from './modules/equipment/equipment.module';
 import { GeoModule } from './modules/geo/geo.module';
 import { PatientsModule } from './modules/patients/patients.module';
@@ -72,6 +73,7 @@ class ConfigModule {}
     SettingsModule,
     GeoModule,
     EquipmentModule,
+    AntibioticsModule,
     PatientsModule,
     PrescribersModule,
     CatalogModule,

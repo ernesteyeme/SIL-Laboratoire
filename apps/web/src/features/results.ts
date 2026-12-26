@@ -5,6 +5,7 @@ import type {
   OrderResultsDto,
   Paginated,
   ReportDto,
+  SaveAntibiogramBody,
   SaveResultsInput,
   ValidationInput,
   WorklistItemDto,
@@ -72,6 +73,10 @@ function useResultsMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResult
 export const useSaveResults = () =>
   useResultsMutation(({ itemId, body }: { itemId: string; body: SaveResultsInput }) =>
     api<AnalysisItemDto>(`/results/items/${itemId}`, { method: 'PUT', body }),
+  );
+export const useSaveAntibiogram = () =>
+  useResultsMutation(({ itemId, body }: { itemId: string; body: SaveAntibiogramBody }) =>
+    api<AnalysisItemDto>(`/results/items/${itemId}/antibiogram`, { method: 'PUT', body }),
   );
 /** Validation des résultats (étape unique : il n'y a plus de validation biologique). */
 export const useValidateResults = () =>

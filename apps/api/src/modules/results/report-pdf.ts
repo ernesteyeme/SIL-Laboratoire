@@ -3,10 +3,14 @@ import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
 import { drawDocTitle, drawLabHeader } from '../../core/pdf/lab-pdf';
 import {
+  ANTIBIOGRAM_STANDARD_LABELS,
   formatNumericRange,
+  interpretationLabel,
   REPORT_KIND_LABELS,
   RESULT_FLAG_MARKS,
   SEX_LABELS,
+  type AntibiogramInterpretation,
+  type AntibiogramStandard,
   type ReportKind,
   type ResultFlag,
   type Sex,
@@ -64,6 +68,14 @@ export interface ReportContent {
         reference: string;
         previous: string | null;
         comment: string | null;
+      }[];
+      /** Germes isolés et antibiogramme */
+      antibiogram?: {
+        germ: string;
+        count: string | null;
+        standard: AntibiogramStandard;
+        comment: string | null;
+        lines: { name: string; interpretation: AntibiogramInterpretation; diameter: number | null; mic: string | null }[];
       }[];
       reservation: string | null;
       biologistComment: string | null;
@@ -200,6 +212,54 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
       }
     };
 
+    /** Un germe : nom, numération, puis un antibiotique par ligne. */
+    const drawAntibiogram = (isolate: NonNullable<ReportContent['sections'][number]['exams'][number]['antibiogram']>[number]) => {
+      const ab = { name: M + 8, sir: M + 212, diameter: M + 378, mic: M + 455 };
+      const withDiameter = isolate.lines.some((l) => l.diameter !== null);
+      const withMic = isolate.lines.some((l) => l.mic !== null);
+      const header = () => {
+        const y = doc.y;
+        doc.font('B').fontSize(7.5).fillColor(COLORS.muted).text('Antibiotique', ab.name, y, { width: 198 });
+        doc.text('Interprétation', ab.sir, y, { width: 160 });
+        if (withDiameter) doc.text('Diamètre (mm)', ab.diameter, y, { width: 74 });
+        if (withMic) doc.text('CMI (mg/L)', ab.mic, y, { width: 60 });
+        doc.y = y + 11;
+        doc.moveTo(ab.name, doc.y).lineTo(M + width, doc.y).strokeColor(COLORS.line).lineWidth(0.5).stroke();
+        doc.y += 3;
+      };
+      ensureSpace(62);
+      doc.y += 4;
+      doc.font('B').fontSize(9).fillColor(COLORS.brand).text('Antibiogramme : ', M, doc.y, { continued: true, width });
+      doc.fillColor(COLORS.text).text(isolate.germ, { continued: !!isolate.count });
+      if (isolate.count) doc.font('R').fontSize(8.5).text(`  (${isolate.count})`);
+      doc.moveDown(0.25);
+      header();
+      for (const l of isolate.lines) {
+        const page = doc.bufferedPageRange().count;
+        ensureSpace(15);
+        // Suite sur une autre page : le germe et les titres des colonnes sont répétés.
+        if (doc.bufferedPageRange().count > page) {
+          doc.font('B').fontSize(9).fillColor(COLORS.text).text(`${isolate.germ} (suite)`, M, doc.y, { width });
+          doc.moveDown(0.25);
+          header();
+        }
+        const y = doc.y;
+        doc.font('R').fontSize(8.5).fillColor(COLORS.text).text(l.name, ab.name, y, { width: 198 });
+        const nameBottom = doc.y;
+        doc.font(l.interpretation === 'S' ? 'R' : 'B').fillColor(l.interpretation === 'R' ? COLORS.alert : COLORS.text);
+        doc.text(`${l.interpretation} — ${interpretationLabel(l.interpretation, isolate.standard)}`, ab.sir, y, { width: 162 });
+        const bottom = Math.max(nameBottom, doc.y);
+        doc.font('R').fillColor(COLORS.text);
+        if (l.diameter !== null) doc.text(String(l.diameter), ab.diameter, y, { width: 62 });
+        if (l.mic !== null) doc.text(l.mic, ab.mic, y, { width: 60 });
+        doc.y = bottom + 2;
+      }
+      ensureSpace(isolate.comment ? 34 : 14);
+      doc.font('R').fontSize(7.5).fillColor(COLORS.muted).text(`Interprétation selon le référentiel ${ANTIBIOGRAM_STANDARD_LABELS[isolate.standard]}.`, ab.name, doc.y, { width: width - 8 });
+      if (isolate.comment) doc.fontSize(8).fillColor(COLORS.text).text(isolate.comment, ab.name, doc.y + 1, { width: width - 8 });
+      doc.y += 4;
+    };
+
     for (const section of c.sections) {
       ensureSpace(60);
       const top = doc.y;
@@ -249,6 +309,7 @@ export function buildReportPdf(c: ReportContent): Promise<Buffer> {
             doc.y += 2;
           }
         }
+        for (const isolate of exam.antibiogram ?? []) drawAntibiogram(isolate);
         if (exam.reservation) {
           ensureSpace(20);
           doc.font('B').fontSize(7.5).fillColor(COLORS.alert).text(`Réserve : ${exam.reservation}`, M, doc.y + 2, { width });
