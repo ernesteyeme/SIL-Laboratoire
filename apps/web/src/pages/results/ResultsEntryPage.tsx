@@ -56,6 +56,7 @@ import {
   useValidateResults,
 } from '@/features/results';
 import { complementaryFormQuery } from '@/features/complementaryForms';
+import { AntibiogramPanel } from './AntibiogramPanel';
 import { ComplementaryFormPanel } from './ComplementaryFormPanel';
 import { ApiError } from '@/lib/api';
 import { lastEquipmentOf, rememberEquipment, useEquipment } from '@/features/equipment';
@@ -295,6 +296,8 @@ function ExamCard({
 
   const changed = item.results.filter((r) => drafts[r.id] && (drafts[r.id].value !== initial[r.id].value || drafts[r.id].comment !== initial[r.id].comment));
   const dirty = changed.length > 0 || equipmentChanged;
+  // L'antibiogramme a son propre bouton d'enregistrement : rien n'est validé tant qu'il n'est pas enregistré.
+  const [antibiogramDirty, setAntibiogramDirty] = useState(false);
   const openAlerts = item.alerts.filter((a) => !a.acknowledgedAt);
   // Fiche complémentaire : facultative pour valider, mais signalée tant qu'elle est incomplète.
   const hasForm = isAnalyst && item.complementaryForm !== null;
@@ -557,6 +560,10 @@ function ExamCard({
             </div>
           )}
 
+          {(item.isolates.length > 0 || (editable && item.antibiogramEnabled)) && (
+            <AntibiogramPanel key={item.isolates.map((i) => i.id).join()} item={item} editable={editable} onDirtyChange={setAntibiogramDirty} onNotice={onNotice} />
+          )}
+
           {/* Traçabilité */}
           {(item.validatedAt || item.biologistComment || item.amendments.length > 0) && (
             <div className="space-y-1 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
@@ -611,7 +618,7 @@ function ExamCard({
                 <Button variant="secondary" icon={Save} disabled={!dirty} loading={save.isPending} onClick={() => void submitSave()}>
                   Enregistrer
                 </Button>
-                {item.status === 'ENTERED' && !dirty && (
+                {item.status === 'ENTERED' && !dirty && !antibiogramDirty && (
                   <TextField
                     label="Commentaire (imprimé avec les résultats)"
                     value={comment}
@@ -622,10 +629,12 @@ function ExamCard({
                 )}
                 <Button
                   icon={CheckCheck}
-                  disabled={dirty || item.status !== 'ENTERED'}
+                  disabled={dirty || antibiogramDirty || item.status !== 'ENTERED'}
                   title={
-                    dirty
-                      ? 'Enregistrez d’abord les modifications'
+                    dirty || antibiogramDirty
+                      ? antibiogramDirty
+                        ? 'Enregistrez d’abord l’antibiogramme'
+                        : 'Enregistrez d’abord les modifications'
                       : item.status !== 'ENTERED'
                         ? 'Tous les paramètres doivent être renseignés'
                         : undefined

@@ -11,6 +11,7 @@ import {
   parseNumericInput,
   RANGE_SEX_LABELS,
   resolveReferenceRange,
+  antibiogramSummary,
   type AcknowledgeAlertInput,
   type AnalysisItemDto,
   type OrderResultsDto,
@@ -18,6 +19,7 @@ import {
   type ParsedNumeric,
   type RangeSnapshot,
   type ResultReasonInput,
+  type SaveAntibiogramInput,
   type SaveResultsInput,
   type ValidationInput,
   type ValidationIssue,
@@ -31,7 +33,7 @@ import { LabContextService } from '../../core/common/lab-context.service';
 import { toPage } from '../../core/common/pagination';
 import { dateToIso, decimalToNumber } from '../../core/common/values';
 import type { RequestUser } from '../../core/context/request-context';
-import { BusinessRuleError, DomainException, NotFoundError } from '../../core/errors/domain.exception';
+import { BusinessRuleError, ConflictError, DomainException, NotFoundError } from '../../core/errors/domain.exception';
 import { labPeriods } from '../../core/numbering/numbering.service';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 import { SectionAccessService, SectionNotAuthorizedError } from '../../core/security/section-access.service';
@@ -56,6 +58,17 @@ function snapshotOf(r: TestResult): RangeSnapshot | null {
 
 function resultAuditView(r: TestResult) {
   return { parameter: r.parameterCode, value: displayValueOf(r), flag: r.flag, comment: r.comment, source: r.source };
+}
+
+/** Antibiogramme en clair pour la piste d'audit et l'archive des corrections. */
+function antibiogramAuditView(isolates: AnalysisItemRow['isolates']) {
+  return isolates.map((i) => ({
+    germ: i.germ,
+    count: i.count,
+    standard: i.standard,
+    comment: i.comment,
+    lines: i.lines.map((l) => [l.antibioticName, l.interpretation, l.diameter !== null ? `${l.diameter} mm` : null, l.mic ? `CMI ${l.mic} mg/L` : null].filter(Boolean).join(' ')),
+  }));
 }
 
 @Injectable()
@@ -122,7 +135,7 @@ export class ResultsService {
   async resetForSample(tx: Db, sampleId: string): Promise<void> {
     const sample = await this.repo.findSampleForInit(sampleId, tx);
     if (!sample) return;
-    const blocking = sample.items.find((i) => (i.analysisStatus !== 'AWAITING_SAMPLE' && i.analysisStatus !== 'TO_ENTER') || i.results.some((r) => r.enteredAt));
+    const blocking = sample.items.find((i) => (i.analysisStatus !== 'AWAITING_SAMPLE' && i.analysisStatus !== 'TO_ENTER') || i.results.some((r) => r.enteredAt) || i.isolates.length > 0);
     if (blocking) {
       throw new BusinessRuleError(
         'SAMPLE_HAS_RESULTS',
@@ -209,6 +222,7 @@ export class ResultsService {
           results: i.results
             .filter(isFilled)
             .map((r) => ({ id: r.id, parameterName: r.parameterName, displayValue: displayValueOf(r), unit: displayUnitOf(r), flag: r.flag })),
+          antibiogram: i.isolates.map((x) => antibiogramSummary({ germ: x.germ, lines: x.lines.map((l) => ({ name: l.antibioticName, interpretation: l.interpretation })) })),
         };
       }),
       total,
@@ -348,6 +362,75 @@ export class ResultsService {
     return this.getItem(itemId);
   }
 
+  /**
+   * Antibiogramme d'un examen (services de microbiologie et de parasitologie). La saisie remplace la précédente ;
+   * l'interprétation S / I / R est celle du laboratoire, jamais calculée. Facultatif : ne change pas l'étape de l'examen.
+   */
+  async saveAntibiogram(itemId: string, input: SaveAntibiogramInput, actor: RequestUser): Promise<AnalysisItemDto> {
+    await this.prisma.$transaction(async (tx) => {
+      const item = await this.lockAndLoad(itemId, tx);
+      await this.sections.assertCanAct(tx, actor, item.exam.section, 'saisie de l’antibiogramme');
+      if (item.analysisStatus === 'AWAITING_SAMPLE') throw new BusinessRuleError('SAMPLE_NOT_RECEIVED', 'L’échantillon n’a pas encore été reçu au laboratoire.');
+      if (item.analysisStatus !== 'TO_ENTER' && item.analysisStatus !== 'ENTERED') {
+        throw new BusinessRuleError('ITEM_VALIDATED', 'Résultats validés : utilisez « Corriger » pour modifier l’antibiogramme.');
+      }
+      if (!item.exam.section.antibiogram && item.isolates.length === 0) {
+        throw new BusinessRuleError('ANTIBIOGRAM_DISABLED', `L’antibiogramme n’est pas activé pour le service ${item.exam.section.name} (Catalogue → Antibiotiques).`);
+      }
+      const current = item.isolates.map((i) => i.id).sort();
+      if (JSON.stringify(current) !== JSON.stringify([...input.baseIds].sort())) {
+        throw new ConflictError('Un collègue a modifié cet antibiogramme entre-temps. Rechargez la page avant de continuer.');
+      }
+      const ids = [...new Set(input.isolates.flatMap((i) => i.lines.map((l) => l.antibioticId)))];
+      const antibiotics = new Map((await tx.antibiotic.findMany({ where: { id: { in: ids } } })).map((a) => [a.id, a]));
+      const already = new Set(item.isolates.flatMap((i) => i.lines.map((l) => l.antibioticId)));
+      for (const id of ids) {
+        const a = antibiotics.get(id);
+        if (!a) throw new NotFoundError('Antibiotique', id);
+        if (!a.isActive && !already.has(id)) throw new BusinessRuleError('ANTIBIOTIC_INACTIVE', `L’antibiotique « ${a.name} » est désactivé.`);
+      }
+
+      await tx.antibiogramIsolate.deleteMany({ where: { orderItemId: itemId } });
+      for (const [position, isolate] of input.isolates.entries()) {
+        await tx.antibiogramIsolate.create({
+          data: {
+            orderItemId: itemId,
+            position,
+            germ: isolate.germ,
+            count: isolate.count ?? null,
+            standard: isolate.standard,
+            comment: isolate.comment ?? null,
+            enteredById: actor.id,
+            lines: {
+              create: isolate.lines
+                .map((l) => ({ ...l, antibiotic: antibiotics.get(l.antibioticId)! }))
+                .sort((a, b) => a.antibiotic.displayOrder - b.antibiotic.displayOrder || a.antibiotic.name.localeCompare(b.antibiotic.name))
+                .map((l, i) => ({
+                  antibioticId: l.antibioticId,
+                  antibioticName: l.antibiotic.name,
+                  family: l.antibiotic.family,
+                  position: i,
+                  interpretation: l.interpretation,
+                  diameter: l.diameter,
+                  mic: l.mic,
+                })),
+            },
+          },
+        });
+      }
+      const fresh = await this.repo.findItemWithOrder(itemId, tx);
+      await this.audit.record(tx, {
+        action: 'UPDATE',
+        entity: 'Antibiogram',
+        entityId: itemId,
+        before: { isolates: antibiogramAuditView(item.isolates) },
+        after: { isolates: antibiogramAuditView(fresh!.isolates) },
+        reason: `${item.examCode} : antibiogramme (échantillon ${item.sample.number})`,
+      });
+    });
+    return this.getItem(itemId);
+  }
+
   /** Une valeur critique ouvre une alerte ; corriger la valeur avant communication annule l'alerte devenue sans objet. */
   private async syncCriticalAlert(tx: Db, item: AnalysisItemRow, result: TestResult, actor: RequestUser): Promise<void> {
     const open = await tx.criticalAlert.findFirst({ where: { resultId: result.id, cancelledAt: null, acknowledgedAt: null } });
@@ -442,7 +525,7 @@ export class ResultsService {
           entity: 'Result',
           entityId: itemId,
           before: { status: item.analysisStatus },
-          after: { status: 'VALIDATED', version: item.version, results: item.results.map(resultAuditView), comment: input.comment ?? null, ...(uncommunicated.length > 0 ? { uncommunicatedCriticals: uncommunicated } : {}) },
+          after: { status: 'VALIDATED', version: item.version, results: item.results.map(resultAuditView), ...(item.isolates.length > 0 ? { antibiogram: antibiogramAuditView(item.isolates) } : {}), comment: input.comment ?? null, ...(uncommunicated.length > 0 ? { uncommunicatedCriticals: uncommunicated } : {}) },
           reason: `Validation ${item.examCode} v${item.version} (échantillon ${item.sample.number})`,
         });
 
@@ -502,6 +585,7 @@ export class ResultsService {
             validatedById: item.validatedById,
             biologistComment: item.biologistComment,
             results: item.results.map(resultAuditView),
+            ...(item.isolates.length > 0 ? { antibiogram: antibiogramAuditView(item.isolates) } : {}),
           },
           reason: input.reason,
           amendedById: actor.id,

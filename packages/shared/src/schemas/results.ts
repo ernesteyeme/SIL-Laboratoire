@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AnalysisStatus, OrderPriority, OrderStatus, ReportKind, ResultFlag, ResultSource, ResultType } from '../enums';
 import { optionalText, paginationQuerySchema, reasonSchema } from './common';
 import { COMPLEMENTARY_FORM_KINDS, type ComplementaryFormKind, type ComplementaryFormStatus } from '../complementary-forms';
+import type { IsolateDto } from './antibiogram';
 import { sectionStatsQuerySchema } from './statistics';
 import type { PatientSummaryDto } from './orders';
 
@@ -142,6 +143,9 @@ export interface AnalysisItemDto {
   hasReservation: boolean;
   reservations: string[];
   results: ResultDto[];
+  /** Le service peut saisir un antibiogramme */
+  antibiogramEnabled: boolean;
+  isolates: IsolateDto[];
   alerts: CriticalAlertDto[];
   biologistComment: string | null;
   /** Appareil utilisé et technique (copies figées) */
@@ -202,4 +206,6 @@ export interface WorklistItemDto {
   formStatus: ComplementaryFormStatus | null;
   /** Valeurs saisies (contrôle avant une validation groupée) */
   results: { id: string; parameterName: string; displayValue: string; unit: string | null; flag: ResultFlag | null }[];
+  /** Un résumé par germe : « Escherichia coli — S : … · R : … » */
+  antibiogram: string[];
 }

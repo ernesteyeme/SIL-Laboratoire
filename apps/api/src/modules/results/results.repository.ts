@@ -4,8 +4,12 @@ import type { Prisma } from '../../generated/prisma/client';
 import { skipTake } from '../../core/common/pagination';
 import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 
+/** Antibiogramme : germes dans l'ordre de saisie, antibiotiques dans l'ordre du catalogue. */
+export const isolatesInclude = { include: { lines: { orderBy: { position: 'asc' } } }, orderBy: { position: 'asc' } } as const satisfies Prisma.OrderItem$isolatesArgs;
+
 export const analysisItemInclude = {
-  exam: { select: { turnaroundHours: true, complementaryForm: true, section: { select: { id: true, name: true, displayOrder: true } } } },
+  exam: { select: { turnaroundHours: true, complementaryForm: true, section: { select: { id: true, name: true, displayOrder: true, antibiogram: true } } } },
+  isolates: isolatesInclude,
   sample: {
     select: {
       number: true,
@@ -57,6 +61,7 @@ export const sampleForInitInclude = {
         },
       },
       results: { select: { id: true, enteredAt: true } },
+      isolates: { select: { id: true } },
     },
   },
 } as const satisfies Prisma.SampleInclude;
@@ -158,6 +163,7 @@ export class ResultsRepository {
           complementaryForm: { select: { kind: true, data: true } },
           sample: { select: { number: true, receivedAt: true, hasReservation: true } },
           results: { orderBy: { displayOrder: 'asc' } },
+          isolates: isolatesInclude,
           _count: { select: { alerts: { where: { cancelledAt: null, acknowledgedAt: null } } } },
         },
         orderBy: [{ order: { priority: 'desc' } }, { sample: { receivedAt: 'asc' } }],

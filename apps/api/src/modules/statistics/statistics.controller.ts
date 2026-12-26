@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import {
   receptionRegisterQuerySchema,
   receptionStatsQuerySchema,
+  resistanceQuerySchema,
   sectionRegisterQuerySchema,
   sectionStatsQuerySchema,
   type Paginated,
@@ -10,6 +11,8 @@ import {
   type ReceptionRegisterRowDto,
   type ReceptionStatsDto,
   type ReceptionStatsQuery,
+  type ResistanceQuery,
+  type ResistanceReportDto,
   type SectionRegisterQuery,
   type SectionRegisterRowDto,
   type SectionStatsDto,
@@ -21,6 +24,7 @@ import { CurrentUser, Roles, RequireModule } from '../../core/security/decorator
 import { ROLE_GROUPS, rolesOf } from '../../core/security/role-groups';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe';
 import { ReceptionStatsService } from './reception-stats.service';
+import { ResistanceService } from './resistance.service';
 import { StatisticsService } from './statistics.service';
 
 const uuidPipe = new ParseUUIDPipe({ version: '4' });
@@ -34,6 +38,7 @@ export class StatisticsController {
   constructor(
     private readonly statistics: StatisticsService,
     private readonly reception: ReceptionStatsService,
+    private readonly resistance: ResistanceService,
   ) {}
 
   // ---------------------------------------------------------------- Activité de la réception (tous services)
@@ -72,6 +77,35 @@ export class StatisticsController {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${file.filename}"`);
     res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Request-Id');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.end(file.content);
+  }
+
+  // ---------------------------------------------------------------- Résistances aux antibiotiques
+
+  @Get('resistance')
+  @Roles(...READ)
+  resistances(@Query(new ZodValidationPipe(resistanceQuerySchema)) q: ResistanceQuery, @CurrentUser() actor: RequestUser): Promise<ResistanceReportDto> {
+    return this.resistance.report(q, actor);
+  }
+
+  @Get('resistance/export.xlsx')
+  @Roles(...READ)
+  async resistanceXlsx(@Query(new ZodValidationPipe(resistanceQuerySchema)) q: ResistanceQuery, @CurrentUser() actor: RequestUser, @Res() res: Response): Promise<void> {
+    const file = await this.resistance.xlsx(q, actor);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Request-Id');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.end(file.content);
+  }
+
+  @Get('resistance/report.pdf')
+  @Roles(...READ)
+  async resistancePdf(@Query(new ZodValidationPipe(resistanceQuerySchema)) q: ResistanceQuery, @CurrentUser() actor: RequestUser, @Res() res: Response): Promise<void> {
+    const file = await this.resistance.pdf(q, actor);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${file.filename}"`);
     res.setHeader('Cache-Control', 'private, no-store');
     res.end(file.content);
   }

@@ -6,6 +6,8 @@ import {
   formatPatientName,
   formatPrescriberName,
   NON_CONFORMITY_TYPE_LABELS,
+  type AntibiogramInterpretation,
+  type AntibiogramStandard,
   type ReportDto,
   type ReportKind,
   hasViralLoadLog,
@@ -22,7 +24,7 @@ import { PrismaService, type Db } from '../../core/prisma/prisma.service';
 import { SectionAccessService, SectionNotAuthorizedError } from '../../core/security/section-access.service';
 import { buildReportPdf, lastAnalysisDate, referenceText, type ReportContent } from './report-pdf';
 import { displayUnitOf, displayValueOf, toReportDto, type PreviousMap } from './results.mapper';
-import { ResultsRepository } from './results.repository';
+import { isolatesInclude, ResultsRepository } from './results.repository';
 
 /** Bon de charge virale ou de PCR-DNA : provenance du patient et partenaire d'appui ; null pour les autres examens. */
 export function molecularInfo(
@@ -153,6 +155,7 @@ export class ReportsService {
               },
             },
             results: { orderBy: [{ displayOrder: 'asc' }, { parameterCode: 'asc' }] },
+            isolates: isolatesInclude,
             amendments: { orderBy: { amendedAt: 'desc' }, take: 1 },
           },
           orderBy: { examCode: 'asc' },
@@ -227,6 +230,13 @@ export class ReportsService {
             },
           ];
         }),
+        antibiogram: item.isolates.map((i) => ({
+          germ: i.germ,
+          count: i.count,
+          standard: i.standard as AntibiogramStandard,
+          comment: i.comment,
+          lines: i.lines.map((l) => ({ name: l.antibioticName, interpretation: l.interpretation as AntibiogramInterpretation, diameter: l.diameter, mic: l.mic })),
+        })),
         reservation: item.sample.hasReservation
           ? item.sample.nonConformities.map((n) => `${NON_CONFORMITY_TYPE_LABELS[n.type]}${n.comment ? ` — ${n.comment}` : ''}`).join(' ; ') ||
             'Échantillon accepté sous réserve'

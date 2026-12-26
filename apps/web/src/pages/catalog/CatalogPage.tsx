@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpenCheck, Boxes, ChevronRight, FileSpreadsheet, FlaskRound, Layers, Microscope, Pencil, Plus, RotateCcw, Search, TestTubes, X } from 'lucide-react';
+import { BookOpenCheck, Boxes, ChevronRight, FileSpreadsheet, FlaskRound, Layers, Microscope, Pencil, Pill, Plus, RotateCcw, Search, TestTubes, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -37,18 +37,20 @@ import {
   type ExamsFilter,
 } from '@/features/catalog';
 import { settingsQuery } from '@/features/settings';
+import { AntibioticsTab } from './AntibioticsTab';
 import { CatalogImportTab } from './CatalogImportTab';
 import { EquipmentTab } from './EquipmentTab';
 import { PanelsTab } from './PanelsTab';
 import { applyApiFieldErrors, cn, errorMessage, formatMoney, formatTurnaround } from '@/lib/utils';
 
-type Tab = 'exams' | 'panels' | 'sections' | 'samples' | 'equipment' | 'import';
+type Tab = 'exams' | 'panels' | 'sections' | 'samples' | 'equipment' | 'antibiotics' | 'import';
 const TABS: { id: Tab; label: string; icon: typeof Layers }[] = [
   { id: 'exams', label: 'Examens', icon: FlaskRound },
   { id: 'panels', label: 'Bilans', icon: Boxes },
   { id: 'sections', label: 'Sections', icon: Layers },
   { id: 'samples', label: 'Types d’échantillon', icon: TestTubes },
   { id: 'equipment', label: 'Appareils et techniques', icon: Microscope },
+  { id: 'antibiotics', label: 'Antibiotiques', icon: Pill },
   { id: 'import', label: 'Import / export', icon: FileSpreadsheet },
 ];
 
@@ -57,13 +59,13 @@ export function CatalogPage() {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('ADMIN');
   const canSeeEquipment = hasRole('ADMIN', 'TECHNICIEN', 'BIOLOGISTE', 'QUALITE');
-  const tabs = TABS.filter((t) => (t.id !== 'import' || isAdmin) && (t.id !== 'equipment' || canSeeEquipment));
+  const tabs = TABS.filter((t) => (t.id !== 'import' || isAdmin) && ((t.id !== 'equipment' && t.id !== 'antibiotics') || canSeeEquipment));
   const tab = (tabs.find((t) => t.id === params.get('onglet'))?.id ?? 'exams') as Tab;
 
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Catalogue des examens" description="Examens proposés, tarifs, paramètres et valeurs de référence." />
-      <div className="mb-4 flex gap-1 border-b border-slate-200" role="tablist">
+      <div className="mb-4 flex flex-wrap gap-1 border-b border-slate-200" role="tablist">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -85,6 +87,7 @@ export function CatalogPage() {
       {tab === 'sections' && <SectionsTab />}
       {tab === 'samples' && <SampleTypesTab />}
       {tab === 'equipment' && <EquipmentTab />}
+      {tab === 'antibiotics' && <AntibioticsTab />}
       {tab === 'import' && <CatalogImportTab />}
     </div>
   );

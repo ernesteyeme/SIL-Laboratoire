@@ -4,9 +4,10 @@ import { useAuth } from '@/auth/useAuth';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { cn } from '@/lib/utils';
 import { ReceptionStatisticsPage } from './ReceptionStatisticsPage';
+import { ResistancePage } from './ResistancePage';
 import { SectionStatisticsPage } from './SectionStatisticsPage';
 
-type View = 'reception' | 'services';
+type View = 'reception' | 'services' | 'resistances';
 
 /**
  * Rapports et statistiques : activité de la réception (demandes, échantillons, examens demandés, tous services)
@@ -17,8 +18,11 @@ export function StatisticsPage() {
   const [params, setParams] = useSearchParams();
   const canReception = hasRole(...RECEPTION_STATISTICS_ROLES);
   const canServices = hasRole(...STATISTICS_ROLES);
-  const requested = params.get('vue') as View | null;
-  const view: View = canReception && canServices ? (requested ?? 'reception') : canReception ? 'reception' : 'services';
+  const views: [View, string][] = [
+    ...(canReception ? ([['reception', 'Réception (demandes, échantillons, examens)']] as [View, string][]) : []),
+    ...(canServices ? ([['services', 'Par service'], ['resistances', 'Résistances aux antibiotiques']] as [View, string][]) : []),
+  ];
+  const view: View = views.find(([id]) => id === params.get('vue'))?.[0] ?? views[0]?.[0] ?? 'services';
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -27,17 +31,14 @@ export function StatisticsPage() {
         description={
           view === 'reception'
             ? 'Demandes enregistrées, échantillons et examens demandés, tous services confondus.'
-            : 'Activité, répartition des résultats, délais et registre de chaque service, pour la gestion et la remontée des données.'
+            : view === 'resistances'
+              ? 'Résistances par germe et par antibiotique, d’après les antibiogrammes validés.'
+              : 'Activité, répartition des résultats, délais et registre de chaque service, pour la gestion et la remontée des données.'
         }
       />
-      {canReception && canServices && (
-        <div className="mb-5 inline-flex rounded-md border border-slate-300 bg-white p-0.5" role="tablist" aria-label="Rapport">
-          {(
-            [
-              ['reception', 'Réception (demandes, échantillons, examens)'],
-              ['services', 'Par service'],
-            ] as const
-          ).map(([id, label]) => (
+      {views.length > 1 && (
+        <div className="mb-5 inline-flex flex-wrap rounded-md border border-slate-300 bg-white p-0.5" role="tablist" aria-label="Rapport">
+          {views.map(([id, label]) => (
             <button
               key={id}
               role="tab"
@@ -50,7 +51,9 @@ export function StatisticsPage() {
           ))}
         </div>
       )}
-      {view === 'reception' ? <ReceptionStatisticsPage /> : <SectionStatisticsPage embedded />}
+      {view === 'reception' && <ReceptionStatisticsPage />}
+      {view === 'services' && <SectionStatisticsPage embedded />}
+      {view === 'resistances' && <ResistancePage />}
     </div>
   );
 }

@@ -22,6 +22,7 @@ export * from './payroll';
 export * from './schemas/payroll';
 export * from './results';
 export * from './complementary-forms';
+export * from './schemas/antibiogram';
 export * from './schemas/results';
 export * from './qc';
 export * from './schemas/quality';
