@@ -29,6 +29,7 @@ import { StatisticsModule } from './modules/statistics/statistics.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { InstrumentsModule } from './modules/instruments/instruments.module';
 import { InteropModule } from './modules/interop/interop.module';
+import { TrainingModule } from './modules/training/training.module';
 import { SetupModule } from './modules/setup/setup.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { UsersModule } from './modules/users/users.module';
@@ -85,6 +86,7 @@ class ConfigModule {}
     InstrumentsModule,
     InteropModule,
     SetupModule,
+    TrainingModule,
   ],
   controllers: [HealthController],
   providers: [

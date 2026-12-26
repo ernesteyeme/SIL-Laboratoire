@@ -32,3 +32,4 @@ export * from './schemas/setup';
 export * from './schemas/statistics';
 export * from './schemas/geo';
 export * from './schemas/equipment';
+export * from './schemas/training';
