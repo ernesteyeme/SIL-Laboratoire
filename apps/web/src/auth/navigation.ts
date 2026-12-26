@@ -9,6 +9,7 @@ import {
   TestTubes,
   Wallet,
   Landmark,
+  GraduationCap,
   LayoutDashboard,
   Network,
   Microscope,
@@ -93,6 +94,7 @@ export const INTEROP_SEND_ROLES: Role[] = ['BIOLOGISTE', 'QUALITE'];
  */
 const NAV_DEFINITIONS: Omit<NavItem, 'roles'>[] = [
   { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, description: 'Vue d’ensemble', group: 'main' },
+  { to: '/formation', label: 'Formation', icon: GraduationCap, description: 'Leçons de votre métier, quiz et habilitation', group: 'main' },
   {
     to: '/demandes',
     module: 'demandes',

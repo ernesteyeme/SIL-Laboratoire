@@ -39,6 +39,8 @@ import { ResultsEntryPage } from '@/pages/results/ResultsEntryPage';
 import { WorklistPage } from '@/pages/results/WorklistPage';
 import { SamplesPage } from '@/pages/samples/SamplesPage';
 import { LabSettingsPage } from '@/pages/settings/LabSettingsPage';
+import { TrainingPage } from '@/pages/training/TrainingPage';
+import { TrainingCertificatePrintPage } from '@/pages/print/TrainingCertificatePrintPage';
 import { UsersPage } from '@/pages/users/UsersPage';
 
 export function App() {
@@ -104,6 +106,14 @@ export function App() {
         }
       />
       <Route
+        path="/impression/habilitation/:id"
+        element={
+          <RequireAuth>
+            <TrainingCertificatePrintPage />
+          </RequireAuth>
+        }
+      />
+      <Route
         path="/impression/caisse/:id"
         element={
           <RequireAuth roles={BILLING_READ_ROLES} module="caisse">
@@ -119,6 +129,7 @@ export function App() {
         }
       >
         <Route index element={<DashboardPage />} />
+        <Route path="formation" element={<TrainingPage />} />
         <Route path={CHANGE_PASSWORD_PATH} element={<ChangePasswordPage />} />
         <Route
           path="patients"

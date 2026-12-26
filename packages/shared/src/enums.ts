@@ -109,6 +109,8 @@ export const AUDIT_ENTITIES = [
   'PayrollSlip',
   'PayrollAdvance',
   'Database',
+  'TrainingAttempt',
+  'TrainingAuthorization',
 ] as const;
 export type AuditEntity = (typeof AUDIT_ENTITIES)[number];
 
@@ -162,6 +164,8 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntity, string> = {
   PayrollSlip: 'Paie : bulletin',
   PayrollAdvance: 'Paie : avance ou prêt',
   Database: 'Données d’activité',
+  TrainingAttempt: 'Quiz de formation',
+  TrainingAuthorization: 'Habilitation (formation)',
 };
 
 /** Traces de la paie (montants individuels) : visibles seulement des comptes qui ont le module Paie. */

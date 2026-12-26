@@ -224,6 +224,17 @@ Règles métier protégées : impossible de se désactiver soi-même, de retirer
 
 ---
 
+
+## Formation du personnel
+
+Menu **Formation**, visible par tous (`apps/api/src/modules/training`) :
+
+- **Leçons** : contenu et quiz dans `training.content.ts` (15 leçons, 5 questions chacune), attribués selon les rôles. Le quiz est corrigé par le serveur ; les bonnes réponses ne sont envoyées qu'après réussite (80 %). Augmenter `version` d'une leçon la fait refaire.
+- **Habilitation** : délivrée par `ADMIN` ou `QUALITE` après observation d'un exercice pratique, jamais par soi-même, quand toutes les leçons exigées sont réussies. Valable 12 mois, pour les rôles et services du moment ; un nouveau rôle ou service la rend « à revoir ». Elle n'ouvre et ne bloque **aucun accès**.
+- Attestation imprimable, retrait avec motif, essais et habilitations conservés et inscrits à la piste d'audit.
+
+Test : `node --env-file=.env scripts/smoke-test-training.mjs`.
+
 ## 4. Piste d'audit (ISO 15189 §7.11, §8.4)
 
 - Table `audit_log` en **ajout seul** : des triggers PostgreSQL bloquent `UPDATE`, `DELETE` et `TRUNCATE`, même pour l'application.
