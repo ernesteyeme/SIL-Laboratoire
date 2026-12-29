@@ -4,8 +4,10 @@
  */
 import {
   ageToDays,
+  createAntibioticSchema,
   createExamSchema,
   createLabSectionSchema,
+  createPanelSchema,
   createParameterSchema,
   createSampleTypeSchema,
   formatAgeInterval,
@@ -74,9 +76,11 @@ export interface ExistingExam {
   parameters: Map<string, ExistingParameter>;
 }
 export interface ExistingCatalog {
-  sections: Map<string, { id: string; name: string; displayOrder: number; isActive: boolean }>;
+  sections: Map<string, { id: string; name: string; displayOrder: number; isActive: boolean; antibiogram: boolean }>;
   sampleTypes: Map<string, { id: string; name: string; container: string | null; instructions: string | null; isActive: boolean }>;
   exams: Map<string, ExistingExam>;
+  panels: Map<string, { name: string; price: string; examCodes: string[]; displayOrder: number; isActive: boolean }>;
+  antibiotics: Map<string, { name: string; family: string; displayOrder: number; isActive: boolean }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -87,7 +91,8 @@ type Change = 'create' | 'update' | 'unchanged';
 
 export interface PlannedSection {
   code: string;
-  data: { name: string; displayOrder: number };
+  /** antibiogram undefined = non précisé dans le fichier */
+  data: { name: string; displayOrder: number; antibiogram?: boolean };
   change: Change;
 }
 export interface PlannedSampleType {
@@ -125,12 +130,26 @@ export interface PlannedRanges {
   replaces: number;
 }
 
+export interface PlannedPanel {
+  code: string;
+  data: { name: string; price: string; examCodes: string[]; displayOrder: number; isActive: boolean };
+  change: Change;
+}
+export interface PlannedAntibiotic {
+  code: string;
+  /** displayOrder undefined = à la suite de sa famille */
+  data: { name: string; family: string; displayOrder?: number; isActive: boolean };
+  change: Change;
+}
+
 export interface CatalogImportPlan {
   sections: PlannedSection[];
   sampleTypes: PlannedSampleType[];
   exams: PlannedExam[];
   parameters: PlannedParameter[];
   ranges: PlannedRanges[];
+  panels: PlannedPanel[];
+  antibiotics: PlannedAntibiotic[];
   /** État final souhaité des examens concernés (code → actif) */
   activation: Map<string, boolean>;
 }
@@ -220,7 +239,7 @@ export function planCatalogImport(parsed: ParsedWorkbook, existing: ExistingCata
   const rows = (k: SheetKey): RawRow[] => parsed.sheets[k] ?? [];
   const upsert = mode === 'upsert';
 
-  const plan: CatalogImportPlan = { sections: [], sampleTypes: [], exams: [], parameters: [], ranges: [], activation: new Map() };
+  const plan: CatalogImportPlan = { sections: [], sampleTypes: [], exams: [], parameters: [], ranges: [], panels: [], antibiotics: [], activation: new Map() };
 
   // --- Sections --------------------------------------------------------------------------------
   const fileSections = new Map<string, number>();
@@ -236,10 +255,16 @@ export function planCatalogImport(parsed: ParsedWorkbook, existing: ExistingCata
       zodErrors('sections', row, parsedRow.error.issues);
       continue;
     }
+    const antibiogram = parseYesNo(values.antibiogram);
+    if (antibiogram === 'invalid') {
+      err('sections', row, 'Valeur attendue : Oui ou Non.', 'antibiogram');
+      continue;
+    }
     const d = parsedRow.data;
     const cur = existing.sections.get(d.code);
-    const data = { name: d.name, displayOrder: blank(values.displayOrder) && cur ? cur.displayOrder : d.displayOrder };
-    const change: Change = !cur ? 'create' : upsert && (cur.name !== data.name || cur.displayOrder !== data.displayOrder) ? 'update' : 'unchanged';
+    const data = { name: d.name, displayOrder: blank(values.displayOrder) && cur ? cur.displayOrder : d.displayOrder, ...(antibiogram === null ? {} : { antibiogram }) };
+    const sectionDiffers = !!cur && (cur.name !== data.name || cur.displayOrder !== data.displayOrder || (antibiogram !== null && cur.antibiogram !== antibiogram));
+    const change: Change = !cur ? 'create' : upsert && sectionDiffers ? 'update' : 'unchanged';
     plan.sections.push({ code: d.code, data, change });
   }
   const sectionUsable = (code: string) => fileSections.has(code) || existing.sections.has(code);
@@ -576,12 +601,113 @@ export function planCatalogImport(parsed: ParsedWorkbook, existing: ExistingCata
     if (!target) inactiveExams.push(code);
   }
 
+  // --- Bilans ---------------------------------------------------------------------------------------------
+  const examActiveAfter = (code: string) => plan.activation.get(code) ?? existing.exams.get(code)?.isActive ?? false;
+  const filePanels = new Map<string, number>();
+  for (const { row, values } of rows('panels')) {
+    const code = upper(values.code);
+    if (filePanels.has(code)) {
+      err('panels', row, `Code ${code} déjà présent ligne ${filePanels.get(code)}.`, 'code');
+      continue;
+    }
+    filePanels.set(code, row);
+    const active = parseYesNo(values.active);
+    if (active === 'invalid') {
+      err('panels', row, 'Valeur attendue : Oui ou Non.', 'active');
+      continue;
+    }
+    const examCodes = (values.exams ?? '')
+      .split(/[;,|\n]/)
+      .map(upper)
+      .filter(Boolean);
+    const unknown = examCodes.filter((c) => !examUsable(c));
+    if (unknown.length > 0) {
+      err('panels', row, `Examen(s) inconnu(s) : ${unknown.join(', ')}. Ajoutez-les dans la feuille Examens.`, 'exams');
+      continue;
+    }
+    // Identifiants fictifs, un par code : les règles du schéma (deux examens au moins, sans doublon) s'appliquent telles quelles.
+    const ids = new Map([...new Set(examCodes)].map((c, i) => [c, `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`]));
+    const parsedRow = createPanelSchema.safeParse({
+      code: values.code,
+      name: values.name,
+      price: values.price ?? '',
+      examIds: examCodes.map((c) => ids.get(c)),
+      displayOrder: blank(values.displayOrder) ? 0 : values.displayOrder,
+    });
+    if (!parsedRow.success) {
+      zodErrors('panels', row, parsedRow.error.issues, { examIds: 'exams' });
+      continue;
+    }
+    const d = parsedRow.data;
+    const cur = existing.panels.get(d.code);
+    const data = {
+      name: d.name,
+      price: Number(d.price).toFixed(2),
+      examCodes,
+      displayOrder: blank(values.displayOrder) && cur ? cur.displayOrder : d.displayOrder,
+      isActive: active ?? cur?.isActive ?? true,
+    };
+    const differs =
+      !!cur &&
+      (cur.name !== data.name ||
+        Number(cur.price).toFixed(2) !== data.price ||
+        cur.examCodes.join(';') !== examCodes.join(';') ||
+        cur.displayOrder !== data.displayOrder ||
+        cur.isActive !== data.isActive);
+    const change: Change = !cur ? 'create' : upsert && differs ? 'update' : 'unchanged';
+    const inactive = examCodes.filter((c) => !examActiveAfter(c));
+    if (change !== 'unchanged' && data.isActive && inactive.length > 0) {
+      warn('panels', row, `${d.code} : examen(s) inactif(s) dans ce bilan : ${inactive.join(', ')}.`);
+    }
+    plan.panels.push({ code: d.code, data, change });
+  }
+
+  // --- Antibiotiques ----------------------------------------------------------------------------------------
+  const fileAntibiotics = new Map<string, number>();
+  const antibioticNames = new Map([...existing.antibiotics].map(([code, a]) => [a.name.toLowerCase(), code]));
+  for (const { row, values } of rows('antibiotics')) {
+    const code = upper(values.code);
+    if (fileAntibiotics.has(code)) {
+      err('antibiotics', row, `Code ${code} déjà présent ligne ${fileAntibiotics.get(code)}.`, 'code');
+      continue;
+    }
+    fileAntibiotics.set(code, row);
+    const active = parseYesNo(values.active);
+    if (active === 'invalid') {
+      err('antibiotics', row, 'Valeur attendue : Oui ou Non.', 'active');
+      continue;
+    }
+    const order = parseNumber(values.displayOrder);
+    if (order === 'invalid' || (order !== null && (!Number.isInteger(order) || order < 0 || order > 9999))) {
+      err('antibiotics', row, 'Nombre entier attendu, de 0 à 9999.', 'displayOrder');
+      continue;
+    }
+    const parsedRow = createAntibioticSchema.safeParse({ code: values.code, name: values.name, family: values.family });
+    if (!parsedRow.success) {
+      zodErrors('antibiotics', row, parsedRow.error.issues);
+      continue;
+    }
+    const d = parsedRow.data;
+    const cur = existing.antibiotics.get(d.code);
+    if (!cur || upsert) {
+      const holder = antibioticNames.get(d.name.toLowerCase());
+      if (holder !== undefined && holder !== d.code) {
+        err('antibiotics', row, `Le nom « ${d.name} » est déjà celui de l’antibiotique ${holder}.`, 'name');
+        continue;
+      }
+      antibioticNames.set(d.name.toLowerCase(), d.code);
+    }
+    const data = { name: d.name, family: d.family, displayOrder: order ?? cur?.displayOrder, isActive: active ?? cur?.isActive ?? true };
+    const differs = !!cur && (cur.name !== data.name || cur.family !== data.family || cur.displayOrder !== data.displayOrder || cur.isActive !== data.isActive);
+    plan.antibiotics.push({ code: d.code, data, change: !cur ? 'create' : upsert && differs ? 'update' : 'unchanged' });
+  }
+
   const count = <T extends { change: Change }>(list: T[]) => ({
     created: list.filter((x) => x.change === 'create').length,
     updated: list.filter((x) => x.change === 'update').length,
     unchanged: list.filter((x) => x.change === 'unchanged').length,
   });
-  if (errors.length === 0 && [plan.sections, plan.sampleTypes, plan.exams, plan.parameters].every((l) => l.every((x) => x.change === 'unchanged')) && plan.ranges.length === 0 && plan.activation.size === 0) {
+  if (errors.length === 0 && [plan.sections, plan.sampleTypes, plan.exams, plan.parameters, plan.panels, plan.antibiotics].every((l) => l.every((x) => x.change === 'unchanged')) && plan.ranges.length === 0 && plan.activation.size === 0) {
     warnings.push({ sheet: 'Classeur', row: 0, message: 'Rien à importer : tous les éléments du fichier existent déjà à l’identique.' });
   }
   errors.sort((a, b) => SHEETS.findIndex((s) => s.name === a.sheet) - SHEETS.findIndex((s) => s.name === b.sheet) || a.row - b.row);
@@ -598,6 +724,8 @@ export function planCatalogImport(parsed: ParsedWorkbook, existing: ExistingCata
         exams: count(plan.exams),
         parameters: count(plan.parameters),
         ranges: { created: plan.ranges.reduce((t, g) => t + g.ranges.length, 0), replaced: plan.ranges.reduce((t, g) => t + g.replaces, 0) },
+        panels: count(plan.panels),
+        antibiotics: count(plan.antibiotics),
       },
       inactiveExams: inactiveExams.sort(),
     },

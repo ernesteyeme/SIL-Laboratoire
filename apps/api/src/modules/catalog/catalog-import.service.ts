@@ -41,7 +41,7 @@ export class CatalogImportService {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('lims_catalog_import'))`;
         const { plan, report } = planCatalogImport(parsed, await this.existing(tx), input.mode);
         if (report.errors.length > 0) return { filename: input.filename, applied: false, ...report };
-        const log = (action: 'CREATE' | 'UPDATE' | 'DELETE' | 'RESTORE', entity: 'LabSection' | 'SampleType' | 'Exam' | 'ExamParameter' | 'ReferenceRange', entityId: string, after: unknown, before?: unknown) =>
+        const log = (action: 'CREATE' | 'UPDATE' | 'DELETE' | 'RESTORE', entity: 'LabSection' | 'SampleType' | 'Exam' | 'ExamParameter' | 'ReferenceRange' | 'ExamPanel' | 'Antibiotic', entityId: string, after: unknown, before?: unknown) =>
           this.audit.record(tx, { action, entity, entityId, after, before, reason });
 
         const sectionIds = new Map((await tx.labSection.findMany({ select: { id: true, code: true } })).map((s) => [s.code, s.id]));
@@ -54,7 +54,7 @@ export class CatalogImportService {
             const id = sectionIds.get(s.code)!;
             const before = await tx.labSection.findUnique({ where: { id } });
             await tx.labSection.update({ where: { id }, data: s.data });
-            await log('UPDATE', 'LabSection', id, s.data, { name: before?.name, displayOrder: before?.displayOrder });
+            await log('UPDATE', 'LabSection', id, s.data, { name: before?.name, displayOrder: before?.displayOrder, antibiogram: before?.antibiogram });
           }
         }
 
@@ -170,6 +170,52 @@ export class CatalogImportService {
           await log(active ? 'RESTORE' : 'DELETE', 'Exam', id, { code, isActive: active }, { code, isActive: current?.isActive });
         }
 
+        for (const p of plan.panels) {
+          if (p.change === 'unchanged') continue;
+          const { examCodes, ...data } = p.data;
+          const items = { create: examCodes.map((c, i) => ({ examId: examIds.get(c)!, displayOrder: i })) };
+          const after = { code: p.code, ...data, exams: examCodes.join(', ') };
+          const before = await tx.examPanel.findUnique({ where: { code: p.code }, include: { items: { orderBy: { displayOrder: 'asc' }, include: { exam: { select: { code: true } } } } } });
+          if (!before) {
+            const row = await tx.examPanel.create({ data: { code: p.code, ...data, items } });
+            await log('CREATE', 'ExamPanel', row.id, after);
+          } else {
+            await tx.examPanelItem.deleteMany({ where: { panelId: before.id } });
+            await tx.examPanel.update({ where: { id: before.id }, data: { ...data, items } });
+            await log('UPDATE', 'ExamPanel', before.id, after, {
+              code: before.code,
+              name: before.name,
+              price: money(before.price),
+              displayOrder: before.displayOrder,
+              isActive: before.isActive,
+              exams: before.items.map((i) => i.exam.code).join(', '),
+            });
+          }
+        }
+
+        for (const a of plan.antibiotics) {
+          if (a.change === 'unchanged') continue;
+          const before = await tx.antibiotic.findUnique({ where: { code: a.code } });
+          if (!before) {
+            // Sans ordre indiqué : placé à la suite de sa famille, comme à l'écran.
+            const last =
+              a.data.displayOrder === undefined
+                ? await tx.antibiotic.findFirst({ where: { family: { equals: a.data.family, mode: 'insensitive' } }, orderBy: { displayOrder: 'desc' }, select: { displayOrder: true } })
+                : null;
+            const row = await tx.antibiotic.create({ data: { code: a.code, ...a.data, displayOrder: a.data.displayOrder ?? last?.displayOrder } });
+            await log('CREATE', 'Antibiotic', row.id, { code: a.code, ...a.data });
+          } else {
+            await tx.antibiotic.update({ where: { id: before.id }, data: a.data });
+            await log('UPDATE', 'Antibiotic', before.id, { code: a.code, ...a.data }, {
+              code: before.code,
+              name: before.name,
+              family: before.family,
+              displayOrder: before.displayOrder,
+              isActive: before.isActive,
+            });
+          }
+        }
+
         return { filename: input.filename, applied: true, ...report };
       },
       { timeout: 300_000, maxWait: 20_000 },
@@ -190,7 +236,7 @@ export class CatalogImportService {
 
   /** Catalogue actuel, sous la forme attendue par le planificateur. */
   private async existing(db: Db): Promise<ExistingCatalog> {
-    const [sections, sampleTypes, exams] = await Promise.all([
+    const [sections, sampleTypes, exams, panels, antibiotics] = await Promise.all([
       db.labSection.findMany(),
       db.sampleType.findMany(),
       db.exam.findMany({
@@ -200,9 +246,11 @@ export class CatalogImportService {
           parameters: { include: { referenceRanges: true } },
         },
       }),
+      db.examPanel.findMany({ include: { items: { orderBy: [{ displayOrder: 'asc' }, { examId: 'asc' }], include: { exam: { select: { code: true } } } } } }),
+      db.antibiotic.findMany(),
     ]);
     return {
-      sections: new Map(sections.map((s) => [s.code, { id: s.id, name: s.name, displayOrder: s.displayOrder, isActive: s.isActive }])),
+      sections: new Map(sections.map((s) => [s.code, { id: s.id, name: s.name, displayOrder: s.displayOrder, isActive: s.isActive, antibiogram: s.antibiogram }])),
       sampleTypes: new Map(sampleTypes.map((t) => [t.code, { id: t.id, name: t.name, container: t.container, instructions: t.instructions, isActive: t.isActive }])),
       exams: new Map(
         exams.map((e) => [
@@ -247,11 +295,15 @@ export class CatalogImportService {
           },
         ]),
       ),
+      panels: new Map(
+        panels.map((p) => [p.code, { name: p.name, price: money(p.price), examCodes: p.items.map((i) => i.exam.code), displayOrder: p.displayOrder, isActive: p.isActive }]),
+      ),
+      antibiotics: new Map(antibiotics.map((a) => [a.code, { name: a.name, family: a.family, displayOrder: a.displayOrder, isActive: a.isActive }])),
     };
   }
 
   private async snapshot(): Promise<CatalogSnapshot> {
-    const [sections, sampleTypes, exams] = await Promise.all([
+    const [sections, sampleTypes, exams, panels, antibiotics] = await Promise.all([
       this.prisma.labSection.findMany({ orderBy: [{ displayOrder: 'asc' }, { code: 'asc' }] }),
       this.prisma.sampleType.findMany({ orderBy: { code: 'asc' } }),
       this.prisma.exam.findMany({
@@ -265,9 +317,14 @@ export class CatalogImportService {
           },
         },
       }),
+      this.prisma.examPanel.findMany({
+        orderBy: [{ displayOrder: 'asc' }, { code: 'asc' }],
+        include: { items: { orderBy: [{ displayOrder: 'asc' }, { examId: 'asc' }], include: { exam: { select: { code: true } } } } },
+      }),
+      this.prisma.antibiotic.findMany({ orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }] }),
     ]);
     return {
-      sections: sections.map((s) => ({ code: s.code, name: s.name, displayOrder: s.displayOrder })),
+      sections: sections.map((s) => ({ code: s.code, name: s.name, displayOrder: s.displayOrder, antibiogram: s.antibiogram })),
       sampleTypes: sampleTypes.map((t) => ({ code: t.code, name: t.name, container: t.container, instructions: t.instructions })),
       exams: exams.map((e) => ({
         code: e.code,
@@ -302,6 +359,8 @@ export class CatalogImportService {
           })),
         })),
       })),
+      panels: panels.map((p) => ({ code: p.code, name: p.name, price: money(p.price), exams: p.items.map((i) => i.exam.code), displayOrder: p.displayOrder, isActive: p.isActive })),
+      antibiotics: antibiotics.map((a) => ({ code: a.code, name: a.name, family: a.family, displayOrder: a.displayOrder, isActive: a.isActive })),
     };
   }
 }
