@@ -85,7 +85,8 @@ export function CatalogImportTab() {
   const nothing =
     report &&
     report.counts.sections.created + report.counts.sections.updated + report.counts.sampleTypes.created + report.counts.sampleTypes.updated +
-      report.counts.exams.created + report.counts.exams.updated + report.counts.parameters.created + report.counts.parameters.updated + report.counts.ranges.created ===
+      report.counts.exams.created + report.counts.exams.updated + report.counts.parameters.created + report.counts.parameters.updated + report.counts.ranges.created +
+      report.counts.panels.created + report.counts.panels.updated + report.counts.antibiotics.created + report.counts.antibiotics.updated ===
       0;
 
   return (
@@ -95,8 +96,8 @@ export function CatalogImportTab() {
           <FileSpreadsheet className="size-5 text-brand-700" aria-hidden /> 1. Préparer le fichier
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Le classeur comporte une feuille par niveau : Sections, Échantillons, Examens, Paramètres, Valeurs de référence (par sexe et tranche d’âge). Les
-          éléments sont reliés par leurs codes. La feuille « Notice » explique chaque colonne.
+          Le classeur comporte une feuille par niveau : Sections, Échantillons, Examens, Paramètres, Valeurs de référence (par sexe et tranche d’âge),
+          Bilans, Antibiotiques. Les éléments sont reliés par leurs codes. La feuille « Notice » explique chaque colonne.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button variant="secondary" icon={Download} loading={downloading === 'empty'} onClick={() => void download(false)}>
@@ -177,6 +178,8 @@ function ReportView({ report }: { report: CatalogImportReportDto }) {
     ['Types d’échantillon', report.counts.sampleTypes],
     ['Examens', report.counts.exams],
     ['Paramètres', report.counts.parameters],
+    ['Bilans', report.counts.panels],
+    ['Antibiotiques', report.counts.antibiotics],
   ];
   return (
     <Card className="space-y-4 p-5">

@@ -393,6 +393,8 @@ export interface CatalogImportReportDto {
     parameters: CatalogImportCounts;
     /** Valeurs de référence créées et anciennes valeurs remplacées (supprimées) */
     ranges: { created: number; replaced: number };
+    panels: CatalogImportCounts;
+    antibiotics: CatalogImportCounts;
   };
   /** Examens qui resteront inactifs (sans paramètre actif ou marqués « Non ») */
   inactiveExams: string[];

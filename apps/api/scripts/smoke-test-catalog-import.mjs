@@ -58,7 +58,7 @@ check('Modèle vide (.xlsx)', empty.status === 200 && empty.headers.get('content
 const full = await call('GET', '/catalog/import/template?prefill=true', { token: admin, raw: true });
 const wbFull = new ExcelJS.Workbook();
 await wbFull.xlsx.load(full.buffer);
-check('Export du catalogue : 6 feuilles, examens présents', wbFull.worksheets.length === 6 && wbFull.getWorksheet('Examens').rowCount > 1, wbFull.worksheets.map((w) => w.name));
+check('Export du catalogue : 8 feuilles, examens présents', wbFull.worksheets.length === 8 && wbFull.getWorksheet('Examens').rowCount > 1, wbFull.worksheets.map((w) => w.name));
 const denied = await call('GET', '/catalog/import/template', { token: bio, raw: true });
 check('Biologiste : import réservé à l’administrateur → 403', denied.status === 403, denied.status);
 
@@ -116,6 +116,32 @@ const after = (await call('GET', `/catalog/exams/${created.id}`, { token: admin 
 check('Tarif et valeurs à jour', after.price === '16000.00' && after.name === 'Ferritine sérique' && after.parameters[0].referenceRanges.length === 1, { price: after.price, name: after.name });
 const audit = (await call('GET', `/audit?entity=Exam&pageSize=50`, { token: admin })).body;
 check('Piste d’audit : motif de l’import', audit.items.some((a) => a.reason?.includes('Import du catalogue « maj.xlsx »')), audit.items.slice(0, 3).map((a) => a.reason));
+
+const pan = `BIL${RUN}`;
+const atb = `Z${RUN}`;
+const both = await workbook(empty.buffer, {
+  Bilans: [[pan, `Bilan test ${RUN}`, 18000, `${ex2};${ex1}`, 3, null]],
+  Antibiotiques: [[atb, `Antibiotique test ${RUN}`, 'Famille test', null, null]],
+});
+const imp = await call('POST', '/catalog/import/apply', { token: admin, body: { filename: 'bilans.xlsx', contentBase64: both, mode: 'create', reason: 'Bilans et antibiotiques (test)' } });
+check('Bilan et antibiotique importés ensemble', imp.body.applied && imp.body.counts.panels.created === 1 && imp.body.counts.antibiotics.created === 1, imp.body);
+const panel = (await call('GET', '/catalog/panels?status=all', { token: admin })).body.find((p) => p.code === pan);
+check('Bilan : prix et examens dans l’ordre du fichier', panel?.price === '18000.00' && panel.exams.map((e) => e.code).join() === `${ex2},${ex1}`, panel);
+const drug = (await call('GET', '/antibiotics', { token: admin })).body.find((a) => a.code === atb);
+check('Antibiotique présent et actif', drug?.isActive === true && drug.family === 'Famille test', drug);
+const both2 = await workbook(empty.buffer, {
+  Bilans: [[pan, `Bilan test ${RUN}`, 17000, `${ex1};${ex2}`, 3, null]],
+  Antibiotiques: [[atb, `Antibiotique test ${RUN}`, 'Famille test', null, 'Non']],
+});
+const imp2 = await call('POST', '/catalog/import/apply', { token: admin, body: { filename: 'bilans2.xlsx', contentBase64: both2, mode: 'upsert', reason: 'Révision du bilan (test)' } });
+const panel2 = (await call('GET', '/catalog/panels?status=all', { token: admin })).body.find((p) => p.code === pan);
+check('Mise à jour : prix et ordre des examens du bilan', imp2.body.applied && panel2.price === '17000.00' && panel2.exams.map((e) => e.code).join() === `${ex1},${ex2}`, { c: imp2.body.counts, panel2 });
+const drug2 = (await call('GET', '/antibiotics', { token: admin })).body.find((a) => a.code === atb);
+check('Mise à jour : antibiotique désactivé', drug2.isActive === false, drug2);
+const full2 = await call('GET', '/catalog/import/template?prefill=true', { token: admin, raw: true });
+const same2 = await call('POST', '/catalog/import/preview', { token: admin, body: { filename: 'export2.xlsx', contentBase64: full2.buffer.toString('base64'), mode: 'upsert' } });
+check('Réimport de l’export avec bilans et antibiotiques : rien à importer', same2.body.errors.length === 0 && same2.body.warnings.some((w) => /Rien à importer/.test(w.message)), same2.body);
+
 const notXlsx = await call('POST', '/catalog/import/preview', { token: admin, body: { filename: 'x.xlsx', contentBase64: Buffer.from('bonjour, je ne suis pas un classeur Excel'.repeat(5)).toString('base64'), mode: 'create' } });
 check('Fichier non Excel → refusé proprement', notXlsx.status === 422 && /xlsx/.test(notXlsx.body.message), notXlsx.body);
 

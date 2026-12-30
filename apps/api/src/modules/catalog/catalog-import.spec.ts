@@ -27,7 +27,7 @@ function existingCatalog(): ExistingCatalog {
     ranges: [{ sex: 'ANY', ageMinDays: 0, ageMaxDays: null, normalText: null, low: 11.5, high: 16, criticalLow: null, criticalHigh: null, comment: null }],
   };
   return {
-    sections: new Map([['HEMATO', { id: 's1', name: 'Hématologie', displayOrder: 10, isActive: true }]]),
+    sections: new Map([['HEMATO', { id: 's1', name: 'Hématologie', displayOrder: 10, isActive: true, antibiogram: false }]]),
     sampleTypes: new Map([['ST-EDTA', { id: 't1', name: 'Sang total EDTA', container: null, instructions: null, isActive: true }]]),
     exams: new Map([
       [
@@ -47,6 +47,8 @@ function existingCatalog(): ExistingCatalog {
         },
       ],
     ]),
+    panels: new Map(),
+    antibiotics: new Map([['AMX', { name: 'Amoxicilline', family: 'Pénicillines', displayOrder: 10, isActive: true }]]),
   };
 }
 
@@ -157,7 +159,7 @@ describe('import du catalogue', () => {
 
   it('le modèle pré-rempli se réimporte sans changement', async () => {
     const buffer = await buildCatalogTemplate({
-      sections: [{ code: 'HEMATO', name: 'Hématologie', displayOrder: 10 }],
+      sections: [{ code: 'HEMATO', name: 'Hématologie', displayOrder: 10, antibiogram: false }],
       sampleTypes: [{ code: 'ST-EDTA', name: 'Sang total EDTA', container: null, instructions: null }],
       exams: [
         {
@@ -186,6 +188,8 @@ describe('import du catalogue', () => {
           ],
         },
       ],
+      panels: [],
+      antibiotics: [{ code: 'AMX', name: 'Amoxicilline', family: 'Pénicillines', displayOrder: 10, isActive: true }],
     });
     const parsed = await parseCatalogWorkbook(buffer);
     const { report } = planCatalogImport(parsed, existingCatalog(), 'upsert');
@@ -194,6 +198,52 @@ describe('import du catalogue', () => {
     expect(report.counts.parameters).toEqual({ created: 0, updated: 0, unchanged: 1 });
     expect(report.counts.ranges).toEqual({ created: 0, replaced: 0 });
     expect(report.warnings.some((w) => /Rien à importer/.test(w.message))).toBe(true);
+  });
+
+  const crp = {
+    exams: [['CRP', 'CRP', null, 'HEMATO', 'ST-EDTA', 5000, 24, null, null, null]] as (string | number | null)[][],
+    parameters: [['CRP', 'CRP', 'CRP', 'Numérique', 'mg/L', 0, null, null, null]] as (string | number | null)[][],
+  };
+
+  it('bilan : examen du fichier et examen existant, dans l’ordre', async () => {
+    const { report, plan: p } = await plan({ ...crp, panels: [['BINF', 'Bilan inflammatoire', '10 000', 'crp; NFS', 5, null]] });
+    expect(report.errors).toEqual([]);
+    expect(report.warnings).toEqual([]);
+    expect(report.counts.panels).toEqual({ created: 1, updated: 0, unchanged: 0 });
+    expect(p.panels[0].data).toEqual({ name: 'Bilan inflammatoire', price: '10000.00', examCodes: ['CRP', 'NFS'], displayOrder: 5, isActive: true });
+  });
+
+  it('bilan : examen inconnu, examen répété ou bilan d’un seul examen refusés', async () => {
+    const { report } = await plan({
+      ...crp,
+      panels: [
+        ['B1', 'Bilan un', 1, 'NFS;ZZZ', null, null],
+        ['B2', 'Bilan deux', 1, 'NFS;NFS', null, null],
+        ['B3', 'Bilan trois', 1, 'NFS', null, null],
+      ],
+    });
+    expect(report.errors.map((e) => `${e.sheet}:${e.row}:${e.column}`)).toEqual([2, 3, 4].map((r) => `Bilans:${r}:Examens (codes séparés par ;)`));
+  });
+
+  it('antibiotiques : création, mise à jour, nom déjà pris', async () => {
+    const rows = [
+      ['AMX', 'Amoxicilline', 'Bêta-lactamines', null, 'Non'],
+      ['CIP', 'Ciprofloxacine', 'Quinolones', null, null],
+    ];
+    const add = await plan({ antibiotics: rows });
+    expect(add.report.counts.antibiotics).toEqual({ created: 1, updated: 0, unchanged: 1 });
+    const up = await plan({ antibiotics: rows }, 'upsert');
+    expect(up.report.counts.antibiotics).toEqual({ created: 1, updated: 1, unchanged: 0 });
+    expect(up.plan.antibiotics[0].data).toEqual({ name: 'Amoxicilline', family: 'Bêta-lactamines', displayOrder: 10, isActive: false });
+    const clash = await plan({ antibiotics: [['AMO', 'AMOXICILLINE', 'Pénicillines', null, null]] });
+    expect(clash.report.errors[0]).toMatchObject({ sheet: 'Antibiotiques', row: 2, column: 'Nom' });
+  });
+
+  it('section : colonne Antibiogramme prise en compte, inchangée si vide', async () => {
+    const oui = await plan({ sections: [['HEMATO', 'Hématologie', 10, 'Oui']] }, 'upsert');
+    expect(oui.plan.sections[0]).toMatchObject({ change: 'update', data: { antibiogram: true } });
+    const vide = await plan({ sections: [['HEMATO', 'Hématologie', 10, null]] }, 'upsert');
+    expect(vide.plan.sections[0].change).toBe('unchanged');
   });
 
   it('âges exportés dans une seule unité exacte', () => {

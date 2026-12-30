@@ -3,11 +3,11 @@ import { RANGE_SEX_LABELS, RESULT_TYPE_LABELS, type RangeSex, type ResultType } 
 
 /**
  * Classeur d'import du catalogue : une feuille par niveau (sections, types d'échantillon, examens,
- * paramètres, valeurs de référence). Les éléments sont reliés par leurs CODES, ce qui permet de
+ * paramètres, valeurs de référence, bilans, antibiotiques). Les éléments sont reliés par leurs CODES, ce qui permet de
  * préparer le fichier hors ligne et de le réimporter sans conflit.
  */
 
-export type SheetKey = 'sections' | 'sampleTypes' | 'exams' | 'parameters' | 'ranges';
+export type SheetKey = 'sections' | 'sampleTypes' | 'exams' | 'parameters' | 'ranges' | 'panels' | 'antibiotics';
 
 export interface ColumnDef {
   key: string;
@@ -39,6 +39,7 @@ export const SHEETS: SheetDef[] = [
       { key: 'code', label: 'Code', required: true, width: 14, note: 'Ex. HEMATO, BIOCH, SERO, IMMUNOHEMATO' },
       { key: 'name', label: 'Nom', required: true, width: 34 },
       { key: 'displayOrder', label: 'Ordre', width: 8 },
+      { key: 'antibiogram', label: 'Antibiogramme', width: 15, list: YES_NO, note: 'Oui : un antibiogramme peut être saisi dans cette section. Vide = inchangé.' },
     ],
   },
   {
@@ -102,6 +103,31 @@ export const SHEETS: SheetDef[] = [
       { key: 'criticalHigh', label: 'Critique haute', width: 13 },
       { key: 'normalText', label: 'Valeur normale (texte)', width: 20, note: 'Paramètres texte ou liste : ex. Négatif' },
       { key: 'comment', label: 'Commentaire', width: 34 },
+    ],
+  },
+  {
+    key: 'panels',
+    name: 'Bilans',
+    aliases: ['bilans', 'bilan', 'profils', 'panels'],
+    columns: [
+      { key: 'code', label: 'Code', required: true, width: 14, note: 'Ex. BILAN-LIPID' },
+      { key: 'name', label: 'Nom', required: true, width: 36 },
+      { key: 'price', label: 'Tarif', required: true, width: 11, note: 'Prix forfaitaire du bilan' },
+      { key: 'exams', label: 'Examens (codes séparés par ;)', required: true, width: 50, note: 'Au moins deux codes d’examens, dans l’ordre d’affichage : CHOL;HDL;LDL;TRIG' },
+      { key: 'displayOrder', label: 'Ordre', width: 8 },
+      { key: 'active', label: 'Actif', width: 8, list: YES_NO },
+    ],
+  },
+  {
+    key: 'antibiotics',
+    name: 'Antibiotiques',
+    aliases: ['antibiotiques', 'antibiotique', 'antibiotics'],
+    columns: [
+      { key: 'code', label: 'Code', required: true, width: 12 },
+      { key: 'name', label: 'Nom', required: true, width: 36 },
+      { key: 'family', label: 'Famille', required: true, width: 30 },
+      { key: 'displayOrder', label: 'Ordre', width: 8 },
+      { key: 'active', label: 'Actif', width: 8, list: YES_NO },
     ],
   },
 ];
@@ -185,7 +211,7 @@ export async function parseCatalogWorkbook(buffer: Buffer): Promise<ParsedWorkbo
     result.sheets[def.key] = rows;
   }
   if (Object.keys(result.sheets).length === 0 && result.problems.length === 0) {
-    result.problems.push({ sheet: 'Classeur', message: 'Aucune feuille reconnue (Sections, Échantillons, Examens, Paramètres, Valeurs de référence). Partez du modèle à télécharger.' });
+    result.problems.push({ sheet: 'Classeur', message: 'Aucune feuille reconnue (Sections, Échantillons, Examens, Paramètres, Valeurs de référence, Bilans, Antibiotiques). Partez du modèle à télécharger.' });
   }
   return result;
 }
@@ -195,7 +221,7 @@ export async function parseCatalogWorkbook(buffer: Buffer): Promise<ParsedWorkbo
 // ---------------------------------------------------------------------------
 
 export interface CatalogSnapshot {
-  sections: { code: string; name: string; displayOrder: number }[];
+  sections: { code: string; name: string; displayOrder: number; antibiogram: boolean }[];
   sampleTypes: { code: string; name: string; container: string | null; instructions: string | null }[];
   exams: {
     code: string;
@@ -230,6 +256,8 @@ export interface CatalogSnapshot {
       }[];
     }[];
   }[];
+  panels: { code: string; name: string; price: string; exams: string[]; displayOrder: number; isActive: boolean }[];
+  antibiotics: { code: string; name: string; family: string; displayOrder: number; isActive: boolean }[];
 }
 
 const DAYS_PER_UNIT = { ans: 365.25, mois: 30.4375, jours: 1 } as const;
@@ -251,7 +279,7 @@ export function ageBoundsInOneUnit(minDays: number, maxDays: number | null): { m
 const NOTICE = [
   'IMPORT DU CATALOGUE — MODE D’EMPLOI',
   '',
-  '1. Remplissez les feuilles dans l’ordre : Sections, Échantillons, Examens, Paramètres, Valeurs de référence.',
+  '1. Remplissez les feuilles dans l’ordre : Sections, Échantillons, Examens, Paramètres, Valeurs de référence, Bilans, Antibiotiques.',
   '   Les éléments sont reliés par leurs CODES (ex. l’examen NFS appartient à la section HEMATO).',
   '   Une section ou un type d’échantillon qui existe déjà dans le SIL n’a pas besoin d’être recopié.',
   '2. Colonnes marquées * : obligatoires. Ne renommez pas les en-têtes ; les feuilles inutiles peuvent être supprimées.',
@@ -261,13 +289,17 @@ const NOTICE = [
   '   • Numérique : au moins une borne (normale basse/haute, critique basse/haute).',
   '   • Texte ou liste : la valeur normale attendue (ex. Négatif), qui doit faire partie des choix.',
   '   • Deux lignes du même sexe ne peuvent pas avoir des tranches d’âge qui se chevauchent.',
-  '5. Dans le SIL (Catalogue → Import / export) : choisissez le fichier, cliquez « Vérifier le fichier ».',
+  '5. Bilans — une ligne par bilan, à prix forfaitaire, avec les codes de ses examens séparés par ; (au moins deux).',
+  '   Ces examens doivent figurer dans la feuille Examens ou exister déjà dans le SIL.',
+  '   Antibiotiques — code, nom et famille. Section, colonne Antibiogramme : Oui si le service fait des antibiogrammes.',
+  '6. Dans le SIL (Catalogue → Import / export) : choisissez le fichier, cliquez « Vérifier le fichier ».',
   '   Le rapport liste les erreurs (feuille, ligne, colonne). Rien n’est enregistré tant qu’il reste une erreur.',
-  '6. Modes :',
+  '7. Modes :',
   '   • Ajouter seulement : les éléments déjà présents (même code) ne sont pas modifiés.',
   '   • Ajouter et mettre à jour : noms, tarifs, délais, unités… sont mis à jour ; pour chaque paramètre présent dans',
-  '     la feuille Valeurs de référence, ces valeurs REMPLACENT les anciennes. Les résultats déjà rendus ne changent pas.',
-  '7. L’import est tout ou rien et tracé dans la piste d’audit avec le motif saisi.',
+  '     la feuille Valeurs de référence, ces valeurs REMPLACENT les anciennes ; la liste des examens d’un bilan aussi.',
+  '     Les résultats, demandes et factures déjà enregistrés ne changent pas. Ce qui n’est pas dans le fichier est conservé.',
+  '8. L’import est tout ou rien et tracé dans la piste d’audit avec le motif saisi.',
   '',
   '⚠ Les valeurs de référence et les tarifs doivent être validés par le biologiste responsable (ISO 15189 §7.3.7).',
 ];
@@ -286,7 +318,7 @@ export async function buildCatalogTemplate(snapshot: CatalogSnapshot | null): Pr
     if (!snapshot) return [];
     switch (key) {
       case 'sections':
-        return snapshot.sections.map((s) => [s.code, s.name, s.displayOrder]);
+        return snapshot.sections.map((s) => [s.code, s.name, s.displayOrder, s.antibiogram ? 'Oui' : 'Non']);
       case 'sampleTypes':
         return snapshot.sampleTypes.map((t) => [t.code, t.name, t.container, t.instructions]);
       case 'exams':
@@ -339,6 +371,10 @@ export async function buildCatalogTemplate(snapshot: CatalogSnapshot | null): Pr
             }),
           ),
         );
+      case 'panels':
+        return snapshot.panels.map((p) => [p.code, p.name, Number(p.price), p.exams.join(';'), p.displayOrder, p.isActive ? 'Oui' : 'Non']);
+      case 'antibiotics':
+        return snapshot.antibiotics.map((a) => [a.code, a.name, a.family, a.displayOrder, a.isActive ? 'Oui' : 'Non']);
     }
   };
 
